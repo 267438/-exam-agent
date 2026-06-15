@@ -1,0 +1,10 @@
+schema_version: 1
+module_path: platform_api
+title: 区域经济大数据分析与AI交互平台
+scope:
+    - tscredit-lixiaqu-platform-api/
+source_files: []
+depends_on: []
+related_to:
+    - path: platform_cyl
+    - path: platform_mj

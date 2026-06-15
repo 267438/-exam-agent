@@ -1,0 +1,8 @@
+schema_version: 1
+module_path: platform_user
+title: 平台用户认证与权限管理
+scope:
+    - tscredit-lixiaqu-platform-user/
+source_files: []
+depends_on: []
+related_to: []

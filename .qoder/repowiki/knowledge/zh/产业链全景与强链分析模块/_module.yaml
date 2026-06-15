@@ -1,0 +1,11 @@
+schema_version: 1
+module_path: platform_cyl
+title: 产业链全景与强链分析模块
+scope:
+    - tscredit-lixiaqu-platform-cyl/
+source_files: []
+depends_on: []
+related_to:
+    - path: platform_api
+    - path: platform_mj
+    - path: platform_project

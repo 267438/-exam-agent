@@ -1,0 +1,11 @@
+schema_version: 1
+module_path: platform_mj
+title: 亩均效益综合评价系统
+scope:
+    - tscredit-lixiaqu-platform-mj/
+source_files: []
+depends_on: []
+related_to:
+    - path: platform_api
+    - path: platform_cyl
+    - path: platform_project

@@ -1,0 +1,10 @@
+schema_version: 1
+module_path: platform_project
+title: 项目全生命周期管理与动态表单配置
+scope:
+    - tscredit-lixiaqu-platform-project/
+source_files: []
+depends_on: []
+related_to:
+    - path: platform_cyl
+    - path: platform_mj

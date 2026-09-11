@@ -1,0 +1,184 @@
+/**
+ * 大模型学习相关类型定义。
+ * 字段名与后端 FastAPI/Pydantic 响应保持一致（snake_case）。
+ */
+
+/** 路线中的一天 */
+export interface LearningDay {
+  day: number;
+  stage: string;
+  topic: string;
+  difficulty: string;
+  /** done=已完成，unlocked=可学习，locked=未解锁 */
+  status: "done" | "unlocked" | "locked";
+  study_date: string;
+  quiz_score: number | null;
+  quiz_total: number | null;
+  learned_count: number;
+}
+
+/** 学习进度总览 */
+export interface LearningProgress {
+  current_day: number;
+  /** 教学节奏门控上限：禁止讲授该天之后的内容 */
+  max_unlocked_day: number;
+  total_days: number;
+  last_study_date: string;
+  days_since_last: number | null;
+  learned_count: number;
+  weak_points: string[];
+  progress_notes: string[];
+  review_due: number;
+  review_total: number;
+  days: LearningDay[];
+}
+
+/** 检索命中的知识卡来源 */
+export interface AskSource {
+  chunk_id: number;
+  day: number;
+  title: string;
+  section_type: string;
+  sub_types: string[];
+  score: number;
+  is_weak: boolean;
+  truncated: boolean;
+  citation: string;
+}
+
+/** 检索增强问答响应 */
+export interface AskResponse {
+  answer: string;
+  sources: AskSource[];
+  /** 注入的知识块字符数（数据外发面度量） */
+  knowledge_chars: number;
+  retrieval_empty: boolean;
+}
+
+/** 学习内容中的一个块（按笔记文档顺序：复习 → 知识点 → 练习目标 → 策略） */
+export interface LessonSection {
+  chunk_id: number;
+  /** review / knowledge / exercise / strategy */
+  section_type: string;
+  /** 中文标签，由后端给出 */
+  section_label: string;
+  /** knowledge 的子锚点：concept / scenario / interview / tool */
+  sub_types: string[];
+  title: string;
+  /** Markdown 正文 */
+  content: string;
+  char_count: number;
+}
+
+/** 某一天的学习内容 */
+export interface LearningLesson {
+  day: number;
+  topic: string;
+  stage: string;
+  difficulty: string;
+  /** done / unlocked / locked */
+  status: string;
+  /** 上一个有内容的天，无则 null */
+  prev_day: number | null;
+  /** 下一个有内容的天，无则 null */
+  next_day: number | null;
+  total_chars: number;
+  knowledge_count: number;
+  sections: LessonSection[];
+}
+
+/** 一道小测题 */
+export interface QuizQuestion {
+  chunk_id: number;
+  index: number;
+  content: string;
+  options: { key: string; text: string }[];
+  has_options: boolean;
+}
+
+/** 取题响应 */
+export interface QuizResponse {
+  day: number;
+  questions: QuizQuestion[];
+  answer_exposed: boolean;
+  note: string;
+  /** 是否已通过全部已生成的课程（此后无新题目可练） */
+  all_done: boolean;
+}
+
+/** 单题判分结果 */
+export interface QuizGradeItem {
+  question_index: number;
+  /** 正确 / 部分正确 / 错误 / 无法判定 */
+  judgement: string;
+  basis: string;
+  reason_type: string;
+  correct_conclusion: string;
+}
+
+/** 判分响应 */
+export interface QuizSubmitResponse {
+  day: number;
+  score: number;
+  total: number;
+  judged: number;
+  items: QuizGradeItem[];
+  next_action: string;
+  /** 写入错题本的条数 */
+  persisted: number;
+  persist_error?: string;
+  /** 满分通过后可进入的下一 Day；未通过或内容未生成时为 null */
+  next_day: number | null;
+}
+
+/** 一条到期复习项 */
+export interface ReviewItem {
+  chunk_id: number;
+  review_id: number;
+  day: number;
+  title: string;
+  section_type: string;
+  is_weak: boolean;
+  due_date: string;
+  overdue_days: number;
+  interval_days: number;
+  review_count: number;
+}
+
+/** 到期复习列表 */
+export interface DueReviewResponse {
+  as_of: string;
+  count: number;
+  max_overdue_days: number;
+  items: ReviewItem[];
+}
+
+/** 完成复习响应 */
+export interface CompleteReviewResponse {
+  chunk_id: number;
+  day: number;
+  title: string;
+  next_due_date: string;
+  interval_days: number;
+  review_count: number;
+}
+
+// ==================== 用户私有资料（CHG-010）====================
+
+/** 一条私有资料卡 */
+export interface MaterialItem {
+  chunk_id: number;
+  day: number;
+  title: string;
+  section_type: string;
+  content: string;
+  tags: string[];
+  char_count: number;
+  created_at: string;
+}
+
+/** 私有资料列表响应 */
+export interface MaterialListResponse {
+  count: number;
+  items: MaterialItem[];
+}

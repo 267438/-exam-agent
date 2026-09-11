@@ -2,6 +2,8 @@
 LLM 服务模块：封装大模型 API 调用
 """
 
+from typing import Generator
+
 from openai import OpenAI
 from httpx import Timeout
 
@@ -46,6 +48,32 @@ class LLMService:
             temperature=temperature,
         )
         return response.choices[0].message.content or ""
+
+    def chat_completion_stream(
+        self,
+        messages: list[dict],
+        temperature: float = 0.7,
+    ) -> Generator[str, None, None]:
+        """
+        执行对话补全请求（流式），逐块返回文本片段。
+
+        Args:
+            messages: 包含系统提示词、用户消息、助手消息的完整消息列表
+            temperature: 采样温度
+
+        Yields:
+            文本片段字符串
+        """
+        stream = self._client.chat.completions.create(
+            model=self._model,
+            messages=messages,
+            stream=True,
+            temperature=temperature,
+        )
+        for chunk in stream:
+            delta = chunk.choices[0].delta.content
+            if delta:
+                yield delta
 
     def build_messages(
         self,

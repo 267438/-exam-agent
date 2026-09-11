@@ -10,7 +10,7 @@ class MaterialService:
         """总结资料（待实现）。"""
         return "资料总结功能开发中。"
 
-    def get_materials(self, user_id: str = "default") -> list[dict]:
+    def get_materials(self, user_id: str) -> list[dict]:
         """获取用户的资料列表（待实现）。"""
         return []
 

@@ -1,15 +1,15 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+本文件为在该仓库中工作的 Claude Code 提供指引。
 
-## Repository state
+## 首要规则：记录重大改动
 
-This repository is currently empty: no Python source files, README, dependency metadata, tests, Cursor rules, or Copilot instructions were present when this file was created.
+**任何重大改动都必须登记到 `CHANGELOG.md`**（项目根目录），它是本项目唯一的全链路追踪入口。
 
-## Development commands
+- 必须记录：新增/删除文件、数据模型变更、API 契约变更、第三方依赖变更、配置项变更、架构决策、线上问题修复。
+- 不必记录：纯格式调整、注释修正、无行为变化的文档润色。
+- 每条改动必须附**可复现的验证命令与实际输出**，不接受「应该没问题」。
+- 记录格式见 `CHANGELOG.md` 第六节模板；同时更新第二节「当前状态」。
+- 工作开始前先读 `CHANGELOG.md`，了解既有架构、决策（ADR）与已知遗留问题。
 
-No build, lint, test, or run commands are defined yet. Once the Python project is initialized, update this section with the actual commands from the chosen project metadata, such as `pyproject.toml`, `requirements.txt`, or a task runner configuration.
-
-## Architecture
-
-No application architecture exists yet. The intended direction is a Python intelligent-agent project; document the real module layout, entry points, agent/tool boundaries, and verification workflow here after the initial project scaffold is created.
+完整的项目状态、架构说明、开发命令与注意事项见 `AGENTS.md`（本文件与其保持一致，避免两处重复维护）。

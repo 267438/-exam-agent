@@ -5,6 +5,12 @@ from app.api.chat import router as chat_router
 from app.api.plan import router as plan_router
 from app.api.review import router as review_router
 from app.api.material import router as material_router
+from app.api.profile import router as profile_router
+from app.api.ai_learning import router as ai_learning_router
+from app.api.auth import router as auth_router
+from app.core.config import settings, validate_config
+from app.core.database import engine, Base
+import app.models  # noqa: F401 导入所有模型以确保建表
 
 
 def create_app() -> FastAPI:
@@ -15,20 +21,53 @@ def create_app() -> FastAPI:
         version="0.1.0",
     )
 
-    # CORS 配置，允许前端访问
+    # CORS 配置，允许前端访问。
+    # 除 localhost 外还需放行局域网 IP：用 http://192.168.x.x:3000 打开前端时，
+    # 浏览器带的是该 Origin，不在白名单会被拦掉（前端表现为 Failed to fetch）。
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["http://localhost:3000"],
+        allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
+        allow_origin_regex=(
+            r"^http://("
+            r"localhost|127\.0\.0\.1"
+            r"|10\.\d{1,3}\.\d{1,3}\.\d{1,3}"
+            r"|172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}"
+            r"|192\.168\.\d{1,3}\.\d{1,3}"
+            r"):3000$"
+        ),
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
     )
 
     # 注册路由
+    app.include_router(auth_router)
     app.include_router(chat_router)
     app.include_router(plan_router)
     app.include_router(review_router)
     app.include_router(material_router)
+    app.include_router(profile_router)
+    app.include_router(ai_learning_router)
+
+    @app.on_event("startup")
+    async def on_startup():
+        """
+        启动时校验配置并创建数据库表。
+
+        ⚠️ 这里的 validate_config() 调用是**必需的**（CHG-010 / L13）：
+        `app/core/config.py:validate_config` 历史上只被根目录旧 Streamlit 的 `app.py`
+        调用，`create_app()` 从不调用它。因此「往 config.py 里加校验」并不会让
+        FastAPI 启动失败——必须在启动钩子里显式调用，否则缺少 AUTH_SECRET_KEY
+        时会静默启动，且令牌行为不可预期。
+        """
+        missing = validate_config(settings)
+        if missing:
+            raise RuntimeError(
+                "缺少必需配置："
+                + "、".join(missing)
+                + "。请参考 backend/.env.example 补齐 backend/.env 后重启。"
+            )
+        Base.metadata.create_all(bind=engine)
 
     return app
 

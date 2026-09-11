@@ -1,13 +1,26 @@
 """
-聊天 API：提供聊天对话接口
+聊天 API：提供聊天对话接口（非流式 + SSE 流式）
+
+★ CHG-010：
+- 两个端点均要求登录，`user_id` 来自已认证会话；
+- 打通 `user_id` 透传链（旧实现的 `context` 里没有 user_id，
+  导致「大模型学习」问答永远注入 default 用户的进度与薄弱点）；
+- 流式端点遵循方案 L7：**查库在端点内完成，生成器内不接触 DB**。
 """
 
+import json
 import logging
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import StreamingResponse
+from sqlalchemy.orm import Session
 
+from app.agents.orchestrator_agent import orchestrator
+from app.core.database import get_db
+from app.core.deps import get_current_user
+from app.models.user import User
 from app.schemas.chat_schema import ChatRequest, ChatResponse
-from app.services.router_service import route_chat
+from app.services.router_service import prepare_context, route_chat
 
 logger = logging.getLogger(__name__)
 
@@ -15,9 +28,15 @@ router = APIRouter(prefix="/api", tags=["chat"])
 
 
 @router.post("/chat", response_model=ChatResponse)
-async def chat(request: ChatRequest) -> ChatResponse:
+async def chat(
+    request: ChatRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> ChatResponse:
     """
-    聊天接口：接收用户消息，调用 orchestrator 处理，返回助手回复。
+    聊天接口（非流式）：接收用户消息，调用 orchestrator 处理，返回助手回复。
+
+    知识检索按**当前用户**的可见范围执行（公共课程 ∪ 本人私有资料）。
     """
     try:
         history = [{"role": m.role, "content": m.content} for m in request.history]
@@ -27,10 +46,73 @@ async def chat(request: ChatRequest) -> ChatResponse:
             stage=request.stage.value if request.stage else None,
             user_input=request.message,
             history=history,
+            db=db,
+            user_id=user.id,
         )
 
         return ChatResponse(reply=reply, module=request.module.value)
 
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         logger.exception("聊天请求处理失败: %s", e)
         raise HTTPException(status_code=500, detail=f"请求失败：{e}")
+
+
+@router.post("/chat/stream")
+def chat_stream(
+    request: ChatRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> StreamingResponse:
+    """
+    聊天接口（SSE 流式）：逐块返回助手回复，前端可通过 EventSource 或 fetch stream 消费。
+
+    SSE 数据格式：
+    - 每个 chunk 为 `data: {"text": "片段"}\\n\\n`
+    - 结束标志为 `data: [DONE]\\n\\n`
+
+    ★ 实现约束（方案 L7）：
+    1. **同步 `def`**：Starlette 会把同步端点放入 threadpool 执行，不占用事件循环。
+       旧实现是 `async def` 且内部全是阻塞式 LLM 调用。
+    2. **查库在端点内完成**：`prepare_context()` 在返回 StreamingResponse 之前执行完毕，
+       DB 会话随请求生命周期正常关闭。
+    3. **生成器内不接触任何 DB / ORM 对象**：`context` 已是纯数据（含预先构建好的
+       knowledge_block），生成器只做 LLM 流式输出。
+
+    这样既避免「Session 被在 threadpool 中迭代的生成器使用、却由事件循环创建与关闭」
+    这类不受支持的跨线程用法，也保证 DB 会话不会跨越整个流式响应期。
+    """
+    history = [{"role": m.role, "content": m.content} for m in request.history]
+    module = request.module.value
+    stage = request.stage.value if request.stage else None
+
+    # ① 全部查库在此完成（此时仍在端点作用域内，db 有效）
+    context = prepare_context(
+        module=module,
+        stage=stage,
+        history=history,
+        db=db,
+        user_id=user.id,
+        user_input=request.message,
+    )
+
+    def event_generator():
+        """生成器内不引用 db / ORM 对象，只做 LLM 流式输出。"""
+        try:
+            for chunk in orchestrator.dispatch_stream(module, request.message, context):
+                payload = json.dumps({"text": chunk}, ensure_ascii=False)
+                yield f"data: {payload}\n\n"
+            # 流结束标志
+            yield "data: [DONE]\n\n"
+        except Exception as e:  # noqa: BLE001
+            logger.exception("流式聊天处理失败: %s", e)
+            error_payload = json.dumps({"error": str(e)}, ensure_ascii=False)
+            yield f"data: {error_payload}\n\n"
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+        },
+    )

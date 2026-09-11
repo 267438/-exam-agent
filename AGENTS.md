@@ -1,0 +1,115 @@
+# AGENTS.md
+
+本文件为在该仓库中工作的 AI 编码代理提供指引。
+
+## 首要规则：记录重大改动
+
+**任何重大改动都必须登记到 `CHANGELOG.md`**（项目根目录），它是本项目唯一的全链路追踪入口。
+
+- 必须记录：新增/删除文件、数据模型变更、API 契约变更、第三方依赖变更、配置项变更、架构决策、线上问题修复。
+- 不必记录：纯格式调整、注释修正、无行为变化的文档润色。
+- 每条改动必须附**可复现的验证命令与实际输出**，不接受「应该没问题」。
+- 记录格式见 `CHANGELOG.md` 第六节模板；同时更新第二节「当前状态」。
+- 工作开始前先读 `CHANGELOG.md`，了解既有架构、决策（ADR）与已知遗留问题。
+
+## 项目状态
+
+个人考公备考智能体，已从单体 Streamlit 重构为 **Next.js 前端 + FastAPI 后端**。
+完整架构、数据表、模块能力与阶段规划见 `CHANGELOG.md` 第一、二节。
+
+⚠️ 根目录的 `app.py`、`prompts/`、`services/`、`memory/`、`utils/` 是**旧 Streamlit 单体的迁移参考，不是主流程**。
+
+## 开发命令
+
+均在后端目录 `backend/` 下执行：
+
+```bash
+uvicorn app.main:app --reload                            # 启动后端
+python -m scripts.ingest_ai_learning                     # 大模型学习笔记入库（幂等）
+python -m scripts.ingest_ai_learning --rebuild --check   # 重建索引并校验覆盖完整性
+python -m scripts.sync_schema --dry-run                  # 检查 SQLite 与 ORM 的列差异
+python -m scripts.sync_schema                            # 幂等补齐缺失列
+python tests/test_ai_learning_parser.py                  # 解析器单测（可直接运行，无需 pytest）
+python tests/test_retriever.py                           # 检索单测
+python tests/test_quiz_progression.py                    # 小测「通过后进入下一 Day」回归测试（数据库副本，不碰真实数据）
+python tests/test_lesson_service.py                      # 学习内容服务回归测试（同上）
+python tests/test_security.py                            # 口令哈希与令牌单测（含 alg=none 攻击）
+python tests/test_user_isolation.py                      # ★ 多用户数据隔离回归（34 项，数据库副本）
+python tests/verify_ai_learning_api.py                   # 大模型学习接口端到端验证（会自动注册临时账号）
+python tests/verify_auth_e2e.py                          # ★ BFF 鉴权端到端（需前后端均已启动）
+python tests/verify_sse_streaming.py                     # ★ SSE 真流式验证（含 BFF 透传）
+python -m scripts.rebuild_chunk_table --dry-run           # 检查是否需要重建 chunk 表
+python -m scripts.migrate_default_user --dry-run          # 检查历史数据归属迁移的影响行数
+python -m scripts.list_users                              # 查看账号（不显示口令）
+python -m scripts.set_password --username huxiaodong      # 修改密码（交互式，推荐）
+```
+
+前端在 `frontend/` 下执行 `npm run dev`；用 `npx tsc --noEmit` 和 `npm run build` 验证；
+`npm run test:markdown` 跑 Markdown 解析器测试（纯 Node，对真实笔记做全量校验）。
+
+> ⚠️ 本机 `npm` / `npx` 走 shim 会间接触发被封禁的 `wsl.exe`。若命令报
+> 「PROGRAM BLOCKED BY SECURITY POLICY: wsl.exe」，改为直接调本地二进制：
+> `node ./node_modules/typescript/bin/tsc --noEmit`、
+> `node ./node_modules/next/dist/bin/next build`、
+> `node scripts/test-markdown-blocks.mjs`。
+
+## 数据库注意
+
+**项目没有迁移工具，SQLite 数据库文件会与 ORM 定义漂移。**
+`create_all()` 只建缺失的**表**，不会给已存在的表补缺失的**列**。
+给模型加字段后必须执行 `python -m scripts.sync_schema`，否则运行时会报
+`table X has no column named Y`。
+
+⚠️ `sync_schema` **只支持补列**（脚本自述）。**约束/索引变更必须手工处理**：
+`ai_learning_chunk` 的唯一约束是两条**部分唯一索引**（公共卡用哨兵值 `'__public__'`），
+需要变更时用 `python -m scripts.rebuild_chunk_table`（先备份）。
+该脚本在检测到残留的 `ai_learning_chunk_old` 时会拒绝执行——那说明上次重建中途失败，
+必须先人工把数据搬回，否则会二次覆盖唯一的数据副本。
+
+## 架构约束
+
+改动时须遵守以下既有约定（详见 `CHANGELOG.md` 第 1.5、四节）：
+
+1. **不引入重型 Agent 框架**（LangChain/LangGraph 等）。坚持 FastAPI + OpenAI SDK + 自研编排。
+2. **分层不越界**：Agent 不直接操作数据库，一律经 service / repository。
+3. **页面层不接触 SDK 与 Prompt**。
+4. **先轻量后增强**：新能力先用最简方案，但接口须预留替换位（如检索层的 `search()`）。
+5. **`docs/ai-learning/` 是后端运行时依赖**，且为只读数据源，程序不得回写。
+6. **`/ai-learning` 看板自带滚动**：根容器为 `flex h-screen overflow-hidden`，左侧栏（导航 + 教练提问）常驻，
+   正文 `main` 是唯一页面级 `overflow-y-auto`。在本页新增区块时不要再引入页面级滚动容器，
+   也不要改回整页滚动，否则提问侧栏会随正文滚走（详见 CHG-009、ADR D17）。
+
+### 多用户与鉴权（CHG-010，必须遵守）
+
+7. **用户身份只有一个来源**：`app/core/deps.py` 的 `get_current_user`。
+   任何接口都不得从查询参数、请求体或默认值推断用户身份——
+   这正是 CHG-010 修掉的越权根因（`?user_id=` 曾是水平越权入口）。
+8. **service / repository 的 `user_id` 一律必填、无默认值**，让遗漏在调用点就报错。
+9. **按主键取资源必须带属主条件**，他人资源返回 **404**（不是 403，避免泄漏 ID 是否存在）。
+   错题本曾因只按数字主键查询而可被任意读改删。
+10. **Agent 不接触数据库会话**：查库在 API 层完成，`context` 只传纯数据
+    （如已构建好的 `knowledge_block`）。流式端点的生成器内**不得出现任何 ORM 对象**——
+    否则会话会被在 threadpool 中迭代的生成器跨线程使用。
+11. **检索可见性只有一处判据**：`owner_user_id = '__public__' OR owner_user_id = :uid`；
+    检索索引按用户分桶，**不要**改成「公共桶 + 私有桶」两套 BM25 再合并
+    （`idf` 相对各自语料，分数不可比，会让公共/私有卡系统性偏斜）。
+12. **平台课程是只读共享资产**：`docs/ai-learning/` 与由它生成的公共 chunk 由 CLI 维护，
+    用户无法经 API 写入；用户私有资料是**新增数据**（`origin='user'`），不是对课程的回写。
+13. **前端只验签、不签发**：令牌只存 httpOnly Cookie，唯一写入点是 `frontend/app/api/auth/*`；
+    浏览器一律走同源 BFF 代理 `/api/proxy/*`，不得直连 FastAPI。
+
+## 配置注意（部署前必查）
+
+- `backend/.env` 必须含 `AUTH_SECRET_KEY`，**缺失时后端在 startup 直接拒绝启动**。
+- `frontend/.env.local` 必须含**与后端同值**的 `AUTH_SECRET_KEY`（用于 Cookie 乐观验签）。
+- 内网 http 部署必须设 `SESSION_COOKIE_SECURE=false`；否则 `NODE_ENV=production`
+  会让 Cookie 带 `Secure`，浏览器**不会回传**，表现为「登录成功但仍未登录」且日志无报错。
+- 密钥生成：`python -c "import secrets;print(secrets.token_urlsafe(48))"`。
+
+## 注意事项
+
+- `frontend/` 使用的 Next.js 版本有破坏性变更。**写前端代码前先读 `frontend/node_modules/next/dist/docs/` 对应指南**，不要照搬旧版 App Router 习惯。
+- `backend/.env` 与 `frontend/.env.local` 含明文密钥，且工作区根目录**当前不是 git 仓库**。
+  `git init` 前需先决定这两个文件的处理方式。
+- 大模型学习模块有**教学节奏门控**约定（「不提前推进到下一 Day」），须在 prompt 层保持。
+

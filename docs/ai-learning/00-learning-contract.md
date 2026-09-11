@@ -104,3 +104,8 @@ python scripts/advance_learning_day.py --record-quiz docs/ai-learning/logs/dayNN
   **不允许**把 Day 4 标成已完成。
 - 「学完 Day 3 和 Day 4 之后再开启 Day 5」是**旧节奏约定**，已被本契约的
   「门槛通过即翻页」替代：门控由 `progress.json` 决定，不再靠人工喊停。
+
+---
+
+> 产品侧的「自定义学习计划」（任意科目、数据在 SQLite `custom_curricula`）见
+> `docs/plans/2026-09-11-custom-learning-plan.md`，与本 track 的进度文件无关。

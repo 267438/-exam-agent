@@ -14,6 +14,7 @@ class ModuleType(str, Enum):
     REVIEW = "错题复盘"
     PLANNING = "学习计划"
     MATERIAL = "资料总结"
+    CUSTOM = "自定义课程"
 
 
 class StageType(str, Enum):

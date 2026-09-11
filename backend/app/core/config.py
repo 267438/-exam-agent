@@ -31,6 +31,10 @@ class Settings(BaseSettings):
     class Config:
         env_file = ".env"
         env_file_encoding = "utf-8"
+        # .env 里还有 APP_PAGE_ICON 等非本 Settings 管的键：
+        # pydantic-settings v2 默认 extra_forbidden，遇到就整包 ValidationError，
+        # 会让后端模块整体加载失败（表现为「后端聊天模块未加载」）。
+        extra = "ignore"
 
 
 def validate_config(settings: Settings) -> list[str]:

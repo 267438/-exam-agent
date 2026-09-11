@@ -17,12 +17,18 @@ import tempfile
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+BACKEND_ROOT = REPO_ROOT / "backend"
+if str(BACKEND_ROOT) not in sys.path:
+    sys.path.insert(0, str(BACKEND_ROOT))
+
 _ADVANCE_PATH = REPO_ROOT / "scripts" / "advance_learning_day.py"
 
 _spec = importlib.util.spec_from_file_location("advance_learning_day", _ADVANCE_PATH)
 adv = importlib.util.module_from_spec(_spec)
 sys.modules["advance_learning_day"] = adv
 _spec.loader.exec_module(adv)
+
+from app.services import learning_progress_service as lps  # noqa: E402
 
 INITIAL_PROGRESS = {
     "track": "exam-agent-repair",
@@ -100,7 +106,7 @@ def test_advance_after_both_gates_pass() -> None:
         assert code == 0, f"达标应退出码 0，实际 {code}"
         progress = _read_progress(docs)
         assert progress["current_day"] == 5
-        assert progress["status"] == "ready_for_next"
+        assert progress["status"] == "in_progress"
         assert progress["completed_days"] == [1, 2, 3, 4]
         assert progress["quiz_submitted"] is False, "翻页后新一天的小测应重置为未提交"
         # 临时目录不在仓库内，故只校验文件名（真实环境下为仓库相对路径）
@@ -129,8 +135,8 @@ def test_second_visit_points_to_new_day() -> None:
         text = adv.render_readme(progress, docs)
         assert "Day 5" in text
         assert "day05-shared-runtime.md" in text
-        assert "上一课已完成" in text
-        assert "ai-learning-day04.md" not in text, "第二次进入不应再落到已完成的旧课"
+        assert "今天要学" in text
+        assert "ai-learning-day04.md" not in text.split("## 已完成天数")[0], "第二次进入不应再落到已完成的旧课"
 
 
 # --------------------------------------------------------------------------- #
@@ -177,6 +183,65 @@ def test_completed_after_last_day() -> None:
         assert "全部学习日已完成" in _readme(docs)
 
 
+def test_day_specs_cover_one_through_last() -> None:
+    assert set(adv.DAY_SPECS) == set(range(1, adv.LAST_DAY + 1))
+    assert adv.DAY_SPECS[4]["slug"] == "ai-learning-day04"
+
+
+def test_advance_day3_creates_and_shows_day4() -> None:
+    """学完第三天的同一轮操作里，必须生成并指向第四天，而不是停在旧课。"""
+    with tempfile.TemporaryDirectory() as tmp:
+        docs = Path(tmp) / "docs" / "ai-learning"
+        docs.mkdir(parents=True)
+        (docs / "ai-learning-day03.md").write_text("# Day 3 课文\n第三天正文\n", encoding="utf-8")
+        (docs / "progress.json").write_text(
+            json.dumps(
+                {
+                    "track": "exam-agent-repair",
+                    "current_day": 3,
+                    "status": "in_progress",
+                    "completed_days": [1, 2],
+                    "quiz_submitted": False,
+                    "repo_check_passed": False,
+                    "next_artifact": "",
+                    "updated_at": "2026-09-10",
+                },
+                ensure_ascii=False,
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+        quiz = _write_quiz(Path(tmp))
+
+        code = adv.main(
+            [
+                "--docs",
+                str(docs),
+                "--record-quiz",
+                str(quiz),
+                "--repo-check-passed",
+            ]
+        )
+        assert code == 0, f"Day 3 达标应翻页，实际退出码 {code}"
+
+        progress = _read_progress(docs)
+        assert progress["current_day"] == 4
+        assert progress["status"] == "in_progress"
+        assert 3 in progress["completed_days"]
+
+        day04 = docs / "ai-learning-day04.md"
+        assert day04.exists(), "Day 3 达标后必须生成 Day 4 课文文件"
+        body = day04.read_text(encoding="utf-8")
+        assert "掌握门槛" in body and "验收命令" in body
+
+        current = lps.get_current(docs)
+        assert current["current_day"] == 4
+        assert current["lesson"]["day"] == 4
+        assert current["lesson"]["exists"] is True
+        assert "第三天正文" not in current["lesson"]["content"]
+        assert "ai-learning-day03.md" not in _readme(docs).split("## 已完成天数")[0]
+
+
 def test_sync_only_rewrites_readme() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         docs = _make_docs(Path(tmp))
@@ -184,6 +249,44 @@ def test_sync_only_rewrites_readme() -> None:
         assert code == 0
         assert _read_progress(docs)["current_day"] == 4
         assert (docs / "README.md").exists()
+
+
+def test_quiz_rejects_fewer_than_three_answers() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        docs = _make_docs(Path(tmp))
+        try:
+            lps.submit_quiz("只有一句话", docs_dir=docs)
+        except lps.ProgressError as exc:
+            assert "至少作答 3 题" in str(exc)
+        else:
+            raise AssertionError("少于 3 题应被拒绝")
+        assert _read_progress(docs)["quiz_submitted"] is False
+        assert _read_progress(docs)["current_day"] == 4
+
+
+def test_allow_quiz_only_rejected_on_other_days() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        docs = _make_docs(Path(tmp))
+        quiz = _write_quiz(Path(tmp))
+        progress = _read_progress(docs)
+        progress["current_day"] = 5
+        (docs / "progress.json").write_text(
+            json.dumps(progress, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+        code = adv.main(["--docs", str(docs), "--record-quiz", str(quiz), "--allow-quiz-only"])
+        assert code == 2
+        assert _read_progress(docs)["current_day"] == 5
+
+
+def test_repo_check_runs_command() -> None:
+    outcome = lps.execute_repo_check(4)
+    assert outcome["passed"] is True, outcome["log"]
+    assert "material_service" in outcome["command"]
+
+
+def test_normalize_ready_for_next_becomes_in_progress() -> None:
+    data = lps.normalize_progress({"current_day": 5, "status": "ready_for_next"})
+    assert data["status"] == "in_progress"
 
 
 # --------------------------------------------------------------------------- #

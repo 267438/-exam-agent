@@ -3,6 +3,7 @@ Orchestrator Agent：根据模块类型调度专项 Agent
 """
 
 from app.agents.base_agent import BaseAgent
+from app.agents.custom_learning_agent import CustomLearningAgent
 from app.agents.general_agent import GeneralAgent
 from app.agents.practice_agent import PracticeAgent
 from app.agents.essay_agent import EssayAgent
@@ -18,6 +19,7 @@ _AGENT_MAP: dict[str, BaseAgent] = {
     "学习计划": PlanningAgent(),
     "错题复盘": ReviewAgent(),
     "资料总结": MaterialAgent(),
+    "自定义课程": CustomLearningAgent(),
 }
 
 # 默认 Agent

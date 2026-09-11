@@ -91,6 +91,22 @@ def test_empty_notes_ignored() -> None:
     assert base == with_blank, "空笔记不应改变 prompt"
 
 
+def test_custom_module_prompt_present() -> None:
+    """自定义课程模块必须有自己的专项 Prompt，并明确让考公约束让路。"""
+    prompt = build_system_prompt(module="自定义课程")
+    assert "自定义课程" in prompt
+    assert "考公约束在本模块" in prompt, "必须显式声明公共考公约束让路"
+    assert "custom_" in prompt, "进度动作必须指向 custom_ 前缀工具"
+    assert "【当前模块指令】" in prompt
+
+
+def test_custom_module_not_polluted_by_gongkao_template() -> None:
+    """自定义课程的模块 prompt 不能混进行测解析模板。"""
+    prompt = build_system_prompt(module="自定义课程")
+    assert "行测题目解析模板" not in prompt
+    assert "【题型判断】" not in prompt
+
+
 def main() -> int:
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
     failed: list[str] = []

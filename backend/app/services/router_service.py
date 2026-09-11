@@ -11,6 +11,8 @@ from sqlalchemy.orm import Session
 
 from app.agents.orchestrator_agent import orchestrator
 from app.core.config import settings
+from app.services.custom_curriculum_service import custom_day_note
+from app.services.learning_progress_service import current_day_note
 from app.services.plan_service import plan_service
 from app.services.profile_service import profile_service
 from app.services.review_service import review_service
@@ -59,9 +61,24 @@ def _render_recent_wrong(rows: list[dict]) -> str:
     return "\n".join(lines)
 
 
-def _build_injected_notes(module: str, db: Session, user_id: str) -> list[str]:
-    """按模块决定注入哪些历史记录。"""
+def _build_injected_notes(module: str, db: Session, user_id: str) -> tuple[list[str], bool]:
+    """按模块决定注入哪些历史记录。
+
+    两个课指针（仓库 Agent 课 / 自定义课程）对**所有模块**都注入 —— 文案前缀不同
+    （【当前 Agent 学习课】/【当前自定义课程】），避免模型把两套课表搞混。
+
+    Returns:
+        ``(注入笔记列表, 是否存在激活的自定义课程)``
+    """
     notes: list[str] = []
+    has_custom = False
+    learning_note = current_day_note()
+    if learning_note:
+        notes.append(learning_note)
+    custom_note = custom_day_note(db, user_id)
+    if custom_note:
+        notes.append(custom_note)
+        has_custom = True
     if module == "学习计划":
         rows = plan_service.get_recent_plans(db, user_id, limit=RECENT_PLAN_LIMIT)
         if rows:
@@ -70,7 +87,7 @@ def _build_injected_notes(module: str, db: Session, user_id: str) -> list[str]:
         rows = review_service.get_recent_reviews(db, user_id, limit=RECENT_WRONG_LIMIT)
         if rows:
             notes.append(_render_recent_wrong(rows))
-    return notes
+    return notes, has_custom
 
 
 def route_chat(
@@ -103,14 +120,18 @@ def route_chat(
         "module": module,
         "stage": stage,
         "history": trimmed_history,
+        "user_id": user_id,
+        "enable_learning_tools": True,
     }
 
     if db is not None:
         profile = profile_service.get_profile_dict(db, user_id)
         if profile:
             context["profile"] = profile
-        notes = _build_injected_notes(module, db, user_id)
+        notes, has_custom = _build_injected_notes(module, db, user_id)
         if notes:
             context["injected_notes"] = notes
+        # 有激活的自定义课程才暴露翻页工具，避免空课时模型空转调用
+        context["enable_custom_learning_tools"] = has_custom
 
     return orchestrator.dispatch(module, user_input, context)

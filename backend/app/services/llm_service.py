@@ -32,6 +32,7 @@ TASK_TEMPERATURE: dict[str, float] = {
     "学习计划": 0.2,
     "错题复盘": 0.2,
     "资料总结": 0.1,
+    "自定义课程": 0.2,
 }
 
 # 模块未登记时的兜底温度
@@ -89,37 +90,25 @@ class LLMService:
         )
         self._model = settings.llm_model_name
 
-    def chat_completion(
+    def _invoke(
         self,
         messages: list[dict],
-        stream: bool = False,
-        temperature: float | None = None,
-        module: str | None = None,
-    ) -> str:
-        """执行对话补全请求（非流式）。
-
-        Args:
-            messages: 包含系统提示词、用户消息、助手消息的完整消息列表
-            stream: 是否使用流式输出（预留，当前仅支持非流式）
-            temperature: 显式采样温度；为 ``None`` 时按 ``module`` 取值
-            module: 模块名称，用于查询 ``TASK_TEMPERATURE``
-
-        Returns:
-            助手回复文本
-
-        Raises:
-            LLMAuthError: 认证失败（对应 HTTP 401）
-            LLMUnavailableError: 限流/超时/上游故障（对应 HTTP 503）
-            LLMError: 其它调用失败（对应 HTTP 500）
-        """
-        resolved = resolve_temperature(module, temperature)
+        *,
+        temperature: float,
+        tools: list[dict] | None = None,
+    ):
+        """调用上游 chat.completions，把 SDK 异常收成 LLMError。"""
+        kwargs: dict = {
+            "model": self._model,
+            "messages": messages,
+            "stream": False,
+            "temperature": temperature,
+        }
+        if tools:
+            kwargs["tools"] = tools
+            kwargs["tool_choice"] = "auto"
         try:
-            response = self._client.chat.completions.create(
-                model=self._model,
-                messages=messages,
-                stream=False,
-                temperature=resolved,
-            )
+            return self._client.chat.completions.create(**kwargs)
         except openai.AuthenticationError as exc:
             logger.error("LLM 认证失败：%s", exc)
             raise LLMAuthError(str(exc)) from exc
@@ -148,10 +137,64 @@ class LLMService:
                 detail=f"{type(exc).__name__}: {exc}",
             ) from exc
 
+    def chat_completion(
+        self,
+        messages: list[dict],
+        stream: bool = False,
+        temperature: float | None = None,
+        module: str | None = None,
+    ) -> str:
+        """执行对话补全请求（非流式）。
+
+        Args:
+            messages: 包含系统提示词、用户消息、助手消息的完整消息列表
+            stream: 是否使用流式输出（预留，当前仅支持非流式）
+            temperature: 显式采样温度；为 ``None`` 时按 ``module`` 取值
+            module: 模块名称，用于查询 ``TASK_TEMPERATURE``
+
+        Returns:
+            助手回复文本
+
+        Raises:
+            LLMAuthError: 认证失败（对应 HTTP 401）
+            LLMUnavailableError: 限流/超时/上游故障（对应 HTTP 503）
+            LLMError: 其它调用失败（对应 HTTP 500）
+        """
+        resolved = resolve_temperature(module, temperature)
+        response = self._invoke(messages, temperature=resolved)
         if stream:  # 预留：流式未实现时明确说明，避免静默返回半截结果
             logger.warning("chat_completion 收到 stream=True，但流式输出尚未实现，已按非流式返回")
-
         return response.choices[0].message.content or ""
+
+    def chat_turn(
+        self,
+        messages: list[dict],
+        *,
+        temperature: float | None = None,
+        module: str | None = None,
+        tools: list[dict] | None = None,
+    ) -> dict:
+        """一轮对话，可选带 tools。返回可再塞进 messages 的 assistant dict。"""
+        resolved = resolve_temperature(module, temperature)
+        response = self._invoke(messages, temperature=resolved, tools=tools)
+        msg = response.choices[0].message
+        payload: dict = {"role": "assistant", "content": msg.content}
+        tool_calls = getattr(msg, "tool_calls", None) or []
+        if tool_calls:
+            if not payload.get("content"):
+                payload["content"] = None
+            payload["tool_calls"] = [
+                {
+                    "id": tc.id,
+                    "type": "function",
+                    "function": {
+                        "name": tc.function.name,
+                        "arguments": tc.function.arguments or "{}",
+                    },
+                }
+                for tc in tool_calls
+            ]
+        return payload
 
     def build_messages(
         self,

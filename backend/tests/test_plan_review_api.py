@@ -47,6 +47,7 @@ FAKE_ANALYSIS = (
 )
 
 _original_chat_completion = llm_service.chat_completion
+_original_chat_turn = llm_service.chat_turn
 
 # 记录每次调用的模块与消息，便于断言注入内容
 CAPTURED: list[dict] = []
@@ -62,13 +63,21 @@ def _fake_chat_completion(messages, stream=False, temperature=None, module=None)
     return "（测试桩未覆盖的模块）"
 
 
+def _fake_chat_turn(messages, *, temperature=None, module=None, tools=None):
+    """对话路径现在走 chat_turn（可带学习工具）。"""
+    content = _fake_chat_completion(messages, temperature=temperature, module=module)
+    return {"role": "assistant", "content": content}
+
+
 def _client() -> TestClient:
     llm_service.chat_completion = _fake_chat_completion
+    llm_service.chat_turn = _fake_chat_turn
     return TestClient(app)
 
 
 def _restore() -> None:
     llm_service.chat_completion = _original_chat_completion
+    llm_service.chat_turn = _original_chat_turn
 
 
 PLAN_PAYLOAD = {

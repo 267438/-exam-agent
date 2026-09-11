@@ -55,6 +55,7 @@ class PlanService:
             {
                 "stage": fields["current_stage"] or None,
                 "profile": profile.model_dump() if profile else None,
+                "enable_learning_tools": False,
             },
         )
 

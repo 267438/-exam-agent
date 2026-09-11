@@ -87,6 +87,7 @@ class ReviewService:
             {
                 "stage": None,
                 "profile": profile.model_dump() if profile else None,
+                "enable_learning_tools": False,
             },
         )
         error_type = extract_error_type(analysis)

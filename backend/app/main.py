@@ -6,6 +6,8 @@ from app.api.plan import router as plan_router
 from app.api.review import router as review_router
 from app.api.material import router as material_router
 from app.api.profile import router as profile_router
+from app.api.learning import router as learning_router
+from app.api.custom_learning import router as custom_learning_router
 from app.core.database import create_tables
 
 
@@ -35,6 +37,8 @@ def create_app() -> FastAPI:
     app.include_router(review_router)
     app.include_router(material_router)
     app.include_router(profile_router)
+    app.include_router(learning_router)
+    app.include_router(custom_learning_router)
 
     return app
 

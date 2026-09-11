@@ -1,5 +1,5 @@
 """
-个人考公 Agent - Streamlit 主入口
+学习 Agent - Streamlit 主入口
 """
 
 import streamlit as st
@@ -49,7 +49,7 @@ with st.sidebar:
         st.rerun()
 
     st.divider()
-    st.caption("胡小冬的专属考公助手")
+    st.caption("胡小冬的专属学习助手")
     st.caption(f"当前阶段：{stage}")
 
 
@@ -70,7 +70,7 @@ st.title(f"{APP_TITLE}")
 # 展示欢迎语（仅在没有对话记录时显示）
 if "messages" not in st.session_state or len(st.session_state.messages) == 0:
     st.info(
-        f"👋 你好胡小冬！我是你的专属考公助手。\n\n"
+        f"👋 你好胡小冬！我是你的专属学习助手。\n\n"
         f"当前模式：**{stage} - {module}**\n\n"
         f"你可以向我提问行测题目、申论材料、错题复盘，或者让我帮你制定学习计划。"
     )

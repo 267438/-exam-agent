@@ -16,11 +16,11 @@ class Settings(BaseSettings):
     # LLM API 配置
     llm_api_key: str = os.getenv("LLM_API_KEY", "")
     llm_base_url: str = os.getenv("LLM_BASE_URL", "https://api.deepseek.com")
-    llm_model_name: str = os.getenv("LLM_MODEL_NAME", "deepseek-v4-flash")
+    llm_model_name: str = os.getenv("LLM_MODEL_NAME", "deepseek-flash")
 
     # 应用配置
     app_env: str = os.getenv("APP_ENV", "development")
-    app_title: str = os.getenv("APP_TITLE", "个人考公 Agent")
+    app_title: str = os.getenv("APP_TITLE", "学习 Agent")
 
     # 上下文窗口配置（保留最近 N 轮对话）
     max_history_turns: int = int(os.getenv("MAX_HISTORY_TURNS", "20"))

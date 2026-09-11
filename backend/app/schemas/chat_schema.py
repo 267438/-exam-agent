@@ -36,6 +36,7 @@ class ChatRequest(BaseModel):
     stage: StageType | None = Field(default=None, description="备考阶段")
     message: str = Field(..., min_length=1, description="用户输入")
     history: list[ChatMessage] = Field(default_factory=list, description="历史消息")
+    user_id: str = Field(default="default", description="用户标识，用于读取持久化档案")
 
 
 class ChatResponse(BaseModel):

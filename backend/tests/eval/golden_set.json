@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "note": "黄金集：只做「请求 → 非空回复」冒烟与人工对照，脚本不自动判分。must_include 仅作人工核对提示。",
+  "cases": [
+    {
+      "id": "GC-01",
+      "module": "行测",
+      "stage": "强化刷题",
+      "message": "3 个人 3 天喝 3 桶水，9 个人 9 天喝几桶水？要给出计算过程。",
+      "must_include": ["27"]
+    },
+    {
+      "id": "GC-02",
+      "module": "行测",
+      "stage": "基础学习",
+      "message": "甲 10 天完成一项工程，乙 15 天完成，两人合作几天完成？",
+      "must_include": ["6"]
+    },
+    {
+      "id": "GC-03",
+      "module": "申论",
+      "stage": "基础学习",
+      "message": "归纳概括题总是要点不全，怎么训练？给我一个可执行的训练办法。",
+      "must_include": ["要点"]
+    },
+    {
+      "id": "GC-04",
+      "module": "学习计划",
+      "stage": null,
+      "message": "帮我制定学习计划。",
+      "must_include": ["？", "?"],
+      "expect": "信息不全 → 只问一个最关键的问题"
+    },
+    {
+      "id": "GC-05",
+      "module": "学习计划",
+      "stage": "基础学习",
+      "message": "我是省考，基础学习阶段，每天 3 小时，行测数量关系最弱，帮我制定两周计划。",
+      "must_include": ["数量关系"],
+      "expected_follow_up_question": false
+    },
+    {
+      "id": "GC-06",
+      "module": "错题复盘",
+      "stage": null,
+      "message": "这道资料分析题我把总量设为 1 之后忘了乘人数，答案错了：题目问 5 人 3 天的工作量。",
+      "must_include": ["【错误原因】"]
+    },
+    {
+      "id": "GC-07",
+      "module": "错题复盘",
+      "stage": null,
+      "message": "判断推理的加强削弱题我总是选到干扰项，帮我复盘一下错因。",
+      "must_include": ["【下次避免方法】"]
+    },
+    {
+      "id": "GC-08",
+      "module": "资料总结",
+      "stage": null,
+      "message": "请把下面这段材料总结成可用于申论的要点：各地推进基层治理数字化转型，重点在数据共享与减负增效。",
+      "must_include": ["【核心主题】"]
+    }
+  ]
+}

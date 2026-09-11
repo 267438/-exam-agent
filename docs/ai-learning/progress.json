@@ -1,0 +1,14 @@
+{
+  "track": "exam-agent-repair",
+  "current_day": 4,
+  "status": "in_progress",
+  "completed_days": [
+    1,
+    2,
+    3
+  ],
+  "quiz_submitted": false,
+  "repo_check_passed": false,
+  "next_artifact": "docs/ai-learning/day05-shared-runtime.md",
+  "updated_at": "2026-09-10"
+}

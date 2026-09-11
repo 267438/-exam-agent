@@ -1,0 +1,44 @@
+# ============ 机密：环境变量（含真实 API Key，绝不入库）============
+# 只忽略 .env，保留 .env.example 作为模板
+.env
+**/.env
+
+# ============ Python ============
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+env/
+
+# ============ 数据库 ============
+*.db
+*.sqlite
+*.sqlite3
+
+# ============ Node / Next.js ============
+node_modules/
+.next/
+out/
+build/
+*.tsbuildinfo
+npm-debug.log*
+yarn-error.log*
+
+# ============ 运行时日志 ============
+*.log
+.logs/
+
+# ============ 测试与缓存 ============
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# ============ 编辑器 / 系统 ============
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

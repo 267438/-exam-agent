@@ -193,16 +193,42 @@ $ git ls-files | wc -l                               # 268
 $ git log --oneline -2
 <本次提交> 登录功能
 a8c6ca0 add LICENSE.
+
+# ④ 远端最终状态（重新 fetch 后核验真实对象，非本地 ref）
+$ GIT_TERMINAL_PROMPT=0 git fetch origin
+$ git log -1 --format="%H%n作者: %an <%ae>%n信息: %s" origin/master
+334b9704b10274456ec479ab613a5d68e589d893
+作者: @fdd0926 <18595711427@163.com>
+信息: 登录功能
+$ git ls-tree -r --name-only origin/master | grep -ciE "\.pyc$|\.db$"   # 0
+$ git ls-tree -r --name-only origin/master | grep -iE "\.env"
+.env.example
+backend/.env.example
+frontend/.env.example
 ```
 
 **遗留/风险：**
 
-- ⚠️ **推送失败：`403 Access denied`**。本机存储的 Gitee 凭据账号为 `395853952@qq.com`，
-  而仓库属主是 `cheer-up-programmer`，**该账号无写权限**（读权限正常，仓库公开可读）。
-  需用户二选一：① 以属主账号重新认证；② 把 `395853952@qq.com` 加为该仓库协作者。之后执行
-  `git push origin master` 即可（本地提交已就绪）。
-- **密钥轮换未完成**（同 CHG-010/011 遗留项）：已公开的 Key 仍在远端历史中。
-- 本次将 `backend/` 全量纳入版本控制 268 个文件，改动量较大，建议推送后在 Gitee 上核对。
+- ✅ **推送已完成**（含两次修正，见下方「后续修正」）。
+- **密钥轮换未完成**（同 CHG-010/011 遗留项）：**历史提交** `0d82fe0` / `a8c6ca0` 里的
+  真实 Key 仍公开可见，必须到 DeepSeek 控制台吊销重建。
+- 本次将 `backend/` 全量纳入版本控制 268 个文件，改动量较大，建议在 Gitee 上核对。
+
+**后续修正（同日 15:00 前后，均已推送）：**
+
+1. **首次推送被 `403 Access denied` 挡住** —— 成因并非「账号无权限」那么简单：
+   本机 `git` 实际解析到 `D:\工作\git\Git\cmd\git`，其**系统级**配置含
+   `credential.helper=manager-core`（在助手链中**优先于** `~/.gitconfig` 的 `store`），
+   Gitee 凭据实际存在 **Windows 凭据管理器**（`git:https://gitee.com`，用户 `395853952@qq.com`）。
+   → 只改 `~/.git-credentials` **完全不生效**。已 `cmdkey /delete:git:https://gitee.com` 清除旧凭据，
+   改用用户指定的 **`18595711427`** 账号重新认证后推送通过。
+2. **提交作者写错成他人** —— 继承自全局 `~/.gitconfig` 的
+   `user.name=yangshuai` / `user.email=395853952@qq.com`，署名显示为「杨帅」。
+   **★ 提交作者（`user.name/email`，写进提交对象的纯标签）与推送凭据（决定谁有权推）
+   是两套独立机制**，更换推送账号**不会**改变署名。对照远端历史，本项目正确身份为
+   **`@fdd0926 <18595711427@163.com>`**（邮箱前缀与 Gitee 账号同号，互为印证）。
+   → 已 `git config --local` 设为该身份（**不动全局**，避免影响其它项目），并
+   `git commit --amend --author="..."` 修正后**强制推送**（`--force-with-lease`，非 `--force`）。
 
 ---
 

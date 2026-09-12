@@ -13,7 +13,7 @@
 > | 必填字段 | 日期、范围、动机、改动、验证证据、遗留/风险 |
 > | 验证要求 | 每条改动必须写出**可复现的验证命令与实际输出**，不接受「应该没问题」 |
 
-**最近更新：** 2026-09-11　|　**当前阶段：** 用户登录与多用户数据隔离**已落地实现并全量验证通过**（CHG-010）
+**最近更新：** 2026-09-12　|　**当前阶段：** 用户登录与多用户数据隔离**已落地实现并全量验证通过**（CHG-010）；本地开发环境已可正常起前后端（CHG-014）
 
 ---
 
@@ -135,6 +135,76 @@ exam-agent/
 ---
 
 ## 三、改动日志（倒序）
+
+### CHG-014 — 修复验证脚本的硬编码绝对路径（换目录即崩），并处置本地 dev 库 schema 漂移
+
+| 项 | 内容 |
+|---|---|
+| **日期** | 2026-09-12 |
+| **范围** | 测试脚本修复（`backend/tests/verify_auth_e2e.py`、`backend/tests/verify_sse_streaming.py`）；本地开发库 `backend/exam_agent.db` 处置 |
+| **动机** | 本机按 CHG-010 流程启动项目后跑 `tests/verify_auth_e2e.py`，收尾清理步骤抛 `NotADirectoryError: [WinError 267] 目录名称无效`——脚本把后端根目录写死成 `r"D:\fdd\exam-agent\backend"`，而本仓库在 `D:\fdd\Git\1\exam-agent`。清理失败 → 每跑一次就残留两个 E2E 测试账号。同一文件里还发现 `verify_sse_streaming.py` 把前端端口写死成 **3100**（CHG-011 的临时实例端口），与 CHG-012 第 5.3 节「前端 3000 / 后端 8000」的口径相矛盾 |
+| **改动** | ① 两处 `cwd=r"D:\fdd\exam-agent\backend"` 改为 `cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))`（由脚本位置推导后端根目录）；② `verify_sse_streaming.py` 补 `import os`，并把 `BACKEND` / `FRONTEND` 改为 `os.environ.get("E2E_BACKEND"/"E2E_FRONTEND", "http://127.0.0.1:8000"/"http://127.0.0.1:3000")`，端口口径与 `verify_auth_e2e.py` 对齐，同时可用环境变量指向临时实例 |
+
+**关键设计/取舍：**
+
+- **用 `__file__` 推导而非「改成新的绝对路径」**：写死 `D:\fdd\Git\1\exam-agent\backend` 只是把同一个坑挪个位置，
+  换机器 / 换副本仍会崩。以脚本自身位置为锚点，是唯一与「仓库可任意复制」相容的写法。
+- **端口保留环境变量覆盖**：CHG-011 用过 `:3100` 跑临时实例，硬改成 3000 会丢掉这个能力，
+  因此改为「默认 3000 + 可覆盖」，而不是简单替换常量。
+
+**★ 附带处置：本地 dev 库 schema 漂移（非代码改动，属环境状态）**
+
+该库文件随分支从旧副本带入，`create_all()` 只建缺表、不补列，导致三张表落后于当前 ORM：
+`study_plans` 缺 9 列、`wrong_questions` 缺 9 列、`user_profiles` **缺自增主键 `id`**（其现存主键是 `user_id`）。
+直接症状：`POST /api/review/questions` 500 —— `sqlite3.OperationalError: table wrong_questions has no column named error_reason`。
+
+- **为什么不用 `sync_schema`**：该脚本自述**只支持补列**。`user_profiles.id` 在 ORM 里是
+  `primary_key=True, autoincrement=True`，`ALTER TABLE ADD COLUMN` 补出来的是一个**普通列、不是主键**，
+  会留下「能跑但主键失效」的隐性坏状态。
+- **处置**：先把库备份到 `backend/_backup/exam_agent_20260912.db`（`*.db` 已被 `.gitignore` 忽略），
+  再删除 `exam_agent.db` 由 `create_all()` 重建。库内仅有 **4 个历史 E2E 测试残留账号**，
+  业务表全空，无真实数据损失。
+- 重建后执行 `python -m scripts.ingest_ai_learning` 重新入库课程知识卡 ——
+  否则 `ai_learning_chunk` 为空，新用户播种不到 Day 1 复习卡，
+  表现为 `review_total=0`（这正是修复前 E2E 第 4 项失败的真因）。
+
+**验证证据：**
+
+```text
+# 1. 结构一致性（重建后）
+$ python -m scripts.sync_schema --dry-run
+数据库：sqlite:///./exam_agent.db
+[OK] schema 已与 ORM 定义一致，无需变更。
+
+# 2. 知识卡入库
+$ python -m scripts.ingest_ai_learning
+解析文件：5 个，知识卡 37 个 {'route': 1, 'knowledge': 12, 'exercise': 4, 'question': 12, 'strategy': 4, 'review': 4}
+[OK] chunks_upserted=37 progress_upserted=0 reviews_created=0
+
+# 3. 端到端（前后端均已启动：3000 / 8000），退出码 0，30 项全 PASS
+$ python tests/verify_auth_e2e.py
+  [PASS] 新用户已播种复习卡 — review_total=3          ← 修复前为 FAIL (review_total=0)
+  [PASS] B 创建错题成功 — HTTP 201                    ← 修复前为 FAIL (HTTP 500)
+  ...
+--- 清理测试账号 ---
+  已请求清理 e2ea68b19d / e2eb68b19d                  ← 修复前在此抛 NotADirectoryError
+============================================================
+[OK] BFF + 鉴权端到端验证全部通过
+
+# 4. 清理确实生效 / 库无残留
+残留用户: 0   wrong_questions: 0   ai_learning_chunk: 37
+```
+
+**遗留/风险：**
+
+- `verify_sse_streaming.py` 的端口口径已修正，但**尚未在本机实跑**（SSE 用例耗时较长），
+  下次回归时需确认它同样全绿。
+- 本仓库**仍无迁移工具**：`sync_schema` 只补列，遇到「主键 / 唯一约束 / 索引」变更仍只能
+  重建库或手工处理（另见 `rebuild_chunk_table` 的“残留 `_old` 表即拒绝执行”保护）。
+- CHG-013 记录的**远端历史密钥泄露问题仍未消除**（`0d82fe0` / `a8c6ca0` 含真实 LLM Key），
+  必须在 DeepSeek 控制台吊销并轮换。
+
+---
 
 ### CHG-013 — 工作区接入 Git 与 Gitee：建立根仓库 + 密钥防泄漏 .gitignore
 

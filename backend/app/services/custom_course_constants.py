@@ -1,0 +1,49 @@
+"""
+自定义课程常量（规格 docs/specs/2026-09-12-custom-learning-plan-design.md）。
+
+集中管理天数钳制、资料上限、通过标准、生成超时等魔法数，
+避免这些值散落在 service / prompt / 前端各处而彼此漂移。
+"""
+
+# 大纲天数钳制区间
+MIN_DAYS = 3
+MAX_DAYS = 14
+
+# 资料上限
+MAX_MATERIALS = 3
+MAX_MATERIAL_CHARS = 80_000
+MAX_MATERIALS_TOTAL_CHARS = 200_000
+
+# 注入 prompt 的资料预算（字符）
+OUTLINE_MATERIAL_BUDGET = 8_000
+LESSON_MATERIAL_BUDGET = 6_000
+
+# 小测：固定 3 题，答对 2 题通过（与平台课「满分才过」刻意区分）
+QUIZ_TOTAL = 3
+PASS_SCORE = 2
+
+# 讲义同步生成超时：超过该时长的 generating 行视为崩溃残留，可被接管重试
+GENERATING_TIMEOUT_SECONDS = 120
+
+# 其它字段约束
+TOPIC_MAX_LEN = 200
+DEFAULT_DAILY_MINUTES = 45
+DEFAULT_LEVEL = "beginner"
+LEVELS = ("beginner", "intermediate", "advanced")
+
+# 参与问答检索的块类型（question 用于出题，不入检索）
+SEARCHABLE_SECTIONS = ("material", "knowledge", "exercise")
+
+# 课程状态
+STATUS_DRAFT = "draft"
+STATUS_ACTIVE = "active"
+STATUS_COMPLETED = "completed"
+
+# 讲义状态
+LESSON_GENERATING = "generating"
+LESSON_READY = "ready"
+LESSON_FAILED = "failed"
+
+# 资料 / 讲义来源模式
+SOURCE_LLM = "llm"
+SOURCE_MATERIALS = "materials"

@@ -13,7 +13,7 @@
 > | 必填字段 | 日期、范围、动机、改动、验证证据、遗留/风险 |
 > | 验证要求 | 每条改动必须写出**可复现的验证命令与实际输出**，不接受「应该没问题」 |
 
-**最近更新：** 2026-09-12　|　**当前阶段：** 用户登录与多用户数据隔离**已落地实现并全量验证通过**（CHG-010）；本地开发环境已可正常起前后端（CHG-014）
+**最近更新：** 2026-09-12　|　**当前阶段：** 用户登录与多用户数据隔离**已落地实现并全量验证通过**（CHG-010）；本地开发环境已可正常起前后端（CHG-014）；新增独立「自定义课程」模块（CHG-015）
 
 ---
 
@@ -94,6 +94,7 @@ exam-agent/
 | 错题复盘 | ✅ 可用 | ReviewAgent + LLM 分析 + 落库 |
 | 资料总结 | ❌ 空壳 | service/repository/api 均为 `"功能开发中"` |
 | **大模型学习** | ✅ 可用 | P0-P3 完成 + 学习内容阅读入口：检索增强问答 / 学习内容 / 小测判分与通过推进 / 间隔复习 / 前端看板（CHG-007、CHG-008） |
+| **自定义课程** | ✅ 可用 | 独立模块（新五表 + `/api/custom-courses` + `/courses`）：主题出大纲 / 按天生成讲义与小测 / **2/3 过关解锁** / 本课检索问答（CHG-015） |
 
 ### 2.2 数据表
 
@@ -105,6 +106,11 @@ exam-agent/
 | `ai_learning_chunk` | 大模型学习知识卡（37 条） | CHG-001 |
 | `ai_learning_progress` | 学习进度（4 天） | CHG-001 |
 | `ai_learning_review` | 间隔复习调度（16 条） | CHG-001 |
+| `custom_course` | 自定义课程主表 | CHG-015 |
+| `custom_course_material` | 自定义课程资料原文 | CHG-015 |
+| `custom_course_chunk` | 自定义课程检索单元 | CHG-015 |
+| `custom_course_lesson` | 自定义课程按天讲义与小测 | CHG-015 |
+| `custom_course_progress` | 自定义课程进度与成绩 | CHG-015 |
 
 ### 2.3 待办与阶段规划
 
@@ -118,6 +124,7 @@ exam-agent/
 | P3.6 | 看板布局改造：提问面板常驻左侧栏，正文独立滚动轴 | ✅ 完成（CHG-009） |
 | P4 | 向量检索替换 / Day5+ 内容生成（选做） | ⏳ 未开工 |
 | **P5** | **用户登录与多用户数据隔离**（13 个隔离风险点 L1-L13 全部修复） | ✅ **已落地实现并验证通过**（CHG-010） |
+| **P6** | **自定义课程**：主题出大纲 → 确认 → 按天生成讲义与小测 → 2/3 解锁 → 本课问答 | ✅ **已落地实现并验证通过**（CHG-015） |
 
 > ✅ **系统现已支持多用户**：每个账号拥有独立的学习进度、小测成绩、错题、复习调度与私有资料。
 > CHG-010 审计并修复了 13 个风险点（含错题本按 ID 越权、检索索引跨用户泄漏、`ingest --rebuild` 抹数据等）。
@@ -135,6 +142,148 @@ exam-agent/
 ---
 
 ## 三、改动日志（倒序）
+
+### CHG-015 — 新增独立「自定义课程」模块（主题出大纲 / 按天讲义与小测 / 2/3 解锁 / 本课问答）
+
+| 项 | 内容 |
+|---|---|
+| **日期** | 2026-09-12 |
+| **范围** | 后端新增 11 个文件、修改 2 个文件；前端新增 14 个文件、修改 6 个文件；新增 4 个后端测试 |
+| **动机** | 现有两套「学」都绑死领域：考公 `study_plans` 不是课程，`/ai-learning` 只能学平台只读笔记。用户需要第三条路径——自定主题（如「Java 基础」）生成课程并按天学习 |
+| **规格/计划** | `docs/specs/2026-09-12-custom-learning-plan-design.md`、`docs/plans/2026-09-12-custom-learning-plan.md` |
+| **改动** | ① 新增五张表 `custom_course` / `custom_course_material` / `custom_course_chunk` / `custom_course_lesson` / `custom_course_progress`；② 新增路由 `/api/custom-courses`（创建/列表/详情/重生成/确认/删除/讲义/小测/判分/SSE 问答）；③ 新增 `CustomCourseRetriever`（按 `(user_id, course_id)` 分桶 BM25，只复用 `tokenize_zh` / `_BM25Index`，不并入平台课桶）；④ 新增三份独立 Prompt 与 `CustomCourseAgent`（不注册进 `prompt_service`，避免考公人设污染）；⑤ 前端新增 `/courses`、`/courses/new`、`/courses/[id]` 与 `components/custom-course/*`；⑥ BFF 白名单加 `custom-courses`，讲义 GET 单独 90s 超时 |
+
+**关键设计/取舍：**
+
+- **独立模块、零新增依赖**：不改 `ai_learning_*`、`study_plans`、`docs/ai-learning/`；不引入 LangChain / 向量库 / 新 npm·PyPI 依赖，复用 OpenAI SDK + 自研 BM25。
+- **通过标准刻意区分**：本模块小测 **答对 2 题（2/3）** 即解锁下一天，与平台课「3 题全对才过」并存，UI 文案写「答对 2 题即可进入下一天」，不复用平台课满分门控函数。
+- **问答不走考公 chat**：自定义课**不注册**进 chat `MODULES` / orchestrator；问答用独立 `ASK_PROMPT`（无「胡小冬」人设），并在 prompt 层禁止超前讲解与泄题。
+- **身份与隔离（CHG-010 约束）**：所有接口 `Depends(get_current_user)`，请求体不含 `user_id`；service/repository 的 `user_id` 必填无默认；非属主资源一律 **404**；删除课程由 repository 显式按表级联（SQLite 默认不开 `PRAGMA foreign_keys`）。
+- **SSE 遵循 L7**：`prepare_ask` 在端点内查库并转为纯 dict，生成器内不出现任何 ORM 对象。
+- **草稿不可改、仅可重生成**：`draft` 状态可 `regenerate-outline`；`active` 后再确认/重生成返回 409。
+- **已通过的天不回退**：`completed` 后重测失败，响应 `passed=False`，但持久化 `passed` 不回退、课程 `status` 不被改回 `active`。
+
+**新增文件：**
+
+```text
+backend/app/services/custom_course_constants.py
+backend/app/services/custom_course_errors.py
+backend/app/services/custom_course_chunker.py
+backend/app/services/custom_course_validate.py
+backend/app/services/custom_course_llm.py
+backend/app/services/custom_course_retriever.py
+backend/app/services/custom_course_service.py
+backend/app/models/custom_course.py
+backend/app/repositories/custom_course_repository.py
+backend/app/prompts/custom_course_outline_prompt.py
+backend/app/prompts/custom_course_lesson_prompt.py
+backend/app/prompts/custom_course_ask_prompt.py
+backend/app/agents/custom_course_agent.py
+backend/app/schemas/custom_course_schema.py
+backend/app/api/custom_courses.py
+backend/tests/test_custom_course_chunker.py
+backend/tests/test_custom_course_validate.py
+backend/tests/test_custom_course_progression.py
+backend/tests/test_custom_course_isolation.py
+frontend/types/customCourse.ts
+frontend/services/customCourseService.ts
+frontend/app/courses/page.tsx
+frontend/app/courses/CourseList.tsx
+frontend/app/courses/new/page.tsx
+frontend/app/courses/new/NewCourseForm.tsx
+frontend/app/courses/[id]/page.tsx
+frontend/components/custom-course/CourseBoard.tsx
+frontend/components/custom-course/DraftOutline.tsx
+frontend/components/custom-course/OutlineNav.tsx
+frontend/components/custom-course/LessonPanel.tsx
+frontend/components/custom-course/QuizPanel.tsx
+frontend/components/custom-course/AskPanel.tsx
+```
+
+**修改文件：** `backend/app/models/__init__.py`（导出五张模型）、`backend/app/main.py`（注册路由）、`frontend/app/api/_lib/backend.ts`（白名单）、`frontend/app/api/proxy/[...path]/route.ts`（讲义 90s 超时）、`frontend/services/http.ts`（`ApiError` / `timeoutMs` / `detail` 对象解析）、`frontend/components/chat/ChatWindow.tsx`、`frontend/app/review/page.tsx`、`frontend/components/ai-learning/AiLearningBoard.tsx`（导航加入口）。
+
+**验证证据（真实输出）：**
+
+```text
+$ python tests/test_custom_course_chunker.py
+PASS | 资料按 ## 切成 ≥2 块
+PASS | 资料块元信息正确
+PASS | 资料 seq 从 1 连续
+PASS | 无标题长文被切块
+PASS | 单块 ≤800 字（允许末块更短）
+PASS | 讲义含 knowledge 块
+PASS | 「动手练习」归 exercise
+PASS | 小测题单独成卡
+PASS | 题卡不含「正确答案」与解析
+PASS | knowledge 锚点格式
+PASS | question 锚点格式
+[OK] 全部通过
+
+$ python tests/test_custom_course_validate.py
+PASS | days 不连续 → 502
+PASS | total_days 低于 3 → 502
+PASS | 合法大纲归一成功
+PASS | 无进度 current_day=1
+PASS | 无进度 Day1 解锁
+PASS | 无进度 Day2 锁定
+PASS | Day1 通过 current_day=2
+PASS | Day1 done / Day2 unlocked
+PASS | 全部通过 current_day=total
+PASS | 全部通过无锁定
+PASS | 讲义含「正确答案」→ 502
+PASS | 小测非 3 题 → 502
+PASS | 合法讲义归一成功
+[OK] 全部通过
+
+$ python tests/test_custom_course_progression.py
+PASS | create status=draft / 列表可见
+PASS | confirm status=active, current_day=1, max_unlocked_day=0
+PASS | 锁定天 GET 404 且不落 lesson 行
+PASS | Day1 讲义 ready 且 quiz 无 answer
+PASS | 1/3 passed=False, current_day=1
+PASS | 2/3 passed=True, current_day=2
+PASS | Day2 讲义 ready
+PASS | Day1 复用同一讲义，未二次调用 LLM
+PASS | Day3 通过 → status=completed, current_day=3
+PASS | 重测全错 passed=False 但 status 仍 completed, max_unlocked=3
+[OK] 全部通过
+
+$ python tests/test_custom_course_isolation.py
+PASS | repo.get_course 跨用户为 None / service.get_detail 404
+PASS | repo.delete_course 跨用户 False / service.delete_course 404
+PASS | B 课检索命中自己资料且不含 A 资料（两课资料都含「Java」）
+PASS | A 课检索不含 B 资料且能命中自己资料
+PASS | 检索器源码不出现 AiLearningChunk
+PASS | active 重生成大纲 409 / active 再确认 409
+PASS | A 问答不含 B 资料，来源为 dict
+[OK] 全部通过
+
+$ python -m scripts.sync_schema --dry-run
+数据库：sqlite:///./exam_agent.db
+[OK] schema 已与 ORM 定义一致，无需变更。
+
+$ cd frontend && node ./node_modules/typescript/bin/tsc --noEmit
+（无输出，exit 0）
+
+$ cd frontend && node ./node_modules/next/dist/bin/next build
+✓ Compiled successfully in 7.4s
+  Finished TypeScript in 5.0s ...
+✓ Generating static pages using 11 workers (14/14) in 499ms
+Route (app)
+├ ƒ /courses
+├ ƒ /courses/[id]
+├ ƒ /courses/new
+（exit 0）
+```
+
+**遗留/风险：**
+
+- **无资料讲义可能不准确**：`source_mode=llm` 时内容由模型生成，已在 `assumptions` 与问答 prompt 中声明；第一期不做外网检索。
+- **同步生成阻塞请求**：讲义首次生成可能 10–40s，依赖 BFF 与前端 90s 超时 + 409「正在生成」轮询（最多约 60s）；第一期不上任务队列。
+- **2/3 与平台课满分并存**：两套模块、两套文案，UI 明确写「答对 2 题即可进入下一天」。
+- **未做 UI 手测**：无浏览器环境下仅以任务 15/16 单测 + `tsc --noEmit` + `next build` 作为验证，未做真实点击流程手测。
+
+---
 
 ### CHG-014 — 修复验证脚本的硬编码绝对路径（换目录即崩），并处置本地 dev 库 schema 漂移
 

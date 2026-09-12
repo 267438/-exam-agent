@@ -1,0 +1,142 @@
+/**
+ * 自定义课程类型定义。
+ * 字段名与后端 FastAPI 响应保持一致（snake_case）。
+ */
+
+/** 课程状态 */
+export type CourseStatus = "draft" | "active" | "completed";
+
+/** 单天状态（由后端推导，不落库） */
+export type DayStatus = "done" | "unlocked" | "locked";
+
+/** 大纲中的一天 */
+export interface OutlineDay {
+  day: number;
+  title: string;
+  objectives: string[];
+  estimated_minutes: number;
+}
+
+/** 锁定后的大纲 */
+export interface CourseOutline {
+  title: string;
+  total_days: number;
+  days: OutlineDay[];
+  assumptions: string[];
+  follow_up_question: string;
+}
+
+/** 详情页单天条目（大纲 + 推导状态 + 成绩） */
+export interface CourseDetailDay extends OutlineDay {
+  status: DayStatus;
+  quiz_score: number | null;
+  quiz_total: number | null;
+}
+
+/** 课程列表项 */
+export interface CustomCourseSummary {
+  id: number;
+  title: string;
+  topic: string;
+  status: CourseStatus;
+  total_days: number;
+  passed_days: number;
+  max_unlocked_day: number;
+  current_day: number;
+  created_at: string;
+}
+
+/** 课程详情 */
+export interface CustomCourseDetail {
+  id: number;
+  title: string;
+  topic: string;
+  level: string;
+  source_mode: "llm" | "materials";
+  status: CourseStatus;
+  target_days: number | null;
+  daily_minutes: number | null;
+  outline: CourseOutline;
+  assumptions: string[];
+  follow_up_question: string;
+  materials_count: number;
+  created_at: string;
+  confirmed_at: string;
+  /** 推导字段 */
+  max_unlocked_day: number;
+  current_day: number;
+  total_days: number;
+  passed_days: number;
+  days: CourseDetailDay[];
+}
+
+/** 一道小测题（无答案） */
+export interface CourseQuizQuestion {
+  index: number;
+  question: string;
+  options: { key: string; text: string }[];
+}
+
+/** 讲义（quiz 无答案） */
+export interface CourseLesson {
+  course_id: number;
+  day: number;
+  day_title: string;
+  status: "generating" | "ready" | "failed";
+  lesson_markdown: string;
+  knowledge_points: string[];
+  quiz: CourseQuizQuestion[];
+}
+
+/** 取题响应 */
+export interface QuizView {
+  course_id: number;
+  day: number;
+  total: number;
+  questions: CourseQuizQuestion[];
+}
+
+/** 单题判分结果 */
+export interface QuizSubmitItem {
+  question_index: number;
+  correct: boolean;
+  answer: string;
+  explanation: string;
+}
+
+/** 判分响应 */
+export interface QuizSubmitResult {
+  course_id: number;
+  day: number;
+  score: number;
+  total: number;
+  passed: boolean;
+  items: QuizSubmitItem[];
+  current_day: number;
+  max_unlocked_day: number;
+}
+
+/** 检索命中的本课来源 */
+export interface CustomCourseSource {
+  chunk_id: number;
+  day: number | null;
+  title: string;
+  section_type: string;
+  score: number;
+  truncated: boolean;
+}
+
+// ==================== 请求体 ====================
+
+export interface MaterialInput {
+  name: string;
+  text: string;
+}
+
+export interface CourseCreateRequest {
+  topic: string;
+  level?: string;
+  target_days?: number;
+  daily_minutes?: number;
+  materials?: MaterialInput[];
+}

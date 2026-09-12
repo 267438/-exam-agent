@@ -7,6 +7,13 @@ from app.models.ai_learning import (
     AiLearningProgress,
     AiLearningReview,
 )
+from app.models.custom_course import (
+    CustomCourse,
+    CustomCourseChunk,
+    CustomCourseLesson,
+    CustomCourseMaterial,
+    CustomCourseProgress,
+)
 
 __all__ = [
     "WrongQuestion",
@@ -16,4 +23,9 @@ __all__ = [
     "AiLearningChunk",
     "AiLearningProgress",
     "AiLearningReview",
+    "CustomCourse",
+    "CustomCourseMaterial",
+    "CustomCourseChunk",
+    "CustomCourseLesson",
+    "CustomCourseProgress",
 ]

@@ -133,6 +133,12 @@ export default function AiLearningBoard() {
                 >
                   📝 错题本
                 </a>
+                <a
+                  href="/courses"
+                  className="block px-3 py-1.5 text-sm rounded-lg text-gray-600 hover:bg-gray-100 transition-colors"
+                >
+                  🎓 自定义课程
+                </a>
               </nav>
 
               <button
@@ -201,6 +207,13 @@ export default function AiLearningBoard() {
               className="w-8 h-8 flex items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 transition-colors"
             >
               📝
+            </a>
+            <a
+              href="/courses"
+              title="自定义课程"
+              className="w-8 h-8 flex items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 transition-colors"
+            >
+              🎓
             </a>
           </div>
         )}

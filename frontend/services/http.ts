@@ -19,24 +19,50 @@ export class UnauthorizedError extends Error {
   }
 }
 
+/**
+ * 业务错误：携带 HTTP 状态码与可选的业务 code。
+ *
+ * 后端自定义课程接口在状态冲突时会返回
+ * `{ detail: { code: "generating", message: "..." } }`，
+ * 前端据此区分「正在生成」以触发轮询。
+ */
+export class ApiError extends Error {
+  status: number;
+  code?: string;
+
+  constructor(message: string, status: number, code?: string) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.code = code;
+  }
+}
+
 /** 同源代理基地址。 */
 export const PROXY_BASE = "/api/proxy";
 
 /** 把 FastAPI 的错误体解析成带中文信息的 Error。 */
 async function toError(response: Response, fallback: string): Promise<Error> {
   const body = await response.json().catch(() => ({ detail: fallback }));
-  const detail =
-    typeof body?.detail === "string"
-      ? body.detail
-      : // FastAPI 的 422 校验错误 detail 是数组
-        Array.isArray(body?.detail)
-        ? body.detail.map((d: { msg?: string }) => d?.msg ?? "").join("；")
-        : fallback;
+
+  let message: string = fallback;
+  let code: string | undefined;
+  const detail = body?.detail;
+  if (typeof detail === "string") {
+    message = detail;
+  } else if (Array.isArray(detail)) {
+    // FastAPI 的 422 校验错误 detail 是数组
+    message = detail.map((d: { msg?: string }) => d?.msg ?? "").join("；") || fallback;
+  } else if (detail && typeof detail === "object") {
+    // 业务错误体：{ code, message }
+    if (typeof detail.message === "string") message = detail.message;
+    if (typeof detail.code === "string") code = detail.code;
+  }
 
   if (response.status === 401) {
-    return new UnauthorizedError(detail || "登录已失效，请重新登录");
+    return new UnauthorizedError(message || "登录已失效，请重新登录");
   }
-  return new Error(detail || `${fallback}: HTTP ${response.status}`);
+  return new ApiError(message || `${fallback}: HTTP ${response.status}`, response.status, code);
 }
 
 /** 构造同源代理 URL（自动拼接查询参数）。 */
@@ -64,15 +90,18 @@ export async function requestJson<T>(
     body?: unknown;
     params?: Record<string, string | number | undefined | null>;
     fallbackMessage?: string;
+    /** 覆盖默认超时（毫秒）；不传则不设超时（SSE 等长连接不适用）。 */
+    timeoutMs?: number;
   } = {},
 ): Promise<T> {
-  const { method = "GET", body, params, fallbackMessage = "请求失败" } = options;
+  const { method = "GET", body, params, fallbackMessage = "请求失败", timeoutMs } = options;
 
   const response = await fetch(proxyUrl(path, params), {
     method,
     headers: body === undefined ? undefined : { "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
     cache: "no-store",
+    signal: timeoutMs ? AbortSignal.timeout(timeoutMs) : undefined,
   });
 
   if (!response.ok) {

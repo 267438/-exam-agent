@@ -136,6 +136,12 @@ export default function ReviewPage() {
           >
             📝 错题本
           </Link>
+          <Link
+            href="/courses"
+            className="px-4 py-2 text-sm text-gray-600 rounded-lg hover:bg-gray-100 transition-colors"
+          >
+            🎓 自定义课程
+          </Link>
         </nav>
         <div className="mt-auto text-xs text-gray-400">
           <p>胡小冬的专属考公助手</p>

@@ -7,6 +7,7 @@ from app.api.review import router as review_router
 from app.api.material import router as material_router
 from app.api.profile import router as profile_router
 from app.api.ai_learning import router as ai_learning_router
+from app.api.custom_courses import router as custom_courses_router
 from app.api.auth import router as auth_router
 from app.core.config import settings, validate_config
 from app.core.database import engine, Base
@@ -48,6 +49,7 @@ def create_app() -> FastAPI:
     app.include_router(material_router)
     app.include_router(profile_router)
     app.include_router(ai_learning_router)
+    app.include_router(custom_courses_router)
 
     @app.on_event("startup")
     async def on_startup():

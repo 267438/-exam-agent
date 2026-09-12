@@ -25,6 +25,7 @@ export const BACKEND_URL =
  */
 export const ALLOWED_PREFIXES = [
   "ai-learning",
+  "custom-courses",
   "chat",
   "review",
   "plan",

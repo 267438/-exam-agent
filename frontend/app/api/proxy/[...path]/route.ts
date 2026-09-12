@@ -5,8 +5,8 @@
  *        → 附 `Authorization: Bearer <token>` → 转发到后端。
  *
  * 关键约束：
- * 1. **路径白名单**（`isAllowedPath`）：只放行 ai-learning / chat / review / plan /
- *    profile / material，绝不做开放转发器。
+ * 1. **路径白名单**（`isAllowedPath`）：只放行 ai-learning / custom-courses /
+ *    chat / review / plan / profile / material，绝不做开放转发器。
  * 2. **补回 `/api` 前缀**（`buildUpstreamUrl`）：漏掉会整批 404。
  * 3. **SSE 原样透传**：直接把后端的 ReadableStream 作为响应体返回，
  *    绝不 `await res.text()`（那会等流结束才回包，流式体验全失）。
@@ -52,6 +52,14 @@ async function handle(request: NextRequest, segments: string[]): Promise<Respons
   const method = request.method.toUpperCase();
   const hasBody = method !== "GET" && method !== "HEAD";
 
+  // 自定义课程「取讲义」是同步生成，可能耗时 10–40s，单独放宽到 90s。
+  // 路径形如 /api/proxy/custom-courses/{id}/lessons/{day} → segments[2] === "lessons"。
+  // ⚠️ 其余请求**保持原样不设超时**（SSE 等长连接不能被全局 Abort 掐断）。
+  const isLessonGet =
+    method === "GET" &&
+    segments[0] === "custom-courses" &&
+    segments[2] === "lessons";
+
   let upstreamResponse: Response;
   try {
     upstreamResponse = await fetch(upstream, {
@@ -61,6 +69,7 @@ async function handle(request: NextRequest, segments: string[]): Promise<Respons
       cache: "no-store",
       // SSE 场景需要流式读取
       redirect: "manual",
+      signal: isLessonGet ? AbortSignal.timeout(90_000) : undefined,
     });
   } catch (error) {
     // ★ 只记录错误本身，不记录请求头（其中含 Bearer 令牌）

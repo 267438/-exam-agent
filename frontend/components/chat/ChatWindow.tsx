@@ -91,6 +91,12 @@ export default function ChatWindow() {
           >
             🧠 大模型学习
           </Link>
+          <Link
+            href="/courses"
+            className="px-4 py-2 text-sm text-gray-600 rounded-lg hover:bg-gray-100 transition-colors"
+          >
+            🎓 自定义课程
+          </Link>
         </nav>
 
         <div>

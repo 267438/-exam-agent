@@ -3,6 +3,9 @@
 /**
  * 新建自定义课程表单：主题 + 可选难度/天数/每日分钟 + 资料（粘贴 / 读文件）。
  *
+ * 另有两项**选填**自由文本（均会注入大纲与每天讲义的 prompt）：
+ * 「课程描述」= 想从这门课得到什么；「自我身份」= 谁在学、什么基础、每天多少时间。
+ *
  * 前端先做长度与条数拦截（后端仍会再校验一次），提交后跳转看板。
  */
 
@@ -16,6 +19,8 @@ import { MaterialInput } from "@/types/customCourse";
 const MAX_MATERIALS = 3;
 const MAX_MATERIAL_CHARS = 80_000;
 const MAX_TOTAL_CHARS = 200_000;
+/** 与后端 custom_course_constants 的 DESCRIPTION_MAX_LEN / LEARNER_IDENTITY_MAX_LEN 保持一致 */
+const MAX_PERSONAL_TEXT = 500;
 
 const LEVEL_OPTIONS: { value: string; label: string }[] = [
   { value: "", label: "不指定" },
@@ -29,6 +34,8 @@ export default function NewCourseForm() {
   const fileRef = useRef<HTMLInputElement>(null);
 
   const [topic, setTopic] = useState("");
+  const [description, setDescription] = useState("");
+  const [learnerIdentity, setLearnerIdentity] = useState("");
   const [level, setLevel] = useState("");
   const [targetDays, setTargetDays] = useState("");
   const [dailyMinutes, setDailyMinutes] = useState("");
@@ -87,6 +94,9 @@ export default function NewCourseForm() {
     try {
       const course = await createCourse({
         topic: topic.trim(),
+        // 空值发 undefined：http.ts 的 JSON.stringify 会丢弃该 key，后端按「未提供」处理
+        description: description.trim() || undefined,
+        learner_identity: learnerIdentity.trim() || undefined,
         level: level || undefined,
         target_days: targetDays ? Number(targetDays) : undefined,
         daily_minutes: dailyMinutes ? Number(dailyMinutes) : undefined,
@@ -138,6 +148,43 @@ export default function NewCourseForm() {
                 placeholder="例如：Java 基础、机器学习入门"
                 className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                课程描述
+                <span className="ml-1 font-normal text-xs text-gray-400">
+                  选填 · 最多 {MAX_PERSONAL_TEXT} 字
+                </span>
+              </label>
+              <textarea
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                maxLength={MAX_PERSONAL_TEXT}
+                rows={3}
+                placeholder="你希望从这门课得到什么？例如：能独立写 CRUD，不做算法题"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                自我身份
+                <span className="ml-1 font-normal text-xs text-gray-400">
+                  选填 · 最多 {MAX_PERSONAL_TEXT} 字
+                </span>
+              </label>
+              <textarea
+                value={learnerIdentity}
+                onChange={(e) => setLearnerIdentity(e.target.value)}
+                maxLength={MAX_PERSONAL_TEXT}
+                rows={3}
+                placeholder="你是谁、什么基础、每天能投入多少？例如：在职考生，每天 1 小时，Java 零基础"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+              <p className="mt-1 text-xs text-gray-400">
+                以上两项会用于生成更贴合你情况的大纲与讲义。
+              </p>
             </div>
 
             <div className="grid grid-cols-3 gap-3">

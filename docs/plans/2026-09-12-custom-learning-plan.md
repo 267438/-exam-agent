@@ -351,6 +351,9 @@ python tests/test_custom_course_validate.py
 
 `OUTLINE_PROMPT` 用 `{{topic}}` `{{level}}` `{{target_days}}` `{{daily_minutes}}` `{{source_mode}}` `{{material_excerpts}}` 替换。硬性要求：
 
+> **CHG-020 订正**：另加 `{{description}}` `{{learner_identity}}`（选填，各 ≤500 字，未提供时渲染为「（未提供）」），
+> 并在模板中增加【个人化要求】段（描述决定取舍与天数分配、身份决定深度与单日份量）。
+
 - 只输出一个 JSON 对象（可包在 \`\`\`json 中）
 - 字段对齐规格 §5.1
 - `source_mode=materials`：节奏必须能被资料覆盖；资料不够的天写入 `assumptions`，禁止把资料没有的 API/定理写成「资料原话」
@@ -360,6 +363,10 @@ python tests/test_custom_course_validate.py
 - [ ] **步骤 2: 讲义 prompt**
 
 输入占位：`{{day}}` `{{day_title}}` `{{objectives}}` `{{prev_title}}` `{{next_title}}` `{{source_mode}}` `{{material_excerpts}}`。硬性要求：
+
+> **CHG-020 订正**：另加独立 **【本课背景】** 块的 `{{course_topic}}` `{{course_description}}` `{{learner_identity}}`，
+> 并显式声明「仅用于把握取舍与讲解方式，**严禁**据此讲解第 {{day}} 天之后的内容」——
+> 只影响讲解方式，**不放松**「只讲当天」的门控。
 
 - JSON：`lesson_markdown` / `knowledge_points` / `quiz`（恰好 3 题，A–D，`answer` 为字母）
 - markdown 结构：今日目标 / 2~3 个知识点 / 动手练习
@@ -595,6 +602,9 @@ class CourseCreateRequest(BaseModel):
     level: str | None = None
     target_days: int | None = Field(default=None, ge=3, le=14)
     daily_minutes: int | None = Field(default=None, ge=10, le=480)
+    # CHG-020 新增（选填自由文本）
+    description: str | None = Field(default=None, max_length=500)
+    learner_identity: str | None = Field(default=None, max_length=500)
     materials: list[MaterialIn] = Field(default_factory=list)
 
 class QuizSubmitRequest(BaseModel):
@@ -855,6 +865,7 @@ Ask：`requestStream("custom-courses/${id}/ask", { question })`，事件格式�
 - level 下拉：不选 / 初级 / 中级 / 高级（不选则不传）
 - target_days number 3–14 可选
 - daily_minutes 可选
+- **课程描述 / 自我身份（CHG-020）：** 两个 `<textarea maxLength={500}>`，选填；空值不传（`undefined`），成功创建后在草稿页回显
 - 资料：可多次「粘贴」；也可 `<input type="file" accept=".md,.txt,text/plain,text/markdown" multiple>`，用 `FileReader.readAsText` 放进 `materials: [{name, text}]`，前端先拦 3 条与超长
 - 提交 `createCourse`，成功 `router.push(`/courses/${id}`)`
 - 生成中按钮 disabled「正在生成大纲…」

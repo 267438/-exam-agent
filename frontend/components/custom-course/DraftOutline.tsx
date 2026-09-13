@@ -87,6 +87,24 @@ export default function DraftOutline({
         <span>资料来源：{detail.source_mode === "materials" ? "有资料" : "纯模型生成"}</span>
       </div>
 
+      {/* 创建时填写的个性化信息——回显是为了让用户核对大纲的依据，便于修正后重新生成 */}
+      {(detail.description || detail.learner_identity) && (
+        <div className="mb-4 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 text-xs text-gray-600 space-y-1">
+          {detail.description && (
+            <p>
+              <span className="text-gray-400">课程描述：</span>
+              {detail.description}
+            </p>
+          )}
+          {detail.learner_identity && (
+            <p>
+              <span className="text-gray-400">自我身份：</span>
+              {detail.learner_identity}
+            </p>
+          )}
+        </div>
+      )}
+
       <div className="space-y-2">
         {detail.outline.days.map((d) => (
           <div key={d.day} className="border border-gray-200 rounded-lg px-3 py-2.5">

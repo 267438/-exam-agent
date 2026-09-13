@@ -227,7 +227,10 @@ def main() -> int:
     for u in (user_a, user_b):
         subprocess.run(
             [sys.executable, "-c", CLEANUP_SCRIPT, u],
-            cwd=r"D:\fdd\exam-agent\backend",
+            # ★ 后端根目录由本文件位置推导，不硬编码绝对路径。
+            # 旧版写死 r"D:\fdd\exam-agent\backend"，换机器/换目录即 NotADirectoryError
+            # （WinError 267），导致清理步骤整体崩溃、测试账号残留。
+            cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
             capture_output=True,
         )
     print(f"  已请求清理 {user_a} / {user_b}")

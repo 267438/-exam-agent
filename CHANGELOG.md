@@ -13,7 +13,7 @@
 > | 必填字段 | 日期、范围、动机、改动、验证证据、遗留/风险 |
 > | 验证要求 | 每条改动必须写出**可复现的验证命令与实际输出**，不接受「应该没问题」 |
 
-**最近更新：** 2026-09-12　|　**当前阶段：** 用户登录与多用户数据隔离**已落地实现并全量验证通过**（CHG-010）；本地开发环境已可正常起前后端（CHG-014）；新增独立「自定义课程」模块（CHG-015）
+**最近更新：** 2026-09-13　|　**当前阶段：** 用户登录与多用户数据隔离**已落地实现并全量验证通过**（CHG-010）；本地开发环境已可正常起前后端（CHG-014），并新增根目录 `start.bat` 一键启动（CHG-016）；新增独立「自定义课程」模块（CHG-015）；新增跨库并入账号的 `scripts/import_user.py`（CHG-018）。⚠️ **当前 `backend/.env` 的 `LLM_API_KEY` 已失效，全站 AI 功能均返回 401，须换新 Key（CHG-017）**
 
 ---
 
@@ -94,7 +94,7 @@ exam-agent/
 | 错题复盘 | ✅ 可用 | ReviewAgent + LLM 分析 + 落库 |
 | 资料总结 | ❌ 空壳 | service/repository/api 均为 `"功能开发中"` |
 | **大模型学习** | ✅ 可用 | P0-P3 完成 + 学习内容阅读入口：检索增强问答 / 学习内容 / 小测判分与通过推进 / 间隔复习 / 前端看板（CHG-007、CHG-008） |
-| **自定义课程** | ✅ 可用 | 独立模块（新五表 + `/api/custom-courses` + `/courses`）：主题出大纲 / 按天生成讲义与小测 / **2/3 过关解锁** / 本课检索问答（CHG-015） |
+| **自定义课程** | ✅ 可用 | 独立模块（新五表 + `/api/custom-courses` + `/courses`）：主题出大纲 / 按天生成讲义与小测 / **2/3 过关解锁** / 本课检索问答（CHG-015）；创建时可选填**课程描述 + 自我身份**并注入大纲与每天讲义（CHG-020） |
 
 ### 2.2 数据表
 
@@ -142,6 +142,560 @@ exam-agent/
 ---
 
 ## 三、改动日志（倒序）
+
+### CHG-020 — 自定义课程新增「课程描述」+「自我身份」：创建时选填，注入大纲与每天讲义的 prompt
+
+| 项 | 内容 |
+|---|---|
+| **日期** | 2026-09-13 |
+| **范围** | `custom_course` 表加 2 列；`CourseCreateRequest` 加 2 个选填字段；`OUTLINE_PROMPT` / `LESSON_PROMPT` 注入；前端创建表单加 2 个 textarea + 草稿页回显；**新增** `backend/tests/test_custom_course_personalization.py` |
+| **动机** | 创建自定义课程时只能给「主题 + 难度/天数/每日分钟」，模型不知道**学习者是谁、想拿这门课做什么**，生成的大纲与讲义只能按通用情况写。让用户补两句自由文本即可显著提升贴合度 |
+| **改动** | 见下「设计取舍」与「改动清单」 |
+
+**四个已确认决策**
+
+| 决策 | 结论 | 理由 |
+|---|---|---|
+| 存哪里 | **每门课单独存**（`custom_course` 新列） | `user_profiles` 是**考公专用画像**（target_exam=省考、weaknesses=行测模块…）。ADR D3 明确「领域身份不跨域共用」，把考公画像灌进「Java 基础」大纲正是 D3 要防的污染 |
+| 必填性 | **都选填** | 不填 → prompt 显示「（未提供）」，行为与改动前完全一致，已有课程与老流程零影响 |
+| 注入范围 | **大纲 + 每天讲义/小测** | 改动前讲义 prompt **完全拿不到课程级信息**（只有 `source_mode`），是「个性化收益」最大的一环 |
+| 输入形式 | **各一个自由文本框**（≤500 字） | 需求就是「自由描述」，不上结构化枚举 |
+
+**字段命名：`description` / `learner_identity`。**
+刻意**避开 `identity`**——本仓库里「身份」专指鉴权身份（`get_current_user`，AGENTS 规则 7、规格 §10「身份只来自 get_current_user」），
+用 `identity` 会让「学习者身份」与「鉴权身份」在代码里撞名。
+
+**改动清单**
+
+| 层 | 文件 | 改动 |
+|---|---|---|
+| 模型 | `backend/app/models/custom_course.py` | `CustomCourse` 加 `description` / `learner_identity`（`Text, nullable=False, default=""`） |
+| 常量 | `backend/app/services/custom_course_constants.py` | 加 `DESCRIPTION_MAX_LEN` / `LEARNER_IDENTITY_MAX_LEN = 500` |
+| 请求模型 | `backend/app/schemas/custom_course_schema.py` | `CourseCreateRequest` 加两个 `str \| None = Field(default=None, max_length=500)`；仍**不得出现 `user_id`** |
+| 校验 | `backend/app/services/custom_course_validate.py` | 补双层长度校验（中文 422） |
+| Prompt | `backend/app/prompts/custom_course_outline_prompt.py` | 【学习者需求】加 `{{description}}` `{{learner_identity}}`；新增【个人化要求】段 |
+| Prompt | `backend/app/prompts/custom_course_lesson_prompt.py` | 新增独立**【本课背景】**块（`{{course_topic}}`/`{{course_description}}`/`{{learner_identity}}`）+ 禁止据此提前讲解后续 Day 的声明；硬约束 4 补一句 |
+| 服务 | `backend/app/services/custom_course_service.py` | 加 `_text_or_empty`；`_generate_outline` 加 2 参并渲染；`create_course` 收敛后落库；`regenerate_outline` 回放存储值；`get_or_create_lesson` 补 3 个 prompt key；`get_detail` 序列化 2 字段 |
+| 前端 | `frontend/types/customCourse.ts` | `CourseCreateRequest` 加 2 个可选字段；`CustomCourseDetail` 加 2 个必填字段 |
+| 前端 | `frontend/app/courses/new/NewCourseForm.tsx` | 2 个 `<textarea maxLength={500}>` + state；空值发 `undefined` |
+| 前端 | `frontend/components/custom-course/DraftOutline.tsx` | 草稿页回显（逐项守卫，兼容老课程） |
+| 测试 | `backend/tests/test_custom_course_personalization.py` | **新增**，25 项断言 |
+
+**关键设计/取舍：**
+
+1. **★ 三个「静默失败」陷阱，本次专门加了断言防住：**
+
+   - **`None` 写 NOT NULL 列会 `IntegrityError`。** `create_all()` 建出的列是 `TEXT NOT NULL` 且**无 server default**
+     （Python 侧 `default=""` 不生成 SQL default），而 `sync_schema` 补出的列**不带 NOT NULL**——两种库形状不一致。
+     因此 `create_course` 必须在写入前把 `None` 收敛成 `""`（`_text_or_empty`），否则「不填这两个字段」直接报错。
+   - **`render()` 漏传 key 会静默泄漏 `{{占位符}}` 给模型。** `custom_course_llm.render` 是
+     `mapping.get(key, m.group(0))`——key 不在 dict 里就原样留字面量，**不报错**。
+     测试因此断言「渲染后的 prompt 里不含 `{{`」，这是唯一能抓住该问题的检查。
+   - **注入课程级背景可能诱发「提前讲后面的天」。** 讲义模板原有硬约束「只讲第 N 天…不得展开」（教学节奏门控，
+     §5.1 / ADR D17）。故新增的【本课背景】**独立成块**并显式声明「仅用于把握取舍与讲解方式，**严禁**据此讲解第 N 天之后的内容」。
+     **代码侧门控（`day > current_day → 404`）一行未改**；测试断言渲染后 prompt 仍含「不得展开」。
+
+2. **`render` 是单次替换**，故 `（未提供）` 的兜底必须在**构造 render dict 时**做——不能在模板里写默认值，
+   也不能指望 `render` 处理 `None`（`str(None)` 会字面输出 `None`）。
+
+3. **`list_courses` 不加字段**：列表页不需要，保持响应轻量。
+   **`ASK_PROMPT` 不注入**：本课问答不在本次范围，也避免无谓扩大外发面（§5.2 红线）。
+   **未复用 `user_profiles`**：见上表 ADR D3 理由。
+
+4. 校验做**双层**（Pydantic `max_length` + validator 中文 422），与既有 `topic` 的做法一致——
+   否则用户只会拿到 FastAPI 默认的英文校验错误。
+
+**验证证据：**
+
+```bash
+# ① 补列（无迁移工具，create_all 不会给已存在的表补列）
+$ cd backend && python -m scripts.sync_schema --dry-run
+数据库：sqlite:///./exam_agent.db
+发现缺失列：
+  - custom_course: description, learner_identity
+[DRY-RUN] 未修改数据库。
+
+$ cd backend && python -m scripts.sync_schema
+  + ALTER TABLE "custom_course" ADD COLUMN "description" TEXT DEFAULT ''
+  + ALTER TABLE "custom_course" ADD COLUMN "learner_identity" TEXT DEFAULT ''
+[OK] 已补齐 2 个列。
+
+$ cd backend && python -m scripts.sync_schema --dry-run
+[OK] schema 已与 ORM 定义一致，无需变更。
+
+# ② 既有行被回填为 ''（而非 NULL）——正是上面 DEFAULT '' 的作用
+$ cd backend && python -c "
+import sqlite3; c=sqlite3.connect('exam_agent.db')
+print('既有行 NULL 数:', c.execute('select count(*) from custom_course where description is null or learner_identity is null').fetchone()[0])
+print(list(c.execute('select id,title,description,learner_identity from custom_course limit 1')))"
+既有行 NULL 数: 0
+[(1, '机器学习入门：7天基础课', '', '')]
+
+# ③ 新增测试：25/25 通过
+$ cd backend && python tests/test_custom_course_personalization.py
+PASS | 1.1 大纲 prompt 含课程描述
+PASS | 1.3 详情回显课程描述: '能独立写 CRUD，不做算法题' (期望 '能独立写 CRUD，不做算法题')
+PASS | 2.1 不填不报错（None 已收敛，未触发 IntegrityError）      ← 陷阱 1
+PASS | 2.2 未提供时 prompt 标注（未提供）
+PASS | 2.5 纯空白被收敛为空串: ''
+PASS | 3.1 大纲 prompt 无残留 {{占位符}} — render 漏传 key 会静默泄漏给模型   ← 陷阱 2
+PASS | 4.1 重生成 prompt 仍含课程描述
+PASS | 5.2 讲义 prompt 含课程描述
+PASS | 5.4 讲义 prompt 无残留 {{占位符}}
+PASS | 5.5 讲义 prompt 仍保留「不得展开」门控 — 教学节奏门控不得被本次改动削弱   ← 陷阱 3
+PASS | 7.1 Pydantic 拒绝超长课程描述
+PASS | 7.2 validator 拒绝超长课程描述（422）: 422 (期望 422)
+PASS | 7.3 恰好等于上限放行
+[OK] 全部通过
+
+# ④ 既有四项回归全绿（多用户隔离、门控推进、校验、切块）
+$ cd backend && python tests/test_custom_course_progression.py   # [OK] 全部通过
+$ cd backend && python tests/test_custom_course_isolation.py     # [OK] 全部通过
+$ cd backend && python tests/test_custom_course_validate.py      # [OK] 全部通过
+$ cd backend && python tests/test_custom_course_chunker.py       # [OK] 全部通过
+
+# ⑤ 前端类型与构建
+$ cd frontend && node ./node_modules/typescript/bin/tsc --noEmit
+[TSC OK]
+$ cd frontend && node ./node_modules/next/dist/bin/next build
+✓ Generating static pages using 11 workers (14/14)
+  （/courses、/courses/new、/courses/[id] 等 17 条路由全部构建通过）
+```
+
+**遗留/风险：**
+
+- **老课程**的两个新列为 `''`，prompt 显示「（未提供）」——符合预期，无需回填。
+- **`sync_schema` 补出的列不带 `NOT NULL`**：若将来用裸 SQL 写入 `NULL`，读取侧已用 `course.description or ""` 兜底，
+  但**不要**假设该列一定有 NOT NULL 约束。
+- `description` / `learner_identity` 会**原文进入 LLM 请求**（各 ≤500 字，无截断）。这是 §5.2 外发面的一部分，
+  故刻意**不**注入 `ASK_PROMPT`、也不在 `list_courses` 返回。
+- 前端回显只在**草稿页**（`DraftOutline`）。开课后 `CourseBoard` 只显示主题，看不到这两项——
+  如需在开课后也能查看，后续可在 `CourseBoard` 左侧栏补一行（当前刻意不做，避免拥挤）。
+
+---
+
+### CHG-019 — 修复 `/api/proxy/custom-courses` 的 401：后端实际加载 `backend/.env`，而非根目录 `.env`
+
+| 项 | 内容 |
+|---|---|
+| **日期** | 2026-09-13 |
+| **范围** | `backend/.env`（**仅环境配置，无代码改动**） |
+| **动机** | 前端调 `/api/proxy/custom-courses` 返回 `401 Authentication Fails, Your api key: ****25fa is invalid`——上游 LLM 明确判定密钥无效 |
+| **改动** | 把新密钥写入 `backend/.env` 的 `LLM_API_KEY`（新旧密钥尾号分别 `****25fa` → `****c7e95f`） |
+
+**根因：写错了文件。** 仓库里存在**两个** `.env`：
+
+| 文件 | 谁在读 | 用途 |
+|---|---|---|
+| `backend/.env` | **FastAPI 后端**（`app/core/config.py` 的 `load_dotenv()`） | LLM 密钥 / 鉴权密钥 / 数据库 |
+| 根 `.env` | 旧 Streamlit 单体（`utils/config.py`，迁移参考，非主流程） | 同上，**后端不读** |
+
+`load_dotenv()` 走 `find_dotenv()`，从**调用方文件所在目录**逐级向上找，命中第一个 `.env` 即停。
+`config.py` 位于 `backend/app/core/`，向上依次是 `backend/app`、`backend/`——**在 `backend/.env` 就命中了**，永远走不到仓库根。
+故把密钥填进根 `.env` 对后端**完全无效**，后端一直在用 `backend/.env` 里的旧密钥。
+
+**验证证据：**
+
+```bash
+# 1) 确认后端实际解析到哪个 .env，以及加载的密钥尾号
+$ cd backend && python -c "
+from dotenv import find_dotenv; print(find_dotenv())
+from app.core.config import settings; print(settings.llm_api_key[-6:], len(settings.llm_api_key))"
+D:\fdd\Git\1\exam-agent\backend\.env        # ← 命中的是 backend/.env，不是根 .env
+2e25fa 67                                   # ← 正是报错里那个 ****25fa
+
+# 2) 分别拿两个密钥打上游 /models，判定哪个才有效
+$ curl -s -o /dev/null -w "%{http_code}\n" https://api.deepseek.com/models \
+    -H "Authorization: Bearer <backend/.env 的密钥>"
+401
+$ curl -s -o /dev/null -w "%{http_code}\n" https://api.deepseek.com/models \
+    -H "Authorization: Bearer <根 .env 的密钥>"
+200                                         # ← 根 .env 里那把才是有效的
+
+# 3) 把有效密钥写回 backend/.env 后复验
+$ cd backend && python -c "
+from app.core.config import settings
+import httpx
+print('loaded tail:', settings.llm_api_key[-6:])
+print('models status:', httpx.get('https://api.deepseek.com/models',
+      headers={'Authorization': f'Bearer {settings.llm_api_key}'}).status_code)"
+loaded tail: c7e95f
+models status: 200
+```
+
+**关键设计/取舍：** 不改代码、不给 `load_dotenv()` 加显式路径或加「多 `.env` 合并」逻辑——
+两个 `.env` 是「新架构 vs 旧 Streamlit 参考」的既存分层，属预期状态；
+本次纯属把值填错文件，最小修复即可（只改配置，不动行为）。
+
+**遗留/风险：**
+- `Settings` 的字段默认值在**导入时**由 `os.getenv()` 求值，`LLMService` 又是模块级单例，
+  因此**改完 `.env` 必须重启 uvicorn**，`--reload` 不会感知 `.env` 变化。
+- `.env` 已被 `.gitignore` 忽略（`.gitignore:5`），此修复不会进版本库；
+  换机器/重新克隆后需**手工重建** `backend/.env` 与 `frontend/.env.local`。
+- 根 `.env` 至今仍是旧 Streamlit 的配置源，容易再次误导；若后续彻底删除旧单体，应一并删掉它。
+
+---
+
+### CHG-018 — 新增 `scripts/import_user.py`：把另一台机器上的账号「按用户并入」本机库
+
+| 项 | 内容 |
+|---|---|
+| **日期** | 2026-09-13 |
+| **范围** | 新增 `backend/scripts/import_user.py`（纯运维脚本，**无业务代码改动**） |
+| **动机** | 账号 `huxiaodong`（含 Day-4 学习进度）是在**另一台机器**上创建的，本机现在是新账号 `admin`。需要把 `huxiaodong` 的数据搬过来，**同时保留本机的 `admin`**——即「并入」而非「整库覆盖」 |
+| **改动** | 新增跨库并入脚本：从 `--src` 源库读取指定用户的全部行，写入本机库 |
+
+**前置排查（结论：本机没有任何可恢复来源）**
+
+「第四天进度」只存在各自机器的 SQLite 文件里，本机 4 个库文件全部查过，均无 `huxiaodong`：
+
+| 数据库文件 | 账号 | 学习进度 |
+|---|---|---|
+| `backend/exam_agent.db`（当前） | 仅 `admin` | 仅 Day 1，且 `study_date` 为空 |
+| `backend/_backup/exam_agent_20260912.db` | 仅 4 个 E2E 临时账号 | 2 行空进度 |
+| `D:/fdd/Git/1/exam-agent1/backend/exam_agent.db` | **无 `users` 表** | **无 `ai_learning_progress` 表** |
+| `D:/fdd/Git/exam-agent2/backend/exam_agent.db` | **无 `users` 表** | **无 `ai_learning_progress` 表** |
+
+git 历史中亦从未提交过 `.db`，磁盘上无 SQL/dump 导出。故**唯一真实来源是另一台机器的 `backend/exam_agent.db`**。
+
+**★ 先厘清「学习进度」在数据上是什么**（决定了搬迁清单）：
+
+门控只看 `ai_learning_service.build_progress_context()` 的
+`max_unlocked_day = max(ai_learning_progress.day where study_date 非空)`。
+所以「Day 4」= `ai_learning_progress` 里 day 1~4 且 `study_date` 非空的行，
+**外加**个性化数据：`weak_points` / `interval_note` / 小测成绩，以及 `ai_learning_review` 的复习调度。
+
+**脚本做了什么：**
+
+| 步骤 | 行为 |
+|---|---|
+| 前置校验 | 源库有 `users` 且该账号存在；目标库**不得**已存在同名账号（否则拒绝，防重复搬入） |
+| 备份 | 实际写入前自动备份目标库到 `_backup/exam_agent_before_import_<时间戳>.db` |
+| 账号本体 | 搬 `users` 行（`id` 就是用户名，**原样保留**，含口令哈希） |
+| 简单表 | `ai_learning_progress` / `wrong_questions` / `user_profiles` / `study_plans` 按 `user_id` 过滤搬入 |
+| 间隔复习 | `ai_learning_review` 搬入，`chunk_id` **按自然键重映射** |
+| 私有卡 | 仅搬 `owner_user_id = <用户名>` 的卡；**跳过 `__public__` 公共课程卡**（本机已由 ingest 生成） |
+| 自定义课程 | `custom_course` 及其 4 张子表搬入，子表 `course_id` 重映射到新建 id |
+
+**关键设计/取舍：**
+
+- **跨表外键按「自然键」重映射，绝不照抄 id。** 两库的自增 id 必然错位：
+  - `ai_learning_review.chunk_id` → `ai_learning_chunk` 的自然键 `(owner_user_id, day, anchor)`
+    （公共卡的部分唯一索引是 `(day, anchor) WHERE owner='__public__'`，私有卡是
+    `(owner_user_id, day, anchor) WHERE owner<>'__public__'`，统一按三元组查即可）；
+  - `custom_course_*` 的 `course_id` → 新插入的 `custom_course.id`。
+  照抄 id 会让复习指向**别人的卡**，是静默的数据错乱。
+- **跳过公共卡。** `ai_learning_chunk` 里 37 张 `__public__` 卡是只读共享资产
+  （`AGENTS.md` 第 12 条），本机已由 `ingest_ai_learning` 生成；重复搬入会撞部分唯一索引。
+- **按「源列 ∩ 目标列」插入**，容忍两库 schema 漂移（沿用 CHG-014 的教训：
+  本项目无迁移工具，`create_all()` 只建表不补列，换机器极易遇到列差异）。
+- **单事务 + `--dry-run` 走同一代码路径最后回滚**，因此「演练结果 == 实际结果」；
+  失败自动回滚，不会留下半套数据，可安全重跑。
+- **不做整库覆盖。** 本次需求明确要保留本机 `admin`；整库覆盖是另一条路径，未实现。
+
+**用法（在 `backend/` 下执行）：**
+
+```bash
+# ① 先把另一台机器的库拷到本机任意位置（*.db 已被 .gitignore 忽略）
+# ② 演练：只报告行数并回滚，不碰本机库
+python -m scripts.import_user --src "D:/tmp/other_machine.db" --dry-run
+# ③ 确认无误后实际写入
+python -m scripts.import_user --src "D:/tmp/other_machine.db" --username huxiaodong --yes
+```
+
+**验证证据：**
+
+在**数据库副本**上端到端验证（真实库全程未改动），并**故意制造 id 错位**以证伪「照抄 id」：
+
+```text
+# 构造「另一台机器」源库：公共卡 id 1 -> 38（删掉重插，id 已变）
+#   私有卡 id=39；huxiaodong 的 custom_course 旧 id=2（与目标库新 id 1 错位）
+源库伪造完成: 公共卡 id 1 -> 38（id 已变，用于验证重映射）
+              私有卡 id=39, custom_course id=1
+
+# DRY-RUN
+  users                 搬入账号       1 行
+  ai_learning_progress  搬入         4 行
+  ai_learning_chunk     补入私有卡      1 行
+  ai_learning_review    搬入         2 行
+  custom_course         搬入         1 行
+  custom_course_lesson  搬入         1 行
+[DRY-RUN] 已回滚，目标库未改动。确认无误后加 --yes 实际执行。
+dry-run 后目标库账号: ['admin'] -> 应仍只有 admin        ← 演练确实没落盘
+
+# 实际执行 --yes 后的校验（13 项全 PASS）
+  [PASS] admin 与 huxiaodong 并存 | ['admin', 'huxiaodong']
+  [PASS] huxiaodong 有 Day1-4 进度且 study_date 非空 | [(1,'2026-08-21'),(2,'2026-08-22'),(3,'2026-08-23'),(4,'2026-08-24')]
+  [PASS] max_unlocked_day 推导为 4 | max=4
+  [PASS] admin 的进度未被破坏 | [('admin', 1)]
+  [PASS] admin 的复习未被破坏 | [('admin', 2), ('admin', 3), ('admin', 4)]
+  [PASS] huxiaodong 的复习行能 JOIN 到本库的卡
+  [PASS] 公共卡在目标库仍是原 id | dst=1 src_new=38
+  [PASS] 指向公共卡的复习已重映射到本库 id（未照抄源库新 id） | review.chunk_id=1   ★
+  [PASS] 用户私有卡已补插 | (38, '私有正文')
+  [PASS] 指向私有卡的复习已重映射
+  [PASS] 公共卡数量未翻倍 | count=37
+  [PASS] 自定义课程已搬入
+  [PASS] 课程子行的 course_id 已重映射到新 id | lesson.course_id=1 new_course_id=1 (src 旧 id=2)   ★
+  [PASS] 目标账号已存在时拒绝执行
+[OK] 全部通过
+
+# 真实库全程未被改动
+$ python -c "..."
+  users      : ['admin']
+  进度行     : [('admin', 1)]
+  复习行     : [('admin', 2), ('admin', 3), ('admin', 4)]
+  公共卡数   : 37
+  custom_course: 0
+```
+
+**遗留/风险：**
+
+- **脚本尚未在真实源库上跑过** —— 本机没有那台机器的库文件，等文件到位后需先 `--dry-run` 再实际执行。
+- **口令是随 `users` 行搬入的 PBKDF2 哈希，无法反推。** 若忘了 `huxiaodong` 的口令，
+  搬过来后仍需重置：`python -m scripts.set_password --username huxiaodong`。
+  注：`set_password.py` **只能改已有账号、不能建号**，账号由本脚本负责建立。
+- **两库 schema 若有差异，只按列交集搬迁**：目标库缺少的列不会被补，
+  源库缺少的列则留空。搬完建议跑一次 `python -m scripts.sync_schema --dry-run` 确认。
+- **`ai_learning_chunk` 仍缺 2 条部分唯一索引**（既有问题，见 CHG-017）；
+  本脚本已按 `(owner, day, anchor)` 去重规避，但该索引缺失本身仍未修。
+- 未提供「整库覆盖」与「双向同步」；本脚本是**单向、一次性**的并入工具。
+
+---
+
+### CHG-017 — 修复 `POST /api/custom-courses` 的裸 500：LLM 侧异常统一映射为 502
+
+| 项 | 内容 |
+|---|---|
+| **日期** | 2026-09-13 |
+| **范围** | 后端 1 个文件：`backend/app/services/custom_course_service.py`（新增 `_complete_outline_json` 并改 `_generate_outline` 调用它） |
+| **动机** | 前端提交创建课程请求（`{"topic":"成人本科考试学习内容","level":"beginner","target_days":14,"daily_minutes":40,"materials":[]}`）报 **Internal Server Error**，页面只显示「创建课程失败」，无法判断原因 |
+| **改动** | 把大纲阶段的 LLM 调用包一层：捕获异常后，若已是 `CustomCourseError` 则原样抛出，否则 `logger.exception` 记录后转换为 `llm_failed(str(e))`（**502**）。口径与 `get_or_create_lesson` 的讲义生成保持一致 |
+
+**根因（分两段，缺一不可）：**
+
+1. **配置层（真正的阻塞）**：`backend/.env` 的 `LLM_API_KEY` 已失效，DeepSeek 返回
+   `401 Authentication Fails, Your api key: ****25fa is invalid`。
+   ⚠️ 这与 CHG-013 的遗留项吻合——远端历史提交曾泄露真实 Key，**该 Key 应已在控制台吊销**，
+   当前 `.env` 里正是这把已吊销的旧 Key。
+2. **代码层（把可读错误吞成了 500）**：`create_course` → `_generate_outline` 直接调
+   `custom_course_llm.complete_json`，**没有捕获异常**；而 `openai.AuthenticationError`
+   不属于 `CustomCourseError`，于是穿过 API 层的 `except CustomCourseError` 逃逸；
+   `app/main.py` 又没有全局 `exception_handler` → FastAPI 回裸 **500 Internal Server Error**。
+
+**★ 影响范围远大于「自定义课程」**：所有 Agent 共用同一个 `llm_service` 单例
+（`base_agent` / `ai_learning_agent` / `planning` / `review` / `essay` / `practice` /
+`material` / `general` / `custom_course`），因此**这一把 Key 失效会让全站 AI 功能一起 401**，
+并非自定义课程模块独有。
+
+**关键设计/取舍：**
+
+- **只修「异常映射」，不动「错误文案来源」。** 直接透出 provider 原始报文
+  （`Error code: 401 - ... api key: ****25fa is invalid`），能一眼定位到是 Key 问题；
+  与 `get_or_create_lesson` 的既有做法一致，避免为两家 provider 各写一套文案映射。
+  密钥由服务端掩码（`****25fa`），不泄漏完整 Key。
+- **保留 `CustomCourseError` 原样抛出**，只兜非业务异常。
+  这样 `normalize_outline` 的专属文案（如「大纲结构不合法：缺少 title」）不会被二次包装成
+  无信息的 `str(e)`（已用桩验证，见证据 ③）。
+- **`logger.exception` 必留。** 异常被转换成 502 后调用方只看得到 message，
+  没有日志就丢失了 traceback，下次排障还得重演一遍。
+- **未加全局 `exception_handler`。** 那会影响所有接口、属独立改动，本次只把该模块
+  与自身的兄弟路径（讲义生成）对齐，不扩大爆炸半径。
+
+**验证证据：**
+
+```text
+# ① 直接验证 LLM 调用本身（暴露真实根因）
+$ cd backend && python -c "... llm_service.chat_completion([...]) ..."
+openai.AuthenticationError: Error code: 401 -
+  {'error': {'message': 'Authentication Fails, Your api key: ****25fa is invalid',
+             'type': 'authentication_error', ...}}
+model = deepseek-flash | base_url = https://api.deepseek.com | key set = True len=67
+
+# ② HTTP 层：修复前后对比（同一请求体）
+#    修复前：500 {"detail":"Internal Server Error"}      ← 用户报障现象
+#    修复后：
+$ python - <<'PY'  # 用 issue_token('admin') 直接打后端 8000
+  HTTP 状态码 : 502
+  响应体      : {"detail": "Error code: 401 - {'error': {'message': 'Authentication Fails,
+                Your api key: ****25fa is invalid', 'type': 'authentication_error', ...}}"}
+PY
+
+# ③ normalize_outline 的专属文案未被重复包装（桩掉 complete_json 返回非法结构）
+$ python -c "... complete_json -> {'title':'','days':[]} ..."
+[OK] normalize_outline 报错保留原样 -> 502 | 大纲结构不合法：缺少 title
+
+# ④ 既有离线测试无回归
+$ python tests/test_ai_learning_parser.py   → 12/12 通过   退出码 0
+$ python tests/test_retriever.py            → 13/13 通过   退出码 0
+$ python tests/test_security.py             → [OK] 全部通过 退出码 0
+$ python tests/test_lesson_service.py       → [OK] 全部通过 退出码 0
+```
+
+**遗留/风险：**
+
+- **★ 真正的阻塞未解，需人工处理**：`backend/.env` 的 `LLM_API_KEY` 必须换成
+  [DeepSeek 控制台](https://platform.deepseek.com/api_keys) 新签发的 Key 并**重启后端**；
+  在此之前**全站 AI 功能都不可用**，本次修复只是让报错变得可读。
+- **两个既有测试失败，与本改动无关**（已确认这两个测试均不引用任何 `custom_course` 代码）：
+  - `tests/test_user_isolation.py`：`ai_learning_chunk` **缺少应有的 2 条部分唯一索引**
+    （现库只有 3 条普通索引），故「重复公共卡被唯一约束拒绝」失败。
+    按 `AGENTS.md`，这属于「约束/索引变更须手工处理」，应执行
+    `python -m scripts.rebuild_chunk_table`（**先备份**）修复。疑为 CHG-014 重建库时遗留。
+  - `tests/test_quiz_progression.py`：`AttributeError: 'NoneType' ... quiz_score`，
+    取不到 Day 3 的进度行，属库内数据状态问题（当前库仅 `admin` 一个账号）。
+- 未验证「恢复正常 Key 后的成功路径」——手上没有可用 Key，无法端到端确认；
+  换 Key 后建议直接跑一次创建课程确认。
+
+---
+
+### CHG-016 — 新增根目录 `start.bat`：Windows 一键启动前后端
+
+| 项 | 内容 |
+|---|---|
+| **日期** | 2026-09-13 |
+| **范围** | 新增仓库根目录 `start.bat`（纯运维脚本，**无业务代码改动**） |
+| **动机** | 收尾 CHG-012 的遗留项：「项目**没有一键启动脚本**，容易再出现『只起了一个服务』」。此前每次都要手开两个终端、分别 `cd` 到 `backend/` 与 `frontend/` 再敲命令 |
+| **改动** | 新增 `start.bat`（Windows 批处理，双击即用）。三段式：**① 环境自检 → ② 端口检查 → ③ 启动 + 就绪探测 + 开浏览器**。前后端各起在**独立窗口**（标题 `exam-agent backend 8000` / `exam-agent frontend 3000`），日志互不干扰，可各自 Ctrl+C |
+
+**它做了什么：**
+
+| 阶段 | 动作 |
+|---|---|
+| ① 环境自检 | `python` / `node` 是否可用并打印版本；`backend\.env`、`frontend\.env.local` 是否存在；两处 `AUTH_SECRET_KEY` **是否都已配置且取值一致**；`frontend\node_modules` 是否已装；后端 Python 依赖（`fastapi`/`uvicorn`）是否可导入 |
+| ② 端口检查 | 8000 / 3000 是否空闲；**被占用则直接中止**，并打印占用者 PID 与 `taskkill /F /T /PID <pid>` 命令。任一项不通过即整体中止（退出码 1），不会「起了一半」 |
+| ③ 启动 | 独立窗口启动后端（`uvicorn app.main:app --reload`，**8000**）与前端（`next dev -p 3000`）；随后轮询探测至就绪（后端 `/openapi.json`、前端 `/login` 返回任意 HTTP 状态码），打印结果并打开 `http://localhost:3000` |
+
+**关键设计/取舍：**
+
+- **端口口径固定 8000，与 `frontend/.env.local` 的 `BACKEND_URL` 对齐**。
+  这正是 CHG-012 的根因——后端起在别的端口、前端按 8000 去连，表现为登录 502 / `ECONNREFUSED`。
+  脚本把两个端口提成开头常量（`BACKEND_PORT` / `FRONTEND_PORT`），避免口径再次漂移。
+- **前端不用 `npm run dev`，改为 `node ./node_modules/next/dist/bin/next dev`**。
+  本机 `npm`/`npx` 走 shim 会间接触发**被封禁的 `wsl.exe`**，直接调用本地 next 二进制绕开它。
+- **所有路径由 `%~dp0` 推导，不写死绝对路径**。沿用 CHG-014 的教训：
+  写死 `D:\fdd\...` 只是把同一个坑挪个位置，换目录 / 换副本仍会崩。
+- **探测本机服务一律加 `--noproxy "*"`**。本机设有 `http_proxy`，不加会把「连接被拒」伪装成 502，误导排查方向（CHG-012 已记录该陷阱）。
+- **端口被占用时中止，而不是默默接管**。CHG-012 就吃过「改动前遗留的旧后端挂在 8001」的亏；
+  脚本把占用者 PID 直接打出来，把「要不要杀」的决定权交回使用者，不自作主张 `taskkill`。
+- **就绪探测用 `curl.exe`，缺 curl 时降级为「跳过探测」而非误报未就绪**。
+  `curl.exe` 为 Win10 1803+ 自带；缺失时打印提示并跳过，避免把「探测手段缺失」说成「服务没起来」。
+- **未顺带提供停止脚本**（本次需求明确「只要启动」）。停服务靠关闭日志窗口或 Ctrl+C；
+  端口冲突时脚本会给出 `taskkill` 命令。
+
+**★ 最大的坑：`.bat` 必须是 GBK(cp936) 编码 + CRLF 换行**
+
+本次主要调试成本在此，两次失败后才定位：
+
+| 尝试 | 结果 |
+|---|---|
+| UTF-8 文件 + 脚本内 `chcp 65001` + **LF** | ✗ 炸：满屏「'xxx' 不是内部或外部命令」，`!变量!` 不展开 |
+| GBK 文件（无 chcp）+ **LF** | ✗ 同样炸，片段更碎（`setlocal EnableExtensions` 被截成 `leExtensions`） |
+| **GBK 文件（无 chcp）+ CRLF** | ✅ 正常，中文清晰 |
+
+**结论：纯 LF 换行是主因**——cmd 的批处理解析器按字节定位，LF 会让它整体错位；
+**在脚本中途 `chcp 65001` 切换代码页同样会让解析器错位**，所以不能靠它来支持 UTF-8。
+最终形态必须是 **GBK + CRLF**，该约束已写进文件头注释。
+
+**验证证据：**
+
+```text
+# ① 结构校验：编码 GBK、无 BOM、CRLF（CR 数 == LF 数 == 行数）
+$ file start.bat
+start.bat: DOS batch file, ISO-8859 text, with CRLF line terminators
+
+$ iconv -f GBK -t UTF-8 start.bat >/dev/null && echo "是合法 GBK"
+是合法 GBK
+
+$ printf "CR=%s LF=%s\n" "$(tr -cd '\r' <start.bat|wc -c)" "$(tr -cd '\n' <start.bat|wc -c)"
+CR=238 LF=238
+
+# ② 正常启动路径（前后端端口均已释放），退出码 0
+$ cmd /c start.bat
+==============================================================
+  exam-agent 一键启动
+==============================================================
+  仓库根目录 : D:\fdd\Git\1\exam-agent
+  后端       : http://127.0.0.1:8000   (FastAPI / uvicorn)
+  前端       : http://localhost:3000  (Next.js / Turbopack)
+==============================================================
+
+[1/3] 环境自检
+--------------------------------------------------------------
+  [OK] Python : Python 3.10.6
+  [OK] Node.js : v22.17.0
+  [OK] backend\.env 存在
+  [OK] frontend\.env.local 存在
+  [OK] 前后端 AUTH_SECRET_KEY 一致
+  [OK] 前端依赖已安装
+  [OK] 后端 Python 依赖可用 (fastapi / uvicorn)
+
+[2/3] 端口检查
+--------------------------------------------------------------
+  [OK] 端口 8000 (后端) 空闲
+  [OK] 端口 3000 (前端) 空闲
+
+[3/3] 启动前后端（各自的日志窗口即将弹出）
+--------------------------------------------------------------
+  [OK] 已启动后端窗口 (exam-agent backend 8000)
+  [OK] 已启动前端窗口 (exam-agent frontend 3000)
+
+  等待服务就绪 ...
+  [OK] 后端 已就绪 (HTTP 200)
+  [OK] 前端 已就绪 (HTTP 200)
+
+==============================================================
+  [OK] 后端就绪   http://127.0.0.1:8000
+  [OK] 前端就绪   http://localhost:3000
+==============================================================
+
+# ③ 两个服务确实独立常驻，且命令行/工作目录正确
+$ netstat -ano | grep -E ":(8000|3000)\s" | grep -i listening
+  TCP    0.0.0.0:3000    0.0.0.0:0    LISTENING    23328
+  TCP    127.0.0.1:8000  0.0.0.0:0    LISTENING    21852
+  TCP    [::]:3000        [::]:0       LISTENING    23328
+
+$ Get-CimInstance Win32_Process | ? { $_.CommandLine -match 'uvicorn|next' }
+PID 21852: python  -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+PID 23328: node  ./node_modules/next/dist/bin/next dev -p 3000
+PID 23328: ...\frontend\node_modules\next\dist\server\lib\start-server.js
+
+$ curl -s --noproxy '*' -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8000/openapi.json
+200
+$ curl -s --noproxy '*' -o /dev/null -w "%{http_code}\n" http://localhost:3000/login
+200
+
+# ④ 端口被占用时必须中止、并给出可执行的处置命令（后端 8000 / 前端 3000 都在跑时重跑）
+$ cmd /c start.bat
+[2/3] 端口检查
+--------------------------------------------------------------
+  [X] 端口 8000 (后端) 已被 PID 9564 占用
+      请先结束它再重试:  taskkill /F /T /PID 9564
+  [X] 端口 3000 (前端) 已被 PID 15140 占用
+      请先结束它再重试:  taskkill /F /T /PID 15140
+
+==============================================================
+  自检未通过：共 2 项问题，已中止启动。
+==============================================================
+$ echo $?
+1        # ← 中止，不会只起一半
+```
+
+> 注：本次捕获管道偶在行尾附加 `X`，属工具产物，非脚本输出，上文已剔除。
+
+**遗留/风险：**
+
+- **未提供停止脚本**（需求明确只要启动）。停服务靠关闭那两个日志窗口或 Ctrl+C；
+  若端口被残留进程占用，脚本会打印 `taskkill /F /T /PID <pid>` 供手动执行（CHG-012 的「残留旧后端」场景）。
+- **编码 + 换行是脆弱约束**：本工作区内多个编辑器 / AI IDE 默认按 UTF-8 保存，
+  一旦把 `start.bat` 另存为 UTF-8 或改成 LF，脚本会直接炸。目前只靠文件头注释警示，**无技术手段强制**。
+  （实测 Write/Edit 工具会沿袭原文件编码，不会破坏 GBK；风险主要来自人工编辑器。）
+- **3000 / 8000 是脚本内常量**：若要改端口，必须同步改 `frontend/.env.local` 的 `BACKEND_URL` /
+  `NEXT_PUBLIC_API_URL`，否则重现 CHG-012 的口径不一致。
+- **未验证真实「双击」路径**：自动化验证走的是 `cmd /c start.bat < /dev/null`，
+  与双击的唯一差别是末行 `pause` 会真正等待按键。自动开浏览器分支已在**完整不跳过**的那次运行中覆盖。
+
+---
 
 ### CHG-015 — 新增独立「自定义课程」模块（主题出大纲 / 按天讲义与小测 / 2/3 解锁 / 本课问答）
 
@@ -523,6 +1077,8 @@ $ python -m scripts.list_users
 
 - ⚠️ **前后端仍需各自手动启动**（后端 `backend/` 下 uvicorn、前端 `frontend/` 下 `npm run dev`），
   项目**没有一键启动脚本**，容易再出现「只起了一个服务」。
+  → ✅ **已于 CHG-016 解决**：根目录新增 `start.bat`，双击即按同一端口口径（8000 / 3000）拉起前后端，
+  并在启动前检查端口占用。
 - ⚠️ 本次的 8000 后端是**会话内后台进程**，若被回收，需在终端自行执行：
   `cd backend && uvicorn app.main:app --reload`（默认即 8000）。
 - `huxiaodong` 初始密码仍为迁移时明文传入的旧值，**尚未更换**（见 CHG-011 遗留项）。
@@ -1605,7 +2161,14 @@ app.main 导入回归        → 18 routes，OK
 
 ### 5.3 环境事实
 
-- 工作区根目录不是 git 仓库；仅 `frontend/` 有独立 `.git`。
+- **★ 一键启动：双击仓库根目录 `start.bat`**（或终端执行 `start.bat`）。
+  它会先做环境自检与端口检查，再以**独立窗口**分别拉起后端（8000）与前端（3000），
+  就绪后自动打开 `http://localhost:3000`。设 `EXAM_AGENT_NO_BROWSER=1` 可禁止自动开浏览器。
+  ⚠️ **该文件必须是 GBK(cp936) 编码 + CRLF 换行**，用 UTF-8 或 LF 另存会让脚本直接炸（CHG-016）。
+
+- 工作区根目录**已是 git 仓库**（CHG-013 建立，远端 `gitee.com/cheer-up-programmer/exam-agent`），
+  `frontend/` 另有独立 `.git`。
+  > 订正：本条原写「工作区根目录不是 git 仓库」，自 CHG-013 起已过时，2026-09-13 随 CHG-016 一并修正。
 - 运行命令（均在 `backend/` 下）：
   ```bash
   uvicorn app.main:app --reload                 # 启动后端
@@ -1625,6 +2188,12 @@ app.main 导入回归        → 18 routes，OK
   `/_next/*` 开发资源与 HMR WebSocket 的请求，用局域网 IP 打开会出现 chunk 403
   → React 不 hydrate → 页面永远停在「加载中…」（CHG-006）。
   确需局域网 IP 访问，须把该地址写入 `frontend/next.config.ts` 的 `allowedDevOrigins` 并**重启 dev server**。
+- **★ 存在两个 `.env`，后端只认 `backend/.env`**：后端 `app/core/config.py` 的
+  `load_dotenv()` 从自身目录（`backend/app/core/`）向上找，**在 `backend/.env` 就命中并停止**，
+  永远读不到仓库根的 `.env`（根 `.env` 供旧 Streamlit 单体使用）。
+  把密钥填进根 `.env` 对后端无效——表现为上游报 `401 ... api key ****xxxx is invalid`（CHG-019）。
+  改完 `.env` **必须重启 uvicorn**：`Settings` 字段在导入时求值、`LLMService` 是模块级单例，
+  `--reload` 不会感知 `.env` 变化。
 - **后端端口＝8000（唯一口径）**：`frontend/.env.local` 的 `BACKEND_URL` 与
   `NEXT_PUBLIC_API_URL` 均为 `http://localhost:8000`。直接
   `uvicorn app.main:app --reload` 即可（uvicorn 默认即 8000，**无需** `--port`）。
@@ -1636,6 +2205,10 @@ app.main 导入回归        → 18 routes，OK
 - **SQLite 无迁移工具**：`create_all()` 只建缺失的表、**不补缺失的列**。
   改 ORM 加字段后，务必执行 `python -m scripts.sync_schema`，
   否则会出现 `table X has no column named Y`（CHG-004 bug#2 即此问题）。
+  ⚠️ `custom_course` 已于 **CHG-020** 用该脚本补过 `description` / `learner_identity` 两列——
+  即「五张新表」并非永远免补列，对**已存在**的表加字段一律要走这一步。
+  ⚠️ 补出的列是 `TEXT DEFAULT ''`（**不带 NOT NULL**），与 `create_all()` 建出的
+  `TEXT NOT NULL`（**无 server default**）形状不同；写入端必须自己把 `None` 收敛成 `""`。
 
 ---
 

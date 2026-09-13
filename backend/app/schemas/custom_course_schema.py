@@ -22,6 +22,11 @@ class CourseCreateRequest(BaseModel):
     level: str | None = None
     target_days: int | None = Field(default=None, ge=3, le=14)
     daily_minutes: int | None = Field(default=None, ge=10, le=480)
+    # 选填自由文本：课程描述 / 自我身份。
+    # ⚠️ max_length 与 custom_course_constants 的 DESCRIPTION_MAX_LEN /
+    # LEARNER_IDENTITY_MAX_LEN 保持一致（常量无法内联进 Field）。
+    description: str | None = Field(default=None, max_length=500)
+    learner_identity: str | None = Field(default=None, max_length=500)
     materials: list[MaterialIn] = Field(default_factory=list)
 
 

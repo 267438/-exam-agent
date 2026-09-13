@@ -11,6 +11,8 @@ from __future__ import annotations
 
 from app.services.custom_course_constants import (
     DEFAULT_DAILY_MINUTES,
+    DESCRIPTION_MAX_LEN,
+    LEARNER_IDENTITY_MAX_LEN,
     LEVELS,
     LESSON_READY,
     MAX_DAYS,
@@ -45,6 +47,16 @@ def validate_create_payload(payload) -> None:
     daily_minutes = getattr(payload, "daily_minutes", None)
     if daily_minutes is not None and not (10 <= daily_minutes <= 480):
         raise bad_request("每日学习分钟数需在 10~480 之间")
+
+    # 选填自由文本：Pydantic 已限长，这里再校验一次以便返回**中文** 422
+    # （否则用户只会拿到 FastAPI 默认的英文校验错误）。
+    description = (getattr(payload, "description", None) or "").strip()
+    if len(description) > DESCRIPTION_MAX_LEN:
+        raise bad_request(f"课程描述过长（最多 {DESCRIPTION_MAX_LEN} 字）")
+
+    learner_identity = (getattr(payload, "learner_identity", None) or "").strip()
+    if len(learner_identity) > LEARNER_IDENTITY_MAX_LEN:
+        raise bad_request(f"自我身份过长（最多 {LEARNER_IDENTITY_MAX_LEN} 字）")
 
     materials = list(getattr(payload, "materials", None) or [])
     if len(materials) > MAX_MATERIALS:

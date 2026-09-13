@@ -56,6 +56,10 @@ export interface CustomCourseDetail {
   status: CourseStatus;
   target_days: number | null;
   daily_minutes: number | null;
+  /** 创建时选填：课程描述（空串表示未提供） */
+  description: string;
+  /** 创建时选填：自我身份 / 背景（空串表示未提供） */
+  learner_identity: string;
   outline: CourseOutline;
   assumptions: string[];
   follow_up_question: string;
@@ -138,5 +142,9 @@ export interface CourseCreateRequest {
   level?: string;
   target_days?: number;
   daily_minutes?: number;
+  /** 选填：课程描述，最多 500 字 */
+  description?: string;
+  /** 选填：自我身份 / 背景，最多 500 字 */
+  learner_identity?: string;
   materials?: MaterialInput[];
 }

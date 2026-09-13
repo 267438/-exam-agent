@@ -12,6 +12,7 @@ SSE 真流式验证（CHG-010 / 方案 L7 + §8.6）
 """
 
 import json
+import os
 import sys
 import time
 import urllib.error
@@ -19,8 +20,11 @@ import urllib.request
 import uuid
 from http.cookiejar import CookieJar
 
-BACKEND = "http://127.0.0.1:8000"
-FRONTEND = "http://127.0.0.1:3100"
+# ★ 端口口径统一为「前端 3000 / 后端 8000」（见 CHANGELOG CHG-012 第 5.3 节）。
+# 旧版把前端写死成 3100（那是 CHG-011 的临时实例端口），本机按 3000 起前端时会全部连不上。
+# 保留环境变量覆盖，便于对临时实例跑同一套用例。
+BACKEND = os.environ.get("E2E_BACKEND", "http://127.0.0.1:8000")
+FRONTEND = os.environ.get("E2E_FRONTEND", "http://127.0.0.1:3000")
 
 failures: list[str] = []
 
@@ -212,7 +216,9 @@ def main() -> int:
             ),
             username,
         ],
-        cwd=r"D:\fdd\exam-agent\backend",
+        # ★ 后端根目录由本文件位置推导，不硬编码绝对路径
+        # （旧版写死 r"D:\fdd\exam-agent\backend"，换机器/换目录即 NotADirectoryError）
+        cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
         capture_output=True,
     )
     print(f"\n已清理测试账号 {username}")

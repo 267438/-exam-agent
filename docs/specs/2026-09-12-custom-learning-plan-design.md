@@ -127,7 +127,12 @@ API（鉴权、查库、组纯数据 context）
 ## 四、数据模型
 
 五张新表（course / material / chunk / lesson / progress）。全部带 `user_id`（用户名，`String(50)`，与 CHG-010 一致）。
-**不改既有表**，因此不走 `sync_schema` 补列；启动时 `create_all()` 会建缺失表。
+**不改既有表**；启动时 `create_all()` 会建缺失表。
+
+> ⚠️ **订正（CHG-020，2026-09-13）**：原文写「因此不走 `sync_schema` 补列」——该结论只对**建表**成立。
+> CHG-020 给已在运行的 `custom_course` 加了 `description` / `learner_identity` 两列，
+> **确实走了 `python -m scripts.sync_schema`**（`create_all()` 不会给已存在的表补列）。
+> 今后对本模块的既有表加字段，一律按此流程补列。
 
 ### 4.1 `custom_course`
 
@@ -140,6 +145,8 @@ API（鉴权、查库、组纯数据 context）
 | `level` | str(20) | `beginner` / `intermediate` / `advanced`；用户未填则 LLM 按 beginner 假设，写入 `assumptions` |
 | `target_days` | int, nullable | 用户提示的天数；未填则由模型决定 |
 | `daily_minutes` | int, nullable | 用户提示的每日分钟数；未填则假设 45，写入 `assumptions` |
+| `description` | text, not null, default `''` | **CHG-020**：选填的课程描述（想从这门课得到什么），≤500 字；空串=未提供 |
+| `learner_identity` | text, not null, default `''` | **CHG-020**：选填的自我身份/背景（在职/应届、基础、每日投入），≤500 字；空串=未提供 |
 | `source_mode` | str(20) | `llm`（无资料）或 `materials`（创建时带了资料） |
 | `status` | str(20) | `draft` / `active` / `completed` |
 | `outline` | JSON | 锁定后的大纲，见 §5.1；草稿可被重生成覆盖 |
@@ -255,6 +262,8 @@ locked        = day > current_day
 
 - `topic`（必填，1..200 字）
 - `level`、`target_days`、`daily_minutes`（可选）
+- `description`、`learner_identity`（**CHG-020** 新增，可选，各 ≤500 字）：课程描述 / 自我身份。
+  两者在 prompt 中为「（未提供）」时按通用情况处理，**不得**据此编造学习者背景
 - 若有资料：按 chunk 截取，注入预算 **合计 ≤ 8_000 字符**（优先靠前的资料块；超长块截断并在 prompt 声明「已截断」）
 
 **天数钳制：** 最终 `total_days` 必须在 **3..14**。用户给了 `target_days` 则钳入该区间后作为硬约束；未给则由模型自定，仍钳入 3..14。超出则服务端拒绝落库并视为生成失败，允许用户重试。
@@ -309,6 +318,10 @@ locked        = day > current_day
 4. `ready` 后把讲义切成 chunk（knowledge / exercise / question），按 anchor upsert，并 `invalidate(user_id, course_id)`
 
 **讲义 LLM 输入：** 当天大纲项、前后天标题（只标题，防止超前写内容）、本课 `source_mode`、BM25 检索当天 title+objectives（仅 material chunk，top_k=5，预算 ≤ 6_000 字符）。无资料则为空检索。
+
+> **CHG-020 增补：** 另注入课程级背景 `course_topic` / `course_description` / `learner_identity`，
+> 放在独立的 **【本课背景】** 块中，并显式声明「仅用于把握取舍与讲解深度，**严禁**据此讲解第 N 天之后的内容」。
+> 课程级背景**只影响讲解方式，不放松门控**——`day <= current_day` 的代码侧判据与「只讲今天」的 prompt 约束均不得削弱（§5.1 / ADR D17）。
 
 **讲义 LLM 输出：**
 
@@ -396,15 +409,19 @@ Prompt 硬约束：
   "level": "beginner",
   "target_days": 7,
   "daily_minutes": 45,
+  "description": "能独立写 CRUD，不做算法题",
+  "learner_identity": "在职考生，每天 1 小时，Java 零基础",
   "materials": [
     {"name": "笔记.md", "text": "..."}
   ]
 }
 ```
 
-`level` / `target_days` / `daily_minutes` / `materials` 均可省略。`materials` 缺省或 `[]` → `source_mode=llm`。
+`level` / `target_days` / `daily_minutes` / `description` / `learner_identity` / `materials` 均可省略。`materials` 缺省或 `[]` → `source_mode=llm`。
+`description` / `learner_identity` 省略、为空串或纯空白 → 落库为 `''`，prompt 显示「（未提供）」（**CHG-020**）。
 
-校验失败 422：空 topic、超长、超过 3 条资料、单条或合计超字符上限、`target_days` 非 3..14（若传入）。
+校验失败 422：空 topic、超长、超过 3 条资料、单条或合计超字符上限、`target_days` 非 3..14（若传入）、
+`description` / `learner_identity` 超过 500 字（**CHG-020**）。
 
 大纲 LLM 失败：不落课程行（或落了立即删），返回 502。重生成失败保留旧大纲，502。
 
@@ -432,7 +449,7 @@ Prompt 硬约束：
 | 路由 | 职责 |
 |---|---|
 | `/courses` | 卡片列表：title、status、`passed_days/total_days`、入口 |
-| `/courses/new` | 主题、可选程度/天数/每日分钟、资料粘贴或多条 `.md/.txt` 读成文本 |
+| `/courses/new` | 主题、可选程度/天数/每日分钟、**可选「课程描述」与「自我身份」（各 ≤500 字，CHG-020）**、资料粘贴或多条 `.md/.txt` 读成文本 |
 | `/courses/[id]` | 草稿：大纲预览 + 确认 / 重新生成；开课后：看板 |
 
 看板布局遵守 ADR D17 / CHG-009：根容器 `flex h-screen overflow-hidden`；左侧常驻（大纲导航 + 教练提问）；`main` 是唯一 `overflow-y-auto`。**不**改 `/ai-learning` 页面。

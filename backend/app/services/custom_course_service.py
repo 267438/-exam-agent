@@ -103,6 +103,18 @@ class CustomCourseService:
                 blocks.append(b["content"])
         return blocks
 
+    @staticmethod
+    def _text_or_empty(value: str | None) -> str:
+        """
+        把选填自由文本收敛成去空白的字符串，``None`` → ``""``。
+
+        ★ 必须在**写入前**收敛：``create_all()`` 建出的列是 ``TEXT NOT NULL`` 且无
+        server default（Python 侧 ``default=""`` 不生成 SQL default），直接写 ``None``
+        会 ``IntegrityError``；而 ``sync_schema`` 补出的列虽是 nullable，收敛后两侧行为一致。
+        prompt 侧也依赖它——``render`` 只做 ``str()``，``None`` 会被原样写成 "None"。
+        """
+        return (value or "").strip()
+
     def _generate_outline(
         self,
         *,
@@ -110,6 +122,8 @@ class CustomCourseService:
         level: str | None,
         target_days: int | None,
         daily_minutes: int | None,
+        description: str,
+        learner_identity: str,
         source_mode: str,
         material_blocks: list[str],
     ) -> tuple[dict, dict]:
@@ -122,13 +136,33 @@ class CustomCourseService:
                 "level": level or DEFAULT_LEVEL,
                 "target_days": target_days if target_days is not None else "（未指定，由你决定）",
                 "daily_minutes": daily_minutes or DEFAULT_DAILY_MINUTES,
+                "description": description or "（未提供）",
+                "learner_identity": learner_identity or "（未提供）",
                 "source_mode": source_mode,
                 "material_excerpts": excerpts,
             },
         )
-        raw = custom_course_llm.complete_json(system, topic, temperature=0.3)
+        raw = self._complete_outline_json(system, topic)
         outline = normalize_outline(raw, target_days)
         return raw, outline
+
+    @staticmethod
+    def _complete_outline_json(system: str, topic: str) -> dict:
+        """
+        调 LLM 取大纲 JSON，并把 LLM 侧异常统一映射为 ``llm_failed``（502）。
+
+        ★ 必须包这一层：``openai`` 的鉴权/网络/限流异常都不是 ``CustomCourseError``，
+        不转换就会穿过 API 层的 ``except CustomCourseError`` 逃逸成**裸 500**
+        （症状：前端只看到 ``Internal Server Error``，无法判断是 Key 失效还是模型出错）。
+        口径与 ``get_or_create_lesson`` 的讲义生成保持一致。
+        """
+        try:
+            return custom_course_llm.complete_json(system, topic, temperature=0.3)
+        except Exception as e:  # noqa: BLE001
+            if isinstance(e, CustomCourseError):
+                raise
+            logger.exception("自定义课程大纲生成失败: %s", e)
+            raise llm_failed(str(e)) from e
 
     def _ensure_progress_row(
         self,
@@ -199,6 +233,10 @@ class CustomCourseService:
         materials = list(getattr(payload, "materials", None) or [])
         source_mode = SOURCE_MATERIALS if materials else "llm"
 
+        # 选填自由文本：先收敛（None → ""），再同时供 prompt 与落库使用（见 _text_or_empty）
+        description = self._text_or_empty(getattr(payload, "description", None))
+        learner_identity = self._text_or_empty(getattr(payload, "learner_identity", None))
+
         # 大纲阶段在内存中切块，用于构造资料节选
         memory_blocks: list[str] = []
         for m in materials:
@@ -210,6 +248,8 @@ class CustomCourseService:
             level=getattr(payload, "level", None),
             target_days=getattr(payload, "target_days", None),
             daily_minutes=getattr(payload, "daily_minutes", None),
+            description=description,
+            learner_identity=learner_identity,
             source_mode=source_mode,
             material_blocks=memory_blocks,
         )
@@ -222,6 +262,8 @@ class CustomCourseService:
             level=getattr(payload, "level", None) or DEFAULT_LEVEL,
             target_days=getattr(payload, "target_days", None),
             daily_minutes=getattr(payload, "daily_minutes", None),
+            description=description,
+            learner_identity=learner_identity,
             source_mode=source_mode,
             status=STATUS_DRAFT,
             outline=outline,
@@ -283,6 +325,9 @@ class CustomCourseService:
             level=course.level,
             target_days=course.target_days,
             daily_minutes=course.daily_minutes,
+            # 回放已存的选填文本，否则重新生成会把用户填的说明丢掉
+            description=course.description or "",
+            learner_identity=course.learner_identity or "",
             source_mode=course.source_mode,
             material_blocks=self._material_blocks(materials),
         )
@@ -323,6 +368,9 @@ class CustomCourseService:
             "status": course.status,
             "target_days": course.target_days,
             "daily_minutes": course.daily_minutes,
+            # or "" 兜底：sync_schema 补出的列可空，老行理论上可能为 NULL
+            "description": course.description or "",
+            "learner_identity": course.learner_identity or "",
             "outline": course.outline or {},
             "assumptions": list(course.assumptions or []),
             "follow_up_question": course.follow_up_question or "",
@@ -463,6 +511,10 @@ class CustomCourseService:
                 "objectives": "；".join(str(o) for o in objectives) or "（无）",
                 "prev_title": prev_title or "（无）",
                 "next_title": next_title or "（无）",
+                # 课程级背景：只影响讲解方式，不放松「只讲今天」的门控（见 prompt 硬约束 4）
+                "course_topic": course.topic or "（无）",
+                "course_description": course.description or "（未提供）",
+                "learner_identity": course.learner_identity or "（未提供）",
                 "source_mode": course.source_mode,
                 "material_excerpts": excerpts,
             },

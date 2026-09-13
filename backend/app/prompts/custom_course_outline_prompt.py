@@ -5,6 +5,7 @@
 避免考公人设（「胡小冬」「25 天路线」）污染通用主题课程。
 
 占位符：{{topic}} {{level}} {{target_days}} {{daily_minutes}}
+        {{description}} {{learner_identity}}
         {{source_mode}} {{material_excerpts}}
 """
 
@@ -15,6 +16,8 @@ OUTLINE_PROMPT = """你是课程设计专家，负责为一个**自定义学习�
 难度：{{level}}
 期望天数：{{target_days}}
 每日可投入：{{daily_minutes}} 分钟
+课程描述：{{description}}
+学习者身份：{{learner_identity}}
 资料模式：{{source_mode}}
 
 【参考资料节选】
@@ -42,4 +45,10 @@ OUTLINE_PROMPT = """你是课程设计专家，负责为一个**自定义学习�
 
 【节奏】
 由浅入深，前后衔接，每天聚焦一个可在一日内完成的小目标。
+
+【个人化要求】
+- 「课程描述」是学习者的**目标与取舍**：天数分配、每天的 `objectives` 必须服务于它，
+  与它无关的内容不要安排（例如学习者只想会写 CRUD、不做算法题，就不要排算法专题）。
+- 「学习者身份」决定**讲解深度与每日份量**：按其基础调整起点，按每日可投入控制单日内容量。
+- 两者为「（未提供）」时按通用情况处理，**不要**在 `assumptions` 里编造学习者的背景。
 """

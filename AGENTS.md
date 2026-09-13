@@ -21,7 +21,9 @@
 
 ## 开发命令
 
-均在后端目录 `backend/` 下执行：
+**★ 一键启动前后端：双击仓库根目录的 `start.bat`**（或终端执行 `start.bat`）。
+它会先做环境自检与端口检查，再以独立窗口分别拉起后端（8000）与前端（3000），就绪后自动打开浏览器。
+以下分项命令供单独调试用（均在 `backend/` 下执行）：
 
 ```bash
 uvicorn app.main:app --reload                            # 启动后端
@@ -40,6 +42,7 @@ python tests/verify_auth_e2e.py                          # ★ BFF 鉴权端到�
 python tests/verify_sse_streaming.py                     # ★ SSE 真流式验证（含 BFF 透传）
 python -m scripts.rebuild_chunk_table --dry-run           # 检查是否需要重建 chunk 表
 python -m scripts.migrate_default_user --dry-run          # 检查历史数据归属迁移的影响行数
+python -m scripts.import_user --src <别的机器的.db> --dry-run  # 把另一台机器上的账号并入本机库（保留本机其它账号）
 python -m scripts.list_users                              # 查看账号（不显示口令）
 python -m scripts.set_password --username huxiaodong      # 修改密码（交互式，推荐）
 ```

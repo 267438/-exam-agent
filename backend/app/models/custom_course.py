@@ -62,6 +62,13 @@ class CustomCourse(Base):
     # 用户提示的每日分钟数；未填则假设 45
     daily_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
+    # 用户填写的课程描述（选填；空串表示未提供，会注入大纲/讲义 prompt）
+    description: Mapped[str] = mapped_column(Text, nullable=False, default="")
+
+    # 用户自我身份 / 背景（选填；空串表示未提供，会注入大纲/讲义 prompt）
+    # ⚠️ 命名刻意避开 `identity`：本仓库「身份」专指鉴权身份（CHG-010 / AGENTS 规则 7）。
+    learner_identity: Mapped[str] = mapped_column(Text, nullable=False, default="")
+
     # llm（无资料）/ materials（创建时带了资料）
     source_mode: Mapped[str] = mapped_column(String(20), nullable=False, default="llm")
 

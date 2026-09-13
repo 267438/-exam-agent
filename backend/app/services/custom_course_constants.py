@@ -27,6 +27,10 @@ GENERATING_TIMEOUT_SECONDS = 120
 
 # 其它字段约束
 TOPIC_MAX_LEN = 200
+# 创建时选填的自由文本上限。⚠️ 与 schemas/custom_course_schema.py 里的
+# Field(max_length=500) 保持一致（pydantic 无法内联引用本常量）。
+DESCRIPTION_MAX_LEN = 500
+LEARNER_IDENTITY_MAX_LEN = 500
 DEFAULT_DAILY_MINUTES = 45
 DEFAULT_LEVEL = "beginner"
 LEVELS = ("beginner", "intermediate", "advanced")

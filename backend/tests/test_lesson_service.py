@@ -34,8 +34,9 @@ os.environ["DATABASE_URL"] = "sqlite:///" + _TEST_DB.replace("\\", "/")
 os.environ["APP_ENV"] = "production"
 
 from app.core.database import SessionLocal  # noqa: E402
+from app.models.ai_learning import AiLearningProgress  # noqa: E402
 from app.repositories.ai_learning_repository import LESSON_SECTION_TYPES  # noqa: E402
-from app.services.ai_learning_service import ai_learning_service  # noqa: E402
+from app.services.ai_learning_service import DayLockedError, ai_learning_service  # noqa: E402
 
 # CHG-010：user_id 现为必填参数。本测试断言的是唯一历史学习者（迁移后的真实账号）的数据。
 TEST_USER = "huxiaodong"
@@ -50,9 +51,43 @@ def check(label: str, actual, expected) -> None:
         FAILURES.append(label)
 
 
+def unlock_through(db, last_passed: int) -> None:
+    """把 1..last_passed 标为满分，使 current_day = last_passed + 1。"""
+    for d in (1, 2, 3, 4):
+        row = (
+            db.query(AiLearningProgress)
+            .filter(AiLearningProgress.user_id == TEST_USER, AiLearningProgress.day == d)
+            .first()
+        )
+        if row is None:
+            row = AiLearningProgress(
+                user_id=TEST_USER,
+                day=d,
+                study_date="",
+                mastery_status="待评估",
+                learned_points=[],
+                pending_route=[],
+                weak_points=[],
+                source_file="",
+            )
+            db.add(row)
+        if d <= last_passed:
+            row.quiz_score = 3.0
+            row.quiz_total = 3
+            row.quiz_taken = True
+        else:
+            row.quiz_score = None
+            row.quiz_total = None
+            row.quiz_taken = False
+    db.commit()
+
+
 def main() -> int:
     db = SessionLocal()
     try:
+        # 门控只认小测满分：先通过 Day 1-3，才能合法读取 Day 4
+        unlock_through(db, 3)
+
         print("--- 1. 缺省 day 与 /quiz 一致，且内容块顺序为文档顺序 ---")
         lesson = ai_learning_service.get_lesson(db, TEST_USER)
         quiz = ai_learning_service.get_quiz(db, TEST_USER)
@@ -95,9 +130,17 @@ def main() -> int:
             item = ai_learning_service.get_lesson(db, TEST_USER, day=d)
             check(f"Day {d} 有内容", bool(item and item["sections"]), True)
 
-        print("--- 4. 笔记未覆盖的 Day 返回 None（API 层转 404）---")
-        check("Day 10 无内容", ai_learning_service.get_lesson(db, TEST_USER, day=10), None)
-        check("Day 25 无内容", ai_learning_service.get_lesson(db, TEST_USER, day=25), None)
+        print("--- 4. 未覆盖的后续天：锁定（不再因「无内容」而泄漏可探测性）---")
+        try:
+            ai_learning_service.get_lesson(db, TEST_USER, day=10)
+            check("Day 10 应锁定", False, True)
+        except DayLockedError as exc:
+            check("Day 10 抛 DayLockedError", exc.day, 10)
+        try:
+            ai_learning_service.get_lesson(db, TEST_USER, day=25)
+            check("Day 25 应锁定", False, True)
+        except DayLockedError as exc:
+            check("Day 25 抛 DayLockedError", exc.day, 25)
 
         print("--- 5. 与进度联动：status 口径与 /progress 一致 ---")
         progress = ai_learning_service.get_progress_summary(db, TEST_USER)

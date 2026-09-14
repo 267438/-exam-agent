@@ -13,6 +13,8 @@ import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 
+import LogoutButton from "@/components/LogoutButton";
+
 import { createCourse } from "@/services/customCourseService";
 import { MaterialInput } from "@/types/customCourse";
 
@@ -121,6 +123,9 @@ export default function NewCourseForm() {
             ← 返回列表
           </Link>
         </nav>
+        <div className="mt-auto">
+          <LogoutButton className="text-xs text-gray-500 hover:text-red-600 transition-colors" />
+        </div>
       </aside>
 
       <main className="flex-1 min-w-0 overflow-y-auto p-6">

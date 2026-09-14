@@ -33,7 +33,7 @@ export default function OutlineTable({ days, maxUnlockedDay }: OutlineTableProps
       <div className="flex items-baseline justify-between mb-1">
         <h2 className="text-lg font-semibold text-gray-800">🗺️ 25 天路线</h2>
         <span className="text-sm text-gray-500">
-          可教学至 Day {maxUnlockedDay}
+          已通过 Day {maxUnlockedDay} · 当前可学 Day {Math.min(maxUnlockedDay + 1, 25)}
         </span>
       </div>
       <p className="text-xs text-gray-500 mb-4">

@@ -54,7 +54,7 @@ async def chat(
 
     except Exception as e:  # noqa: BLE001
         logger.exception("聊天请求处理失败: %s", e)
-        raise HTTPException(status_code=500, detail=f"请求失败：{e}")
+        raise HTTPException(status_code=500, detail="请求失败，请稍后重试")
 
 
 @router.post("/chat/stream")
@@ -105,7 +105,7 @@ def chat_stream(
             yield "data: [DONE]\n\n"
         except Exception as e:  # noqa: BLE001
             logger.exception("流式聊天处理失败: %s", e)
-            error_payload = json.dumps({"error": str(e)}, ensure_ascii=False)
+            error_payload = json.dumps({"error": "生成失败，请稍后重试"}, ensure_ascii=False)
             yield f"data: {error_payload}\n\n"
 
     return StreamingResponse(

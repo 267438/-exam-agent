@@ -13,7 +13,7 @@
 > | 必填字段 | 日期、范围、动机、改动、验证证据、遗留/风险 |
 > | 验证要求 | 每条改动必须写出**可复现的验证命令与实际输出**，不接受「应该没问题」 |
 
-**最近更新：** 2026-09-13　|　**当前阶段：** 用户登录与多用户数据隔离**已落地实现并全量验证通过**（CHG-010）；本地开发环境已可正常起前后端（CHG-014），并新增根目录 `start.bat` 一键启动（CHG-016）；新增独立「自定义课程」模块（CHG-015）；新增跨库并入账号的 `scripts/import_user.py`（CHG-018）。⚠️ **当前 `backend/.env` 的 `LLM_API_KEY` 已失效，全站 AI 功能均返回 401，须换新 Key（CHG-017）**
+**最近更新：** 2026-09-14　|　**当前阶段：** 用户登录与多用户数据隔离**已落地实现并全量验证通过**（CHG-010）；本地开发环境已可正常起前后端（CHG-014），并新增根目录 `start.bat` 一键启动（CHG-016）；新增独立「自定义课程」模块（CHG-015）；新增跨库并入账号的 `scripts/import_user.py`（CHG-018）。CHG-021 已把平台课门控对齐到服务端、修好对话 SSE 错误被吞。密钥以 `backend/.env` 为准（CHG-019）；历史提交泄露问题见 CHG-013，须在控制台确认旧 Key 已吊销。CHG-022 修好了 `start.bat` 被改回 LF 后一跑即炸的问题，并加 `.gitattributes` 从机制上锁死 CRLF。
 
 ---
 
@@ -90,10 +90,10 @@ exam-agent/
 | 通用对话 | ✅ 可用 | 默认 Agent |
 | 行测 | ✅ 可用 | PracticeAgent |
 | 申论 | ✅ 可用 | EssayAgent |
-| 学习计划 | ✅ 可用 | PlanningAgent + LLM 结构化输出 + 落库 |
-| 错题复盘 | ✅ 可用 | ReviewAgent + LLM 分析 + 落库 |
-| 资料总结 | ❌ 空壳 | service/repository/api 均为 `"功能开发中"` |
-| **大模型学习** | ✅ 可用 | P0-P3 完成 + 学习内容阅读入口：检索增强问答 / 学习内容 / 小测判分与通过推进 / 间隔复习 / 前端看板（CHG-007、CHG-008） |
+| 学习计划 | ⚠️ 后端可用、无独立页 | `POST /api/plan/generate` 可落库；聊天里的「学习计划」只走 PlanningAgent，**不写** `study_plans`。暂不新增页面（CHG-021） |
+| 错题复盘 | ✅ 可用 | ReviewAgent + LLM 分析 + 落库；错题本筛选含「大模型学习」（CHG-021） |
+| 资料总结 | ❌ 空壳 | API 与对话入口均返回「功能开发中」，不再调 LLM（CHG-021） |
+| **大模型学习** | ✅ 可用 | P0-P3 完成 + 学习内容阅读入口：检索增强问答 / 学习内容 / 小测判分与通过推进 / 间隔复习 / 前端看板（CHG-007、CHG-008）；**门控只认小测满分，锁定天 404**（CHG-021）；**新增按需生成下一日课程**：满分通过 Day N 后可生成 Day N+1（私有 + 待审 + 人工确认生效，CHG-023） |
 | **自定义课程** | ✅ 可用 | 独立模块（新五表 + `/api/custom-courses` + `/courses`）：主题出大纲 / 按天生成讲义与小测 / **2/3 过关解锁** / 本课检索问答（CHG-015）；创建时可选填**课程描述 + 自我身份**并注入大纲与每天讲义（CHG-020） |
 
 ### 2.2 数据表
@@ -106,6 +106,7 @@ exam-agent/
 | `ai_learning_chunk` | 大模型学习知识卡（37 条） | CHG-001 |
 | `ai_learning_progress` | 学习进度（4 天） | CHG-001 |
 | `ai_learning_review` | 间隔复习调度（16 条） | CHG-001 |
+| `ai_learning_generated_day` | 按需生成的 Day 课程与审核状态（`(user_id, day)` 唯一，不参与检索） | CHG-023 |
 | `custom_course` | 自定义课程主表 | CHG-015 |
 | `custom_course_material` | 自定义课程资料原文 | CHG-015 |
 | `custom_course_chunk` | 自定义课程检索单元 | CHG-015 |
@@ -122,7 +123,8 @@ exam-agent/
 | P3 | 前端 `/ai-learning` 看板 + 聊天页模块下拉 | ✅ 完成（CHG-005） |
 | P3.5 | 「学」的入口：`/lesson` 接口 + 学习内容阅读面板 + 自研 Markdown 渲染 | ✅ 完成（CHG-008） |
 | P3.6 | 看板布局改造：提问面板常驻左侧栏，正文独立滚动轴 | ✅ 完成（CHG-009） |
-| P4 | 向量检索替换 / Day5+ 内容生成（选做） | ⏳ 未开工 |
+| P4 | 向量检索替换 | ⏳ 未开工 |
+| **P4.5** | **Day N+1 按需生成**：满分通过后生成下一日课程（私有 → 待审 → 确认生效）；公共课晋升 CLI 留待二期 | ✅ 一期完成（CHG-023）；二期 CLI 未开工 |
 | **P5** | **用户登录与多用户数据隔离**（13 个隔离风险点 L1-L13 全部修复） | ✅ **已落地实现并验证通过**（CHG-010） |
 | **P6** | **自定义课程**：主题出大纲 → 确认 → 按天生成讲义与小测 → 2/3 解锁 → 本课问答 | ✅ **已落地实现并验证通过**（CHG-015） |
 
@@ -142,6 +144,355 @@ exam-agent/
 ---
 
 ## 三、改动日志（倒序）
+
+### CHG-023 — 「大模型学习」新增按需生成下一日课程：满分通过 Day N 后可生成 Day N+1（私有 + 待审 + 人工确认生效）
+
+| 项 | 内容 |
+|---|---|
+| **日期** | 2026-09-14 |
+| **范围** | 后端：新增 1 张表 + 4 个模块 + 5 个接口；改造 repository / service / schema / API。前端：新增 2 个组件；改造小测面板、学习面板、看板、类型与服务层 |
+| **动机** | 平台笔记只覆盖 Day 1-4（`docs/ai-learning/`）。满分通过 Day 4 后 `get_current_quiz_day` 落到兜底分支返回 `all_done=True`，页面提示「下一日内容尚未生成」，学习无法继续。原系统**没有任何内容生成路径**，且 `docs/ai-learning/` 是只读数据源（AGENTS.md 第 5 条、第 12 条），因此必须新增一条「落数据库、不回写笔记」的生成链路 |
+| **改动** | 见下 |
+
+**新增文件**
+
+| 文件 | 作用 |
+|---|---|
+| `backend/app/models/ai_learning_generated_day.py` | 生成记录表 `ai_learning_generated_day`（`(user_id, day)` 唯一）+ 状态常量 + `gen:` anchor 构造 |
+| `backend/app/services/ai_learning_generation_constants.py` | 内容结构约束常量（知识点 3 个 / 小测 3 题 / 正文长度下限 / 生成超时） |
+| `backend/app/services/ai_learning_generation_validate.py` | `normalize_generated_day` 强校验（7 类硬失败） |
+| `backend/app/prompts/ai_learning_day_prompt.py` | 「生成第 N 天课程」结构化输出 prompt |
+| `backend/tests/test_generated_day_isolation.py` | ★ 跨用户隔离回归（28 项） |
+| `backend/tests/test_generated_day_flow.py` | 状态机 / 并发保护 / 审核前置条件回归（40 项） |
+| `backend/tests/test_generated_day_validate.py` | 生成内容校验单测（34 项） |
+| `backend/tests/verify_generated_day_api.py` | HTTP 端到端验证（43 项，**不调 LLM**：预置待审数据走真实路由） |
+| `frontend/components/ai-learning/DayGenerationPanel.tsx` | 生成状态卡 + 轮询 + 生成/审阅/确认/弃用 |
+| `frontend/components/ai-learning/GeneratedDayReview.tsx` | 待审内容全文审阅（**答案解析默认折叠**） |
+
+> 📌 **本文档已按代码审核意见修订**（同日内，未提交前的原地修订）。修订了 4 个状态机边角，
+> 均属原实现的实际缺陷，不是风格问题：① 待审态点「重新生成」是空操作；
+> ② `GET /lesson`、`GET /quiz` 会静默触发付费生成；③ 超时窗口互相打架可能双开生成；
+> ④ `approve` 不校验状态，生成失败后可能把上一版旧稿再物化。
+> 下文描述的是**修订后**的行为。
+
+**数据模型**
+
+- 新增表 `ai_learning_generated_day`：`(user_id, day)` 唯一，字段含 `status` / `topic` / `stage` / `difficulty` / `content_json` / `quiz` / `raw_llm_output` / `error_message` / `generating_started_at` / `reviewed_at`。
+- 由启动时 `create_all()` 自动建表，**不涉及既有表加列**，因此**不需要** `scripts/sync_schema`，也**不触碰** `ai_learning_chunk` 的两条部分唯一索引。
+
+**API 契约变更**
+
+| 方法 路径 | 说明 |
+|---|---|
+| `GET /api/ai-learning/day-content/status?day=N` | 只读查生成状态（**不触发生成**），前端轮询用 |
+| `GET /api/ai-learning/day-content/{day}` | 查看本人待审/已生效内容全文（含答案与解析），他人一律 404 |
+| `POST /api/ai-learning/day-content/{day}/generate` | **唯一**会调用 LLM 的接口。首生成与重新生成共用；对 `pending_review` / `failed` / `rejected` 一律**真正重新生成** |
+| `POST /api/ai-learning/day-content/{day}/approve` | 确认生效 → 物化为私有 chunk。**仅接受 `pending_review`**（其它状态 409） |
+| `POST /api/ai-learning/day-content/{day}/reject` | 弃用 → 撤下已物化 chunk，此后不自动重生 |
+
+- 上述 5 个路由的 `day` 均为 `Path(ge=1, le=25)`，与 `/day-content/status` 的校验对称。
+- `LessonResponse` / `QuizResponse` 新增 `generation_status` 字段。
+- ⚠️ **行为变更**：`GET /lesson` 在「该天内容尚未就绪」时由 **404 改为 200 + `generation_status` 非 active**；404 现在只保留给「Day 未解锁」。这样前端才能区分「还没生成」与「Day 不存在」。
+- `generate_day_content` 对**未解锁的天**（`day > current_day`）抛 `DayLockedError` → API 转 **404**，不会静默返回 `missing`。
+
+**★ 本次一并修复的既有越权缺陷**
+
+`list_question_days` / `get_quiz_questions` / `list_lesson_chunks` / `list_lesson_days` 原先是**全表查询、没有任何 owner 过滤**，而 `ai_learning_service.create_user_material` 的默认参数是 `day=1, section_type="knowledge"` —— 这意味着**任何用户新增一条私有资料，都会出现在所有用户的 Day 1 课程里**。本次统一按项目既定判据过滤：
+
+```
+AiLearningChunk.owner_user_id.in_([PUBLIC_OWNER, user_id])   # AGENTS.md 第 11 条
+```
+
+同时给 `get_chunk` 补上属主条件（他人 chunk 返回 `None` → 404），给 `get_day_route` 固定限定 `PUBLIC_OWNER`，给 `list_due_reviews` 补可见性纵深防御。
+
+**语义变更（需注意）**
+
+- `all_done`、`LessonResponse.prev_day/next_day`、`get_current_quiz_day` 的 `question_days` 含义从「**公共课程天数**」变为「**公共 ∪ 本人私有天数**」。这是私有生成路线的必然结果：用户生成的 Day N+1 会进入自己的可学天数序列。
+
+**关键设计/取舍**
+
+1. **待审内容用独立表，不写 `ai_learning_chunk`**。若把待审内容也写进 chunk 表，就必须在每个查询点都记得加「状态 = 已生效」的过滤——漏一处即泄漏（fail-open）。独立表让「未审不可学」成为**结构性保证**（fail-safe）：待审内容根本不在 chunk 表里，取课/取题/门控天然读不到它。
+2. **生成物永远私有，晋升只能走 CLI**。API 侧只写 `owner_user_id = <当前用户>`，因此「平台课程是只读共享资产」这条约束没有被破坏；想要把内容共享给所有人，必须走二期的 `scripts/promote_day_content.py`。
+3. **生成失败不抛异常**。LLM 调用或内容校验失败会被记为 `failed` 状态并**原样返回**，而不是抛 502。否则一次 LLM 抖动就会让页面整体 500。
+4. **★ 只有 `POST /generate` 会调用 LLM，GET 一律只读**（审核意见 #2 修订）。
+   初版让 `GET /lesson`、`GET /quiz` 也调 `ensure_day_content` 做「惰性生成」，问题有三：
+   ① 满分通过 Day 4 后 Day 5 会出现在 Day 下拉里，用户**只是切过去看一眼**就会静默发起一次最长数十秒的付费生成；
+   ② 前端 `getLesson` / `getQuiz` 没有对应的长超时，页面会长时间停在「加载中」，生成面板要等请求结束才出现；请求被中断时后端仍在跑；
+   ③ 与「点生成按钮」这条主路径不一致，超时策略也不同。
+   现在取课/取题只调只读的 `get_generation_status`，生成**只**走 POST。惰性触发被彻底移除，而不是挂在 GET 上。
+5. **★ 待审态点「重新生成」会真正重新生成**（审核意见 #1）。
+   初版的显式入口只是「删 chunk → 交给 `ensure_day_content`」，而后者见到 `pending_review` 会直接返回原状态——按钮因此是空操作。现在对 `pending_review` / `failed` / `rejected` 的既有记录一律 `restart_generated` 后真正再调 LLM；只有「`generating` 且未超时」才直接返回（真并发保护）。
+6. **★ 超时窗口必须满足「接管阈值 > 一次生成的最长耗时」**（审核意见 #3）。
+   `GENERATING_TIMEOUT_SECONDS` 从 120 提到 **300**：单次生成最长 ≈ LLM read 超时 120s × (1 + `complete_json` 重试 1) ≈ 240s，取 300 留余量。原来的 120 小于 240，会让「还在正常跑」的生成被另一次请求当成崩溃残留接管，同一天双开、两次写入互相覆盖。前端轮询上限（`DayGenerationPanel`）与 POST 超时（`aiLearningService`）都对齐到 300s。
+7. **★ `approve` 只接受 `pending_review`，且失败/重启会清空旧稿**（审核意见 #4）。
+   初版只校验 `content_json` / `quiz` 非空，而 `restart_generated` / `set_generated_failed` 都不清旧 JSON —— 「已生效 → 重新生成失败」之后，上一版旧稿仍在库里，`approve` 会把**旧版本**再物化一遍。现在状态不是 `pending_review` 一律 409，且重启/失败都会清空 `content_json` / `quiz` / `raw_llm_output`。注意 `approve` 因此**不再是无条件幂等**：重复调用返回 409（但 chunk 物化本身仍是整体替换，不会产生重复卡片）。
+8. **★ 物化后补间隔复习行**（审核意见次要项）。
+   复习行原本只在「注册播种（Day 1）」与 ingest 时创建，而 `_reschedule_after_quiz` 遇到没有 review 行的 chunk 会直接跳过——生成的 Day 5+ 知识卡因此**永远不进复习调度**。现在 `approve` 会为该天新增的 knowledge / review 卡建复习行（幂等，到期日 = 明天，与 `ensure_user_seeded` 口径一致）；exercise / strategy / question 不进复习。
+9. **不走「LLM 生成 Markdown → 现有解析器」那条路**。`ai_learning_parser` 对格式不符是**静默跳过、不报错**（笔记本就是它的输入契约），LLM 产出极易变成空 chunk 且无任何失败信号。改为 JSON + 硬校验，失败可重试、可标记。
+10. **生成的题目不进题库答案**。`answer` / `explanation` 只留在 `ai_learning_generated_day` 供人工审阅，物化时只写题干与选项——与平台课程「题库原文不含答案」的行为保持一致，判分链路完全不变。
+11. **审阅界面的答案解析默认折叠**。审阅人就是考生本人；若一展开就看到答案，「3 题全对才进入下一 Day」的门控对生成日几乎失效。建议流程是「先核质量 → 确认生效 → 再学 → 再测」。
+12. **生成有前置守卫**：只有「正好是当前待学日」且用户已至少通过 Day 1 才生成，回看旧 Day 与超前访问都不会烧钱；先 INSERT `generating` 占位并提交**再**调 LLM，并发请求撞 `(user_id, day)` 唯一约束后按状态分流。
+
+**验证证据：**
+
+```text
+# 1) 新增三套测试
+$ cd backend
+$ python tests/test_generated_day_validate.py
+[OK] 生成内容校验测试全部通过          （34 项）
+
+$ python tests/test_generated_day_flow.py
+[OK] 按需生成状态机测试全部通过        （40 项）
+
+$ python tests/test_generated_day_isolation.py
+[OK] 按需生成隔离测试全部通过          （28 项）
+
+# HTTP 端到端（真实路由 + 鉴权 + Pydantic 序列化；预置待审数据,不调用 LLM）
+$ python tests/verify_generated_day_api.py
+[OK] 按需生成 HTTP 端到端验证全部通过
+--- 5. approve 后内容可学、可出题 ---
+  [PASS] 取课内容确实是 A 生成的
+  [PASS] 取课的 prev_day 已把该天纳入内容序列
+--- 6. ★ 生效后 B 看到的是自己的内容,不是 A 的 ---
+  [PASS] ★ B 的取课不含 A 的任何内容
+  [PASS] ★ B 的题面不含 A 的任何题目
+--- 7. 已生效后再次 approve 被拒（409）且不产生重复卡片 ---
+  [PASS] 重复 approve 返回 409
+  [PASS] 重复 approve 后取课条数不变（未翻倍）
+--- 8. ★ GET 取课/取题不触发任何生成 ---
+  [PASS] C 取课为空且状态为 missing（GET 未生成）
+  [PASS] C 取题为空且状态为 missing（GET 未生成）
+  [PASS] ★ 多次 GET 后仍未产生生成记录
+--- 10. 未登录访问被拒 ---
+  [PASS] 无令牌返回 401
+
+# 状态机测试中针对本次修订的关键断言（节选真实输出）
+--- 2. ★ 取课/取题不触发任何生成 ---
+  [PASS] 取课/取题未调用 LLM
+  [PASS] 未产生生成记录
+--- 4. generating 超时被接管重试 ---
+  [PASS] 接管阈值 > 2×LLM read 超时（120s）
+--- 5. ★ 待审态点重新生成 → 真正再调 LLM ---
+  [PASS] ★ 确实再次调用了 LLM（旧实现是空操作）
+--- 7. ★ 内容不合法记为 failed 并清空旧稿 ---
+  [PASS] ★ 失败后旧稿已被清空
+--- 8. ★ approve 仅接受 pending_review ---
+  [PASS] failed 态 approve 被拒绝（409）
+  [PASS] generating 态 approve 被拒绝（409）
+--- 11. ★ approve 后 knowledge/review 卡进入间隔复习 ---
+  [PASS] knowledge 卡已建复习行
+  [PASS] review 卡已建复习行
+  [PASS] exercise / strategy / question 不进复习
+
+# 隔离测试的核心断言（节选真实输出）
+--- 3. 待审内容对取课/取题/门控完全不可见 ---
+  [PASS] A 取课读不到待审内容
+  [PASS] A 取题读不到待审题目
+  [PASS] A 的「有内容的天」不含该天
+  [PASS] A 的「有题目的天」不含该天
+--- 5. ★ A 生成的 Day 对 B 完全不可见 ---
+  [PASS] B 取课读不到 A 生成的内容
+  [PASS] B 取题读不到 A 生成的题目
+  [PASS] B 的「有内容的天」不含该天
+  [PASS] B 的「有题目的天」不含该天
+  [PASS] B 用 A 的 chunk_id 直取一律取不到
+--- 1. 用户私有资料不得出现在他人的 Day 课程里（既有缺陷回归）---
+  [PASS] B 的 Day 1 课程不含 A 的私有资料
+--- 9. 生成物与用户自建资料的 anchor 前缀可区分 ---
+  [PASS] B 的生成物 anchor 均以 gen: 开头
+  [PASS] 用户自建资料仍为 user: 前缀（不会被晋升 CLI 误伤）
+
+# 2) 既有测试无回归（除下述既有环境问题）
+$ for t in test_ai_learning_parser test_retriever test_quiz_progression \
+           test_lesson_service test_security test_user_isolation; do python tests/$t.py; done
+test_ai_learning_parser                exit=0  12/12 通过
+test_retriever                         exit=0  13/13 通过
+test_quiz_progression                  exit=0  [OK] 全部通过
+test_lesson_service                    exit=0  [OK] 全部通过
+test_security                          exit=0  [OK] 安全原语单测全部通过
+test_user_isolation                    exit=1  [FAILED] 1 项未通过（见「遗留/风险」第 3 条）
+
+# 3) 前端
+$ cd frontend
+$ node ./node_modules/typescript/bin/tsc --noEmit      # 退出码 0
+$ node ./node_modules/next/dist/bin/next build         # ✓ Generating static pages (14/14)，构建成功
+```
+
+**遗留/风险：**
+
+1. **生成的题目答案不参与判分**。`quiz.answer` / `explanation` 只用于人工审阅；用户作答后仍由 LLM 对照该 Day 知识点判分（判分链路未改动）。若 LLM 判分与生成时的答案不一致，用户会看到判定与「官方答案」不符——这是「不引入结构化解题」的既有设计取舍。审阅界面的答案解析已默认折叠，降低「先看答案再做题」对门控的削弱。
+2. **每个用户各自生成一份 Day N+1**，内容不会共享。若长期无人晋升为公共课，内容会发散、检索质量参差。二期的 CLI 晋升脚本还需处理「某人把 Day 5 晋升为公共后，另一个已有私有 Day 5 的用户会同时看到两份」的重复问题。
+3. ⚠️ **既有环境问题（与本次改动无关）**：真实库 `backend/exam_agent.db` **缺少 `ai_learning_chunk` 的两条部分唯一索引**（`uq_chunk_public_day_anchor`、`uq_chunk_owner_day_anchor`），导致 `test_user_isolation.py` 的 L11「重复公共卡被唯一约束拒绝」失败。该测试直接执行裸 SQL、不经过本次改动的代码，失败原因为建库时未执行 `scripts/rebuild_chunk_table.py`。**修复需人工决策**（该脚本会重建表并要求先备份），本次未擅自执行。
+4. **LLM 内容质量无法保证**。校验层只保证结构与格式（题数、选项、答案域、正文不泄漏答案等），不保证技术正确性——这正是保留「人工确认才生效」环节的原因；审阅界面已显著提示。
+5. **单次生成耗时可达数十秒**（最多 2 次 LLM 调用 × 120 秒 read 超时 ≈ 240 秒）。项目无后台任务设施，因此采用「同步阻塞 + DB 状态机 + 前端轮询」；`generating` 接管阈值、前端轮询上限、前端 POST 超时三者已统一为 **300 秒**（> 240 秒）。项目仍无 token/费用核算，建议后续为生成加一次性并发限制。
+6. **生成期间占用请求与 SQLite 会话**（数十字秒），期间其它接口可能排队。自定义课程（CHG-015）已是同一模式，不是本次新增的债，但「25 天逐日生成」会放大它。多用户并发或「边生成边提问」时需要重新评估。
+7. ⚠️ **同类超时缺陷仍存在于自定义课程**：`custom_course_constants.GENERATING_TIMEOUT_SECONDS` 仍是 **120**，同样小于其单次生成的最长耗时（共用同一个 `complete_json`，最长 ≈ 240 秒），理论上存在同样的「正常生成被接管、双开写入」风险。**本次未改动它**（超出本变更范围），建议单独修复——修法与本次第 6 条相同。
+8. **接管判定仍基于墙上时钟**，没有 occupier / lease 心跳。在「接管阈值 > 最长生成耗时」的前提下，同一天被重复生成已不可能由单次请求耗时引发；但若进程在生成中被杀且另有请求在 300 秒后到达，仍会接管并为同一天重复调用一次 LLM。真正的 lease 机制留待后续按需加强。
+
+---
+
+### CHG-022 — 修复 `start.bat` 一键启动不可用：换行符被改回 LF，cmd 解析器整体错位（并加 `.gitattributes` 从机制上锁死 CRLF）
+
+| 项 | 内容 |
+|---|---|
+| **日期** | 2026-09-14 |
+| **范围** | `start.bat` 换行符；新增仓库根 `.gitattributes`（**纯运维脚本，无业务代码改动**） |
+| **动机** | CHG-016 已预警的遗留风险成真：`start.bat` 头部注释要求「GBK + CRLF」，但工作区文件已被改回**纯 LF**，双击或 `cmd /c` 一跑即炸，满屏「'xxx' 不是内部或外部命令」 |
+| **改动** | ① 字节级把 `start.bat` 由 LF 转回 **CRLF**（不重新解码，保住 GBK，内容零改动）；② 新增仓库根 `.gitattributes`，声明 `*.bat` / `*.cmd` 为 `text eol=crlf`，从机制上防止换行再被改回 LF |
+
+**它是怎么坏的（可复现）：**
+
+`start.bat` 在 CHG-016 交付时是正确的 CRLF（当时验证 `CR=238 LF=238`），后经编辑被保存为纯 LF。
+本机 `core.autocrlf=false` 且**当时无 `.gitattributes`**，git 不做任何换行转换：
+
+```text
+$ git ls-files --eol start.bat
+i/lf    w/lf    attr/                     start.bat      ← 索引与工作区双双是 LF
+$ git config --get core.autocrlf
+false
+$ ls .gitattributes
+ls: cannot access '.gitattributes': No such file or directory
+```
+
+**为何 LF 会炸：** cmd 的批处理解析器按字节定位，纯 LF 令其整体错位。
+本脚本含大量 `call :label` / `goto :label` / `for /f` / `!延迟展开!` / 中文注释，正是最易崩的写法——与 CHG-016 的结论（「纯 LF 换行是主因」）逐字一致。
+
+**关键设计/取舍：**
+
+1. **只改换行，不动一个字符**：用字节级 `\n`→`\r\n` 转换，不做 `decode/encode`，GBK 与全部内容原样保留（`git diff --numstat` 为空即证）。
+2. **用 `.gitattributes` 的 `text eol=crlf`，而非 `core.autocrlf`**：前者随仓库分发给所有人、行为一致；后者是个人本机设置，换台机器就失效，正是本次故障「只靠注释警示、无技术手段强制」的根因。
+3. **只声明 `*.bat` / `*.cmd`**：不做仓库级换行统一，避免引发大范围 diff。
+
+**验证证据：**
+
+```text
+# ① 结构校验：无 BOM、CRLF 238 行、0 裸 LF、GBK 依旧合法
+$ python -c "d=open('start.bat','rb').read(); print('BOM:',d[:3]==b'\xef\xbb\xbf','| CRLF:',d.count(b'\r\n'),'| bare LF:',d.count(b'\n')-d.count(b'\r\n'))"
+BOM: False | CRLF: 238 | bare LF: 0
+$ python -c "open('start.bat','rb').read().decode('gbk'); print('GBK 解码: OK')"
+GBK 解码: OK
+
+# ② 内容零改动：git 只看到换行被规范化
+$ git diff --numstat -- start.bat
+（无输出 → 无内容差异）
+
+# ③ 对照实测：同一脚本内容、仅换行不同（用拦截 start / wait_http 的 dry-run 副本，不启真实服务）
+$ cmd /c _dryrun_lf.bat              # 纯 LF
+'cal' 不是内部或外部命令，也不是可运行的程序
+'xpansion' 不是内部或外部命令，也不是可运行的程序
+'END)' 不是内部或外部命令，也不是可运行的程序
+…（共 20+ 条同类报错，cmd 解析器整体错位；连 `setlocal EnableExtensions` 都被截成 `leExtensions`）
+$ echo $?
+1
+
+$ cmd /c _dryrun.bat                 # CRLF（修复后）
+==============================================================
+  exam-agent 一键启动
+==============================================================
+[1/3] 环境自检
+--------------------------------------------------------------
+  [OK] Python : Python 3.11.9
+  [OK] Node.js : v24.14.0
+  [OK] backend\.env 存在
+  [OK] frontend\.env.local 存在
+  [OK] 前后端 AUTH_SECRET_KEY 一致
+  [OK] 前端依赖已安装
+  [OK] 后端 Python 依赖可用 (fastapi / uvicorn)
+[2/3] 端口检查
+--------------------------------------------------------------
+  [OK] 端口 8000 (后端) 空闲
+  [OK] 端口 3000 (前端) 空闲
+[3/3] 启动前后端（各自的日志窗口即将弹出）
+--------------------------------------------------------------
+$ echo $?
+0
+
+# ④ .gitattributes 确实生效
+$ git ls-files --eol start.bat
+i/lf    w/crlf  attr/text eol=crlf      start.bat
+（索引按 LF 规范化存储，checkout 到工作区时写回 CRLF）
+```
+
+**遗留/风险：**
+
+- **`.gitattributes` 必须提交入库才对其他人生效**：本次未提交（沿用「未明确要求不提交、不创建提交记录」约定）。
+  一旦入库，别的机器 clone 时 git 会自动把 `*.bat` 写成 CRLF，无需再手工转换。
+- **`start.bat` 在 `git status` 里显示的 `M` 属换行规范化，不是内容变更**：`git diff --numstat -- start.bat` 为空可证。
+- **仍无「内容层」强制校验**：`.gitattributes` 只约束经 git 的写入路径；若某个编辑器/工具**绕过 git 直接覆盖**成 LF，本地文件仍会是 LF。
+  彻底防呆需在脚本首行自检换行，本次未做（避免脚本自我复杂化，且会引入新的解析风险）。
+
+---
+
+### CHG-021 — 按功能审查修复：平台课门控落到服务端、SSE 错误不再被吞、登出与错题筛选补齐
+
+| 项 | 内容 |
+|---|---|
+| **日期** | 2026-09-14 |
+| **范围** | 平台课进度口径与锁定天 404；对话 SSE 错误处理；API 不再回传异常原文；登出入口；错题筛选；落地页；资料总结空壳对齐；清理重复粘贴的 Agent 类 |
+| **动机** | 审查发现三件会直接误导用户的事：平台课「下一 Day」按钮和接口能提前看后续内容；路线表用 `study_date`、小测用满分，新用户两套口径分叉；对话流出错被 `catch` 吃掉后显示空白气泡 |
+| **改动** | 见下 |
+
+**关键设计/取舍：**
+
+1. **门控只认小测满分**（与 `save_quiz_result` 注释、自定义课程 `derive_progress` 一致）。`study_date` 仍可展示「最近学习」，但不再决定 `max_unlocked_day`。`current_day = min(已通过最大天 + 1, 25)`。
+2. **锁定天统一 404**（`DayLockedError`），已通过的天允许回看/重练。前端「下一 Day」按钮与下拉选项都卡在 `current_day`，不再只靠下拉框。
+3. **学习计划不新增页面**：后端 API 保留，CHANGELOG 改为如实标注「无独立页」；资料总结对话入口改为与 API 相同的空壳文案。
+4. **异常原文不再进响应体**：日志仍 `logger.exception`，接口返回固定中文。SSE `error` 字段同样泛化。
+
+**改动清单：**
+
+| 层 | 文件 | 改动 |
+|---|---|---|
+| 服务 | `backend/app/services/ai_learning_service.py` | `derive_unlock` / `assert_day_accessible`；`get_lesson`/`get_quiz`/`grade_quiz` 锁天抛错 |
+| Prompt | `backend/app/prompts/ai_learning_prompt.py` | 可教学上限改用 `current_day`（避免 `max_unlocked_day=0` 被当成假） |
+| API | `ai_learning.py` / `chat.py` / `plan.py` / `review.py` / `profile.py` / `custom_courses.py` | 捕获 `DayLockedError`；`detail` 不再插 `{e}` |
+| Agent | `material/essay/planning/review_agent.py` | 去掉重复粘贴的旧类；资料总结 `run`/`run_stream` 返回空壳 |
+| 前端 | `chatService.ts` | `{error}` 不再被「忽略解析失败」的 catch 吃掉 |
+| 前端 | `LessonPanel` / `dayOptions` / `OutlineTable` | 下一页与选项卡在已通过+1 |
+| 前端 | `LogoutButton.tsx`（新增） | 对话/错题/课程/看板共用登出 |
+| 前端 | `http.ts` | 业务 401 跳 `/login?next=` |
+| 前端 | `app/page.tsx` | 根路径改去 `/ai-learning` |
+| 测试 | `test_quiz_progression.py` / `test_lesson_service.py` | 新增锁定天断言；无通过记录回到 Day 1 |
+
+**验证证据：**
+
+```text
+$ cd backend && python tests/test_quiz_progression.py
+--- 3. 无任何通过记录时：从第一天有题目的 Day 开始 ---
+PASS | 无通过记录回到 Day 1: (1, False) (期望 (1, False))
+--- 7. 锁定天不可取题 / 不可判分 / 进度口径认小测 ---
+PASS | 新口径 max_unlocked=0: 0 (期望 0)
+PASS | 新口径 current_day=1: 1 (期望 1)
+PASS | 锁定天 get_lesson 抛 DayLockedError: 2 (期望 2)
+PASS | 锁定天 get_quiz 抛 DayLockedError: 10 (期望 10)
+PASS | 锁定天 grade_quiz 抛 DayLockedError: 10 (期望 10)
+[OK] 全部通过
+
+$ cd backend && python tests/test_lesson_service.py
+--- 4. 未覆盖的后续天：锁定（不再因「无内容」而泄漏可探测性）---
+PASS | Day 10 抛 DayLockedError: 10 (期望 10)
+PASS | Day 25 抛 DayLockedError: 25 (期望 25)
+--- 5. 与进度联动：status 口径与 /progress 一致 ---
+PASS | Day 4 status 一致: 'unlocked' (期望 'unlocked')
+[OK] 全部通过
+
+$ cd backend && python tests/test_user_isolation.py
+  （L1/L5/L8/L9/L10/L12 均 PASS；L11「重复公共卡被唯一约束拒绝」失败，
+    属本机库部分唯一索引缺失，CHG-014 已登记，本次未改 chunk 表）
+
+$ cd frontend && node ./node_modules/typescript/bin/tsc --noEmit
+（无输出，exit 0）
+```
+
+**遗留/风险：**
+
+- 学习计划仍无独立页面；聊天不会把计划写入 `study_plans`。若以后要做，应走 `/api/plan/generate` 而不是再在 Agent 里落库。
+- 看板提问仍走非流式 `/ask`（`/ask/stream` 仍无消费者）。
+- 对话历史仍只在浏览器内存，刷新即丢。
+- Git 历史里的真实 LLM Key（`0d82fe0` / `a8c6ca0`）须在 DeepSeek 控制台确认已吊销，代码改不掉。
+- `test_user_isolation` L11 在本机失败：库缺少部分唯一索引时重复公共卡插得进去。修复用 `python -m scripts.rebuild_chunk_table`（先备份），与本次无关。
+
+---
 
 ### CHG-020 — 自定义课程新增「课程描述」+「自我身份」：创建时选填，注入大纲与每天讲义的 prompt
 
@@ -2141,6 +2492,11 @@ app.main 导入回归        → 18 routes，OK
 | D16 | 解析（`markdownBlocks.ts`）与渲染（`MarkdownView.tsx`）分离 | 纯函数可被 Node 脚本直接测试，本次即靠它抓出「列表吞掉嵌套围栏」的 bug | 合在一个组件里：解析逻辑无法单测 |
 | D17 | 提问侧栏用**双滚动轴**（外层 `h-screen overflow-hidden` + 左右各自 `overflow-y-auto`）常驻，不用 `position: fixed/sticky` | 纯 CSS 高度分配即可实现「滑到页面任何位置都能提问」，无定位副作用；`sticky` 会随父容器滚出视口而失效，`fixed` 需手动补偿宽度且易错位 | sticky：正文一长就失效；fixed：需处理占位与层叠 |
 | D18 | 提问保持**单轮**（新问题覆盖旧问答），不引入多轮会话 | 定位是看板内「就地查漏」，单轮语义清晰、无历史管理成本；多轮对话已有 `/chat` 承载 | 看板内做多轮：状态与上下文管理成本高，与聊天页职责重复 |
+| D19 | Day N+1 按需生成的产物**只落数据库、绝不回写 `docs/`**；先落独立表待审，人工确认后才物化为私有 chunk | 「笔记只读」（D5）保持成立；独立表让「未审不可学」成为**结构性保证**而非纪律要求——待审内容不在 chunk 表里，取课/取题天然读不到 | 给 `ai_learning_chunk` 加 `status` 列：每个查询点都要记得过滤，漏一处即泄漏（fail-open），且 ingest 的 upsert 必须补默认值否则公共卡会变「待审」 |
+| D20 | 生成物归属**当前用户私有**，晋升为公共课只能走 CLI | API 侧永远写不了公共卡，因此「平台课程是只读共享资产」不被破坏；公共化是显式的运营动作 | 生成即公共：违反该约定，且多用户会重复生成同一天、单次质量问题影响所有人 |
+| D21 | 生成内容走 **JSON + 硬校验**，不复用「LLM 生成 Markdown → `ai_learning_parser`」 | 解析器**对格式不符是静默跳过、不报错**（笔记的标题结构是它的输入契约），LLM 产出极易变成空 chunk 且无失败信号；JSON 校验是硬失败，可重试、可标记 `failed`，且答案与正文结构化分离 | 复用解析器：省一套校验，但失败不可观测、答案易混进正文 |
+| D22 | Day N+1 的生成**只由 `POST /generate` 触发**，`GET /lesson`、`GET /quiz` 一律只读（初版曾让 GET 惰性生成，已按审核意见移除） | 满分通过 Day 4 后 Day 5 会出现在 Day 下拉里,「切过去看一眼」是纯浏览动作,不该发起最长数十秒的付费生成;GET 也没有对应的长超时,页面会卡在「加载中」;且与「点生成按钮」这条主路径的超时策略不一致 | 保留 GET 惰性触发:省一次点击,但把副作用、费用与超时不确定性都压在浏览路径上 |
+| D23 | 生成接管阈值（`GENERATING_TIMEOUT_SECONDS`）**必须大于一次生成的最长耗时**,前端轮询上限与 POST 超时与之对齐（300s vs ≈240s） | 阈值若小于最长耗时（初版 120 < 240）,「还在正常跑」的生成会被另一次请求当成崩溃残留接管,同一天被重复调用 LLM、两次写入互相覆盖;这三个时钟属于同一套约束,必须一起改 | 只调阈值不改前端:前端先放弃轮询,后端仍可能被接管,问题只是被推迟暴露 |
 
 ---
 
@@ -2149,7 +2505,11 @@ app.main 导入回归        → 18 routes，OK
 ### 5.1 开发约定
 
 - **教学节奏门控**：学习者明确约定「学完 Day N 再开启 Day N+1，不要提前推进」。
-  该约束须在 prompt 层硬编码，`max_unlocked_day` 从进度数据计算（当前为 4）。
+  代码侧：`get_lesson` / `get_quiz` / `grade_quiz` 对 `day > current_day` 返回 404；
+  `max_unlocked_day` **只认小测满分**（CHG-021）。Prompt 层仍注入可教学上限作为教练约束。
+- **按需生成不放松门控**（CHG-023）：Day N+1 的生成**只在**「该天正好是当前待学日
+  且已至少通过 Day 1」时触发，回看旧 Day、超前访问一律不触发；生成结果必须先经
+  人工确认才物化为可学内容，因此「不提前推进」的约定仍然成立。
 - **节奏门控的解析结果**：教练日志（`2026-08-31.md`）中的显式约定优先于从「待学路线」推断。
 
 ### 5.2 数据安全红线

@@ -51,15 +51,18 @@ export async function sendChatMessageStream(
 
       try {
         const parsed = JSON.parse(data);
+        if (parsed.error) {
+          throw new Error(parsed.error);
+        }
         if (parsed.text) {
           fullText += parsed.text;
           onChunk(parsed.text);
         }
-        if (parsed.error) {
-          throw new Error(parsed.error);
+      } catch (err) {
+        if (err instanceof SyntaxError) {
+          continue;
         }
-      } catch {
-        // 忽略解析失败的行
+        throw err;
       }
     }
   }

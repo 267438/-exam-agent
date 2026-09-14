@@ -20,7 +20,7 @@ export interface LearningDay {
 /** 学习进度总览 */
 export interface LearningProgress {
   current_day: number;
-  /** 教学节奏门控上限：禁止讲授该天之后的内容 */
+  /** 已通过的最大天数（0 表示还没通过任何一天） */
   max_unlocked_day: number;
   total_days: number;
   last_study_date: string;
@@ -85,6 +85,11 @@ export interface LearningLesson {
   total_chars: number;
   knowledge_count: number;
   sections: LessonSection[];
+  /**
+   * 该天的按需生成状态。
+   * 非 active 时 sections 必为空，应由生成/审阅面板接管展示。
+   */
+  generation_status: GenerationStatus;
 }
 
 /** 一道小测题 */
@@ -104,6 +109,8 @@ export interface QuizResponse {
   note: string;
   /** 是否已通过全部已生成的课程（此后无新题目可练） */
   all_done: boolean;
+  /** 该天的按需生成状态 */
+  generation_status: GenerationStatus;
 }
 
 /** 单题判分结果 */
@@ -181,4 +188,84 @@ export interface MaterialItem {
 export interface MaterialListResponse {
   count: number;
   items: MaterialItem[];
+}
+
+// ==================== 按需生成下一日课程 ====================
+
+/**
+ * 某天的按需生成状态。
+ *
+ * - `missing`        尚未生成
+ * - `generating`     正在生成（前端应轮询）
+ * - `pending_review` 已生成，待人工审核（**此时内容不可学、不可出题**）
+ * - `active`         已生效，内容可学可出题
+ * - `failed`         生成失败，可重试
+ * - `rejected`       已弃用，不会自动重生
+ */
+export type GenerationStatus =
+  | "missing"
+  | "generating"
+  | "pending_review"
+  | "active"
+  | "failed"
+  | "rejected";
+
+/** 生成状态查询响应（前端轮询用） */
+export interface GenerationStatusResponse {
+  day: number;
+  status: GenerationStatus;
+  /** status=failed 时的失败原因 */
+  error_message: string;
+  updated_at: string;
+}
+
+/** 生成内容里的普通块（复习衔接 / 动手练习 / 学习策略） */
+export interface GeneratedBlock {
+  title: string;
+  content: string;
+}
+
+/** 生成内容里的知识点块 */
+export interface GeneratedKnowledge {
+  title: string;
+  content: string;
+  sub_types: string[];
+  tags: string[];
+}
+
+/**
+ * 生成内容里的小测题。
+ *
+ * 含 `answer` 与 `explanation`，仅返回给本人审阅；
+ * 题库原文不含答案（与平台课程行为一致）。
+ */
+export interface GeneratedQuizItem {
+  question: string;
+  options: { key: string; text: string }[];
+  answer: string;
+  explanation: string;
+}
+
+/** 某天生成内容的完整审阅视图（含答案与解析，仅本人可见） */
+export interface GeneratedDay {
+  day: number;
+  status: GenerationStatus;
+  topic: string;
+  stage: string;
+  difficulty: string;
+  error_message: string;
+  updated_at: string;
+  review: GeneratedBlock[];
+  knowledge: GeneratedKnowledge[];
+  exercise: GeneratedBlock[];
+  strategy: GeneratedBlock[];
+  quiz: GeneratedQuizItem[];
+}
+
+/** 生成 / 审核动作的响应（approve / reject / generate 共用） */
+export interface GenerationActionResponse {
+  day: number;
+  status: GenerationStatus;
+  /** approve 时实际物化（替换）的 chunk 条数 */
+  materialized_chunks: number;
 }

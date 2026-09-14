@@ -8,12 +8,24 @@
 
 from __future__ import annotations
 
+import json
 import logging
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
+from app.models.ai_learning import AiLearningProgress, AiLearningReview
+from app.models.ai_learning_generated_day import (
+    STATUS_ACTIVE,
+    STATUS_FAILED,
+    STATUS_GENERATING,
+    STATUS_MISSING,
+    STATUS_PENDING_REVIEW,
+    STATUS_REJECTED,
+)
+from app.prompts.ai_learning_day_prompt import DAY_GENERATION_PROMPT
 from app.prompts.ai_learning_prompt import (
     QUIZ_GRADING_PROMPT,
     build_knowledge_block,
@@ -27,7 +39,11 @@ from app.repositories.ai_learning_repository import (
     today_iso,
 )
 from app.repositories.wrong_question_repository import WrongQuestionRepository
-from app.models.ai_learning import AiLearningProgress, AiLearningReview
+from app.services.ai_learning_generation_constants import (
+    GENERATING_TIMEOUT_SECONDS,
+)
+from app.services.ai_learning_generation_validate import normalize_generated_day
+from app.services.custom_course_llm import complete_json, render
 from app.services.llm_plan_helper import parse_llm_json
 from app.services.llm_service import llm_service
 from app.services.retriever import RetrievedChunk, retriever
@@ -35,6 +51,31 @@ from app.services.retriever import RetrievedChunk, retriever
 logger = logging.getLogger(__name__)
 
 MODULE_NAME = "大模型学习"
+TOTAL_DAYS = 25
+
+
+class DayLockedError(Exception):
+    """请求的 Day 超出当前可学上限。API 层转 404（与自定义课程一致，避免泄漏后续内容是否存在）。"""
+
+    def __init__(self, day: int, current_day: int) -> None:
+        self.day = day
+        self.current_day = current_day
+        super().__init__(f"Day {day} 尚未解锁（当前可学到 Day {current_day}）")
+
+
+class GenerationError(Exception):
+    """按需生成的业务错误（记录不存在 / 状态不允许确认）。
+
+    ⚠️ **生成过程本身的失败不走异常**：LLM 失败或内容校验失败会被记为
+    ``failed`` 状态并由 ``generate_day_content`` 原样返回,
+    这样生成接口不会因为一次 LLM 抖动就整体 500。
+    """
+
+    def __init__(self, message: str, status_code: int = 400, code: str | None = None) -> None:
+        self.message = message
+        self.status_code = status_code
+        self.code = code
+        super().__init__(message)
 
 
 class AiLearningService:
@@ -56,7 +97,7 @@ class AiLearningService:
            直到第一次小测才建出 review 行（方案 L12）。
 
         ★ 刻意不播种任何 `quiz_score`：新用户必须从 Day 1 开始，
-        绝不能继承原学习者的成绩。
+        绝不能继承原学习者的成绩。门控只认小测满分（见 ``derive_unlock``）。
 
         Returns:
             本次是否执行了播种（False 表示此前已播种过或用户不存在）。
@@ -70,8 +111,8 @@ class AiLearningService:
 
         repo = AiLearningRepository(db)
 
-        # ① Day 1 的进度行（study_date 留空表示「尚未开始」，
-        #    这样 get_progress_summary 的 max_unlocked_day 为 0 → Day 1 解锁）
+        # ① Day 1 的进度行（study_date 留空；门控看的是小测满分，
+        #    新用户无成绩 → max_unlocked_day=0 → current_day=1）
         if repo.get_progress(1, user_id) is None:
             db.add(
                 AiLearningProgress(
@@ -95,10 +136,12 @@ class AiLearningService:
         # 后续各天的复习行由小测判分（_reschedule_after_quiz）与学习推进自然产生。
         #
         # 到期日 = 明天，而非今天：新用户不应一注册就看到一堆「已逾期」项。
+        # ★ 播种发生在用户首次访问时,早于任何私有资料的创建,
+        # 因此「公共 ∪ 本人」的可见性过滤在此等价于「仅平台公共课程卡」。
         base = (date.today() + timedelta(days=1)).isoformat()
-        cards = repo.list_chunks(day=1, section_type="knowledge") + repo.list_chunks(
-            day=1, section_type="review"
-        )
+        cards = repo.list_chunks(
+            user_id, day=1, section_type="knowledge"
+        ) + repo.list_chunks(user_id, day=1, section_type="review")
         for card in cards:
             if repo.get_review(card.id, user_id=user_id) is not None:
                 continue
@@ -131,17 +174,42 @@ class AiLearningService:
         """检索知识卡（仅限该用户可见范围：公共课程 ∪ 本人私有资料）。"""
         return retriever.search(db=db, query=query, user_id=user_id, top_k=top_k)
 
+    def derive_unlock(self, db: Session, user_id: str) -> tuple[int, int]:
+        """
+        由小测满分推导门控。
+
+        ``max_unlocked_day`` = 已满分通过的最大天数（无则 0）；
+        ``current_day`` = min(max_unlocked_day + 1, 25)，全部通过则停在 25。
+
+        不使用 ``study_date``：运行时判分刻意不写该字段，用它做门控会让
+        新用户路线表永远停在 Day 1，而小测已经往前走。
+        """
+        passed = AiLearningRepository(db).list_passed_quiz_days(user_id=user_id)
+        max_unlocked_day = max(passed) if passed else 0
+        if max_unlocked_day >= TOTAL_DAYS:
+            current_day = TOTAL_DAYS
+        else:
+            current_day = min(max_unlocked_day + 1, TOTAL_DAYS)
+        return max_unlocked_day, current_day
+
+    def assert_day_accessible(self, db: Session, user_id: str, day: int) -> None:
+        """超出当前可学 Day 则抛 ``DayLockedError``。已通过的天允许回看/重练。"""
+        _, current_day = self.derive_unlock(db, user_id)
+        if day > current_day:
+            raise DayLockedError(day, current_day)
+
     def build_progress_context(self, db: Session, user_id: str) -> dict:
         """
         汇总学习者进度，供知识块渲染。
 
-        包含 max_unlocked_day —— 教学节奏门控的依据：
-        取「已学习完成的最大天数」，即禁止讲授该天之后的内容。
+        包含 max_unlocked_day / current_day —— 教学节奏门控的依据：
+        只认小测满分，禁止讲授当前可学 Day 之后的内容。
         """
         repo = AiLearningRepository(db)
         rows = repo.list_progress(user_id=user_id)
 
-        learned_days = sorted({r.day for r in rows if r.study_date})
+        max_unlocked_day, current_day = self.derive_unlock(db, user_id)
+        learned_days = repo.list_passed_quiz_days(user_id=user_id)
         weak_points = _dedupe_weak_points(rows)
 
         last_study_date = ""
@@ -161,7 +229,6 @@ class AiLearningService:
                 progress_notes.append(r.interval_note)
                 break
 
-        max_unlocked_day = max(learned_days) if learned_days else 0
         review_stats = repo.count_reviews(user_id=user_id)
 
         return {
@@ -171,6 +238,7 @@ class AiLearningService:
             "weak_points": weak_points,
             "progress_notes": progress_notes,
             "max_unlocked_day": max_unlocked_day,
+            "current_day": current_day,
             "review_due": review_stats["due"],
             "review_total": review_stats["total"],
         }
@@ -225,16 +293,15 @@ class AiLearningService:
         rows = {r.day: r for r in repo.list_progress(user_id=user_id)}
         route = repo.get_day_route()
         max_unlocked = ctx["max_unlocked_day"]
+        current_day = ctx["current_day"]
 
         days: list[dict] = []
         for item in route:
             day = item["day"]
             row = rows.get(day)
-            if row and row.study_date:
+            if day <= max_unlocked:
                 status = "done"
-            elif day <= max_unlocked:
-                status = "done"
-            elif day == max_unlocked + 1:
+            elif day == current_day:
                 status = "unlocked"
             else:
                 status = "locked"
@@ -259,7 +326,13 @@ class AiLearningService:
                         "stage": "",
                         "topic": "",
                         "difficulty": "",
-                        "status": "done" if day <= max_unlocked else "locked",
+                        "status": (
+                            "done"
+                            if day <= max_unlocked
+                            else "unlocked"
+                            if day == current_day
+                            else "locked"
+                        ),
                         "study_date": "",
                         "quiz_score": None,
                         "quiz_total": None,
@@ -269,7 +342,7 @@ class AiLearningService:
         days.sort(key=lambda d: d["day"])
 
         return {
-            "current_day": max_unlocked,
+            "current_day": current_day,
             "max_unlocked_day": max_unlocked,
             "total_days": 25,
             "last_study_date": ctx["last_study_date"],
@@ -294,8 +367,7 @@ class AiLearningService:
 
         规则（对齐笔记《学习策略说明》：3 题全对才能进入下一 Day）：
         1. 已通过（满分）过小测的天 → 下一日 = max(已通过天数) + 1；
-        2. 从未通过任何小测 → 取已解锁的最大天数（即正在学的那一天），
-           无进度则从第一天开始；
+        2. 从未通过任何小测 → 从第一天有题目的 Day 开始（不再用 study_date 回退）；
         3. 算出的天若没有题目（笔记只到 Day N），说明已练完所有已生成内容，
            回退到「最后一天有题目的 Day」并置 all_done=True。
 
@@ -303,7 +375,7 @@ class AiLearningService:
             (天数, 是否已练完全部已生成内容)
         """
         repo = AiLearningRepository(db)
-        question_days = repo.list_question_days()
+        question_days = repo.list_question_days(user_id)
         if not question_days:
             return 1, False
 
@@ -313,10 +385,7 @@ class AiLearningService:
         if passed_days:
             next_day = max(passed_days) + 1
         else:
-            rows = repo.list_progress(user_id=user_id)
-            unlocked = [r.day for r in rows if r.study_date]
-            candidate = max(unlocked) if unlocked else 0
-            next_day = candidate if candidate in question_set else question_days[0]
+            next_day = question_days[0]
 
         if next_day in question_set:
             return next_day, False
@@ -337,19 +406,25 @@ class AiLearningService:
         长期卡在存在薄弱点的旧 Day 上，永远无法前进（本次 bug 的成因）。
 
         Returns:
-            {"day": int, "questions": [...], "answer_exposed": False, "all_done": bool}
+            {"day": int, "questions": [...], "answer_exposed": False,
+             "all_done": bool, "generation_status": str}
         """
         repo = AiLearningRepository(db)
 
         all_done = False
         if day is None:
             day, all_done = self.get_current_quiz_day(db, user_id)
+        else:
+            self.assert_day_accessible(db, user_id, day)
 
-        questions = repo.get_quiz_questions(day)
+        # ★ 只读状态:生成入口只有 POST /day-content/{day}/generate
+        generation_status = self.get_generation_status(db, user_id, day)
+
+        questions = repo.get_quiz_questions(day, user_id)
         if all_done:
             note = (
                 f"🎉 已通过全部已生成的课程（截至 Day {day}）。"
-                "下一日的内容尚未生成，可先做到期复习，或自行选择其它 Day 重练。"
+                "可在下方生成下一日内容，或先做到期复习。"
             )
         else:
             note = "笔记原文不含标准答案，提交后由 LLM 对照对应 Day 的知识点判分。"
@@ -370,6 +445,7 @@ class AiLearningService:
             "answer_exposed": False,
             "note": note,
             "all_done": all_done,
+            "generation_status": generation_status,
         }
 
     def grade_quiz(
@@ -391,8 +467,9 @@ class AiLearningService:
             资料不足时 items 内 judgement="无法判定"，且**不写错题本**（避免脏数据）。
             next_day 仅在满分通过且下一日有题目时给出，供前端一键推进。
         """
+        self.assert_day_accessible(db, user_id, day)
         repo = AiLearningRepository(db)
-        questions = repo.get_quiz_questions(day)
+        questions = repo.get_quiz_questions(day, user_id)
         total = len(questions)
 
         if not questions:
@@ -406,8 +483,8 @@ class AiLearningService:
             }
 
         # 判据：该 Day 的知识点原文
-        knowledge_chunks = repo.list_chunks(day=day, section_type="knowledge")
-        strategy_chunks = repo.list_chunks(day=day, section_type="strategy")
+        knowledge_chunks = repo.list_chunks(user_id, day=day, section_type="knowledge")
+        strategy_chunks = repo.list_chunks(user_id, day=day, section_type="strategy")
         knowledge_text = "\n\n".join(
             f"[{c.title}]\n{c.content}" for c in knowledge_chunks
         )
@@ -593,7 +670,7 @@ class AiLearningService:
             return
         ratio = score / total
         repo = AiLearningRepository(db)
-        chunks = repo.list_chunks(day=day, section_type="knowledge")
+        chunks = repo.list_chunks(user_id, day=day, section_type="knowledge")
         today = today_iso()
 
         # ★ 方案 L2：薄弱点的权威来源是「该用户的 review.is_weak」。
@@ -668,25 +745,35 @@ class AiLearningService:
         db: Session,
         user_id: str,
         day: int | None = None,
-    ) -> dict | None:
+    ) -> dict:
         """
         取某一天的学习内容（复习衔接 → 知识点 → 练习目标 → 学习策略）。
 
         未指定 day 时取「当前应练习的 Day」，与 /quiz 的缺省口径一致，
         保证「学」和「练」默认落在同一天。
 
+        ★ 本方法是**只读**的:内容缺失时不会触发生成,只如实返回
+        ``generation_status``,由前端渲染生成面板（生成必须走
+        ``POST /day-content/{day}/generate``）。GET 不产生副作用与费用。
+
         Returns:
-            None 表示该天没有学习内容（笔记未覆盖 / 仅有小测）。
+            课程内容字典。内容尚未就绪（生成中 / 待审 / 失败 / 已弃用）时
+            ``sections`` 为空且 ``generation_status`` 非 ``active``,
+            由前端渲染生成面板——**不返回 None**（旧行为会让 API 转 404,
+            使「还没生成」和「Day 不存在」无法区分）。
         """
         repo = AiLearningRepository(db)
         if day is None:
             day, _ = self.get_current_quiz_day(db, user_id)
+        else:
+            self.assert_day_accessible(db, user_id, day)
 
-        chunks = repo.list_lesson_chunks(day)
-        if not chunks:
-            return None
+        # ★ 只读状态:生成入口只有 POST /day-content/{day}/generate
+        generation_status = self.get_generation_status(db, user_id, day)
 
-        content_days = repo.list_lesson_days()
+        chunks = repo.list_lesson_chunks(day, user_id)
+
+        content_days = repo.list_lesson_days(user_id)
         prev_day = max((d for d in content_days if d < day), default=None)
         next_day = min((d for d in content_days if d > day), default=None)
 
@@ -694,10 +781,12 @@ class AiLearningService:
         route = {r["day"]: r for r in repo.get_day_route()}
         meta = route.get(day, {})
         row = repo.get_progress(day, user_id)
-        max_unlocked = self.build_progress_context(db, user_id)["max_unlocked_day"]
+        ctx = self.build_progress_context(db, user_id)
+        max_unlocked = ctx["max_unlocked_day"]
+        current_day = ctx["current_day"]
         if day <= max_unlocked:
             status = "done"
-        elif day == max_unlocked + 1:
+        elif day == current_day:
             status = "unlocked"
         else:
             status = "locked"
@@ -721,11 +810,435 @@ class AiLearningService:
             "stage": meta.get("stage", ""),
             "difficulty": meta.get("difficulty", ""),
             "status": status,
+            "generation_status": generation_status,
             "prev_day": prev_day,
             "next_day": next_day,
             "total_chars": sum(s["char_count"] for s in sections),
             "knowledge_count": sum(1 for s in sections if s["section_type"] == "knowledge"),
             "sections": sections,
+        }
+
+    # ==================== 按需生成下一日课程 ====================
+    #
+    # 目标:用户满分通过 Day N 后,不必等「有人把笔记写出来」就能继续学 Day N+1。
+    #
+    # 四条不可动摇的约束:
+    # 1. **只生成到私有卡**（owner_user_id=<uid>）:API 侧永远写不了公共课程卡,
+    #    平台课程仍是只读共享资产,想晋升为公共卡只能走 CLI。
+    # 2. **待审不可学**:生成结果先落在 ai_learning_generated_day,
+    #    审核通过后才物化成 chunk。因此取课/取题天然读不到未审内容。
+    # 3. **不改判分与门控**:门控仍只认「小测 3 题全对」。
+    # 4. **只有 POST 会生成**:取课/取题是只读的（`get_generation_status`）。
+    #    GET 不得产生副作用与费用——否则「切到 Day N+1」这种纯浏览动作
+    #    会静默触发一次最长数十秒的付费生成,且前端 GET 没有对应的长超时。
+
+    def generate_day_content(self, db: Session, user_id: str, day: int) -> dict:
+        """
+        显式触发（首生成 / 重新生成）某天课程内容。
+
+        **这是唯一会调用 LLM 的入口**（``POST /day-content/{day}/generate``）。
+        对 ``pending_review`` / ``failed`` / ``rejected`` 的既有记录一律
+        **真正重新生成**——用户点「重新生成」时期待的是新内容,而不是拿回旧稿。
+
+        触发条件（防误触与防烧钱）:该天必须正好是「当前待学的那一天」
+        （``derive_unlock`` 给出的 ``current_day``）且用户已至少通过 Day 1。
+
+        并发保护:先 INSERT ``generating`` 占位并提交,**再**调用 LLM。
+        同一时刻只有一个请求可能进入生成（``generating`` 且未超时即直接返回）,
+        避免同一天被重复付费生成。
+
+        ⚠️ 生成失败**不抛异常**:失败原因写入记录的 ``error_message``,
+        状态置 ``failed`` 后原样返回。否则一次 LLM 抖动会让页面整体 500。
+
+        Args:
+            db: 数据库会话。
+            user_id: 当前用户。
+            day: 目标天数。
+
+        Returns:
+            ``{"day": int, "status": str}``。status 取值:
+            ``active`` / ``generating`` / ``pending_review`` / ``failed`` /
+            ``rejected`` / ``missing``。
+
+        Raises:
+            DayLockedError: 该天尚未解锁（``day > current_day``）。
+        """
+        self.assert_day_accessible(db, user_id, day)
+        repo = AiLearningRepository(db)
+        row = repo.get_generated_day(user_id, day)
+
+        # 0) 平台课程已覆盖该天、且用户从未生成过 → 没有可生成的余地
+        if row is None and self._day_has_content(repo, user_id, day):
+            return {"day": day, "status": STATUS_ACTIVE}
+
+        # 1) 只允许生成「当前待学的那一天」,回看旧 Day 不烧钱
+        max_unlocked, current_day = self.derive_unlock(db, user_id)
+        if max_unlocked < 1 or day != current_day or day > TOTAL_DAYS:
+            status = row.status if row is not None else STATUS_MISSING
+            return {"day": day, "status": status}
+
+        # 2) 真并发:正在生成且未超时 → 不重复付费;超时的残留则接管
+        if (
+            row is not None
+            and row.status == STATUS_GENERATING
+            and not self._is_generation_stale(row)
+        ):
+            return {"day": day, "status": STATUS_GENERATING}
+
+        # 3) 重新生成前先撤下已物化的旧内容,避免「旧内容仍可学」与
+        #    「新稿待审」两个状态并存造成状态口径混乱
+        if repo.delete_generated_chunks(user_id, day):
+            retriever.invalidate(user_id)
+
+        # 4) 建占位行（或重置既有行）——先落库再调 LLM
+        if row is None:
+            meta = self._route_meta(db, day)
+            try:
+                repo.create_generated_day(
+                    user_id,
+                    day,
+                    topic=meta.get("topic", ""),
+                    stage=meta.get("stage", ""),
+                    difficulty=meta.get("difficulty", ""),
+                )
+            except IntegrityError:
+                # 并发插入：回滚后重读,按状态分流
+                db.rollback()
+                row = repo.get_generated_day(user_id, day)
+                if row is None:
+                    return {"day": day, "status": STATUS_MISSING}
+                if row.status == STATUS_GENERATING and not self._is_generation_stale(row):
+                    return {"day": day, "status": STATUS_GENERATING}
+                repo.restart_generated(user_id, day)
+        else:
+            repo.restart_generated(user_id, day)
+
+        return {"day": day, "status": self._call_llm_and_store(db, user_id, day)}
+
+    def _call_llm_and_store(self, db: Session, user_id: str, day: int) -> str:
+        """调用 LLM 生成当天内容、硬校验后落待审。
+
+        ⚠️ 入参前置条件:该天的生成记录已处于 ``generating``（占位已落库）。
+        失败时记 ``failed`` 并**清空旧稿**,由前端提供重试。
+
+        Args:
+            db: 数据库会话。
+            user_id: 当前用户。
+            day: 目标天数。
+
+        Returns:
+            ``pending_review``（成功）或 ``failed``（LLM 调用/校验失败）。
+        """
+        repo = AiLearningRepository(db)
+        user_prompt = f"请生成第 {day} 天的课程内容。"
+        try:
+            raw = complete_json(
+                self._render_day_prompt(db, user_id, day),
+                user_prompt,
+                temperature=0.3,
+            )
+            normalized = normalize_generated_day(raw, day)
+        except Exception as e:  # noqa: BLE001
+            # 生成/校验失败：记录原因并返回 failed,由前端提供「重试」
+            logger.warning("Day %s 内容生成失败: %s", day, e)
+            repo.set_generated_failed(user_id, day, str(e))
+            return STATUS_FAILED
+
+        repo.save_generated_content(
+            user_id,
+            day,
+            content_json=normalized["content_json"],
+            quiz=normalized["quiz"],
+            raw_llm_output=json.dumps(raw, ensure_ascii=False),
+        )
+        logger.info("已为用户 %s 生成 Day %s 待审内容", user_id, day)
+        return STATUS_PENDING_REVIEW
+
+    def get_generation_status(self, db: Session, user_id: str, day: int) -> str:
+        """**只读**地取某天的生成状态（绝不触发生成,GET 接口专用）。
+
+        Args:
+            db: 数据库会话。
+            user_id: 当前用户。
+            day: 目标天数。
+
+        Returns:
+            有生成记录时以记录状态为准;没有记录时,
+            该天有平台课程内容则为 ``active``,否则为 ``missing``。
+        """
+        repo = AiLearningRepository(db)
+        row = repo.get_generated_day(user_id, day)
+        if row is not None:
+            return row.status
+        if self._day_has_content(repo, user_id, day):
+            return STATUS_ACTIVE
+        return STATUS_MISSING
+
+    def get_generated_day(self, db: Session, user_id: str, day: int) -> dict | None:
+        """读取**本人**某天的生成内容（含答案与解析,供审阅）。
+
+        ★ 按 (user_id, day) 取,不满足属主条件即视为不存在（API 转 404）。
+
+        Args:
+            db: 数据库会话。
+            user_id: 当前用户。
+            day: 目标天数。
+
+        Returns:
+            审阅视图字典；无记录返回 ``None``。
+        """
+        repo = AiLearningRepository(db)
+        row = repo.get_generated_day(user_id, day)
+        if row is None:
+            return None
+        return self._generated_view(row)
+
+    def approve_generated_day(self, db: Session, user_id: str, day: int) -> dict:
+        """审核通过:把生成内容**物化**为该用户的私有 chunk,状态转 ``active``。
+
+        物化后可被取课、取题、门控与检索正常看到,Day N+1 随即可学。
+
+        ★ **只接受 ``pending_review``**：生成中 / 失败 / 已弃用的记录一律 409。
+        与「restart / fail 清空旧稿」共同杜绝
+        「重新生成失败后,把上一版旧稿又物化一遍」。
+
+        ★ **幂等**：整体替换（先按 anchor 前缀删除再插入）,
+        因此重复点击「确认生效」不会产生重复卡片。
+
+        ★ 物化后为新增的 knowledge / review 卡补**间隔复习**行,
+        否则生成的 Day 不会进入复习调度（Day 2-4 的复习行来自注册播种）。
+
+        Args:
+            db: 数据库会话。
+            user_id: 当前用户。
+            day: 目标天数。
+
+        Returns:
+            ``{"day": int, "status": "active", "materialized_chunks": int}``
+
+        Raises:
+            GenerationError: 记录不存在（404）或状态不是待审（409）。
+        """
+        repo = AiLearningRepository(db)
+        row = repo.get_generated_day(user_id, day)
+        if row is None:
+            raise GenerationError("该 Day 没有待审内容", status_code=404)
+
+        if row.status != STATUS_PENDING_REVIEW:
+            raise GenerationError(
+                f"该 Day 当前状态为 {row.status},只有待审内容可以确认生效",
+                status_code=409,
+                code="not_ready",
+            )
+
+        content = row.content_json or {}
+        quiz = row.quiz or []
+        if not content or not quiz:
+            # 防御：状态对但内容为空（正常路径不会出现,除非库被手工修改）
+            raise GenerationError(
+                "该 Day 的待审内容为空，请重新生成", status_code=409, code="not_ready"
+            )
+
+        materialized = repo.replace_generated_chunks(
+            user_id, day, self._materialize(content, quiz)
+        )
+        repo.set_generated_active(user_id, day)
+        added_reviews = self._schedule_reviews_for_generated(db, user_id, day)
+        # ★ 只失效该用户的检索桶:不影响其它用户的缓存
+        retriever.invalidate(user_id)
+        logger.info(
+            "用户 %s 的 Day %s 内容已生效（%d 个 chunk，新增 %d 条复习）",
+            user_id,
+            day,
+            materialized,
+            added_reviews,
+        )
+        return {"day": day, "status": STATUS_ACTIVE, "materialized_chunks": materialized}
+
+    def reject_generated_day(self, db: Session, user_id: str, day: int) -> dict:
+        """弃用生成内容:清除已物化的 chunk,状态转 ``rejected``（不自动重生）。
+
+        Args:
+            db: 数据库会话。
+            user_id: 当前用户。
+            day: 目标天数。
+
+        Returns:
+            ``{"day": int, "status": "rejected"}``
+
+        Raises:
+            GenerationError: 记录不存在（404）。
+        """
+        repo = AiLearningRepository(db)
+        row = repo.get_generated_day(user_id, day)
+        if row is None:
+            raise GenerationError("该 Day 没有待审内容", status_code=404)
+
+        # 若此前已审核通过,必须撤下已物化的卡片,否则旧内容仍然可学可出题
+        removed = repo.delete_generated_chunks(user_id, day)
+        repo.set_generated_rejected(user_id, day)
+        if removed:
+            retriever.invalidate(user_id)
+        logger.info("用户 %s 弃用 Day %s 生成内容（清除 %d 个 chunk）", user_id, day, removed)
+        return {"day": day, "status": STATUS_REJECTED}
+
+    # ---------- 生成相关的内部工具 ----------
+
+    @staticmethod
+    def _day_has_content(repo: AiLearningRepository, user_id: str, day: int) -> bool:
+        """该用户在该天是否已有可见的学习内容或题目。"""
+        return bool(
+            repo.list_lesson_chunks(day, user_id)
+            or repo.get_quiz_questions(day, user_id)
+        )
+
+    @staticmethod
+    def _schedule_reviews_for_generated(
+        db: Session, user_id: str, day: int
+    ) -> int:
+        """为刚物化的生成内容补**间隔复习**行,返回新增条数。
+
+        为什么需要：复习行原本只在「注册播种（Day 1）」与 ingest 时创建,
+        而 `_reschedule_after_quiz` 遇到没有 review 行的 chunk 会直接跳过——
+        因此生成的 Day 5+ 知识卡永远不会进入复习调度。
+
+        只覆盖 knowledge / review 两类：练习与学习策略是动手任务与说明,
+        不是可复习的知识卡（与判分后的重排逻辑口径一致）。
+
+        到期日 = **明天**,与 ``ensure_user_seeded`` 一致——
+        刚学完的内容不该立刻显示为「已逾期」。
+
+        Args:
+            db: 数据库会话。
+            user_id: 归属用户。
+            day: 课程天数。
+
+        Returns:
+            本次新建的复习行条数。
+        """
+        repo = AiLearningRepository(db)
+        due = (date.today() + timedelta(days=1)).isoformat()
+        added = 0
+        for chunk in repo.list_generated_chunks(user_id, day):
+            if chunk.section_type not in ("knowledge", "review"):
+                continue
+            if repo.ensure_review(
+                user_id,
+                chunk.id,
+                due_date=due,
+                interval_days=1,
+                # 复习块本身即教练判定的高遗忘风险点（与平台课程口径一致）
+                is_weak=bool(chunk.is_weak),
+            ):
+                added += 1
+        return added
+
+    @staticmethod
+    def _is_generation_stale(row) -> bool:
+        """``generating`` 是否已超时（进程崩溃留下的残留行可被接管重试）。"""
+        started = row.generating_started_at
+        if started is None:
+            return True
+        return (datetime.utcnow() - started).total_seconds() > GENERATING_TIMEOUT_SECONDS
+
+    @staticmethod
+    def _route_meta(db: Session, day: int) -> dict:
+        """从 25 天路线表取该天的主题元信息。"""
+        for item in AiLearningRepository(db).get_day_route():
+            if item.get("day") == day:
+                return item
+        return {}
+
+    def _render_day_prompt(self, db: Session, user_id: str, day: int) -> str:
+        """渲染「生成第 day 天课程」的系统 prompt。"""
+        meta = self._route_meta(db, day)
+        prev_meta = self._route_meta(db, day - 1)
+        next_meta = self._route_meta(db, day + 1)
+        passed = AiLearningRepository(db).list_passed_quiz_days(user_id=user_id)
+        passed_text = ", ".join(f"Day {d}" for d in passed) if passed else "（无）"
+        return render(
+            DAY_GENERATION_PROMPT,
+            {
+                "day": day,
+                "topic": meta.get("topic") or "（路线表未给出，按阶段自拟）",
+                "stage": meta.get("stage") or "（未标注）",
+                "difficulty": meta.get("difficulty") or "（未标注）",
+                "prev_day": day - 1,
+                "prev_topic": prev_meta.get("topic") or "（未标注）",
+                "next_day": day + 1,
+                "next_topic": next_meta.get("topic") or "（未标注）",
+                "passed_days": passed_text,
+            },
+        )
+
+    @staticmethod
+    def _materialize(content: dict, quiz: list) -> list[dict]:
+        """把归一化后的生成内容摊平成 chunk 行。
+
+        顺序对齐平台笔记的阅读顺序：复习衔接 → 知识点 → 动手练习 → 学习策略,
+        小测题目单独放在最后（section_type="question"）。
+
+        ⚠️ 题目的 ``answer`` / ``explanation`` **不写入 chunk**:chunk 是与平台课程
+        同构的「题库原文」（不含答案）,答案只保留在 ai_learning_generated_day 中
+        供审阅核对。这样前端题库与平台课程行为完全一致。
+
+        ⚠️ 入参 ``content`` 必须是 ``normalize_generated_day`` 的**归一化输出**
+        （知识点正文的键是 ``content``,而非 LLM 原始输出的 ``content_markdown``）。
+        生产路径上 ``content_json`` 只由 ``save_generated_content`` 写入,该前置条件
+        由校验层保证。
+
+        Args:
+            content: 归一化后的 content_json。
+            quiz: 归一化后的小测列表。
+
+        Returns:
+            可直接交给 ``repo.replace_generated_chunks`` 的 chunk 字典列表。
+        """
+        rows: list[dict] = []
+        seq = 0
+        for section_type in ("review", "knowledge", "exercise", "strategy"):
+            for block in content.get(section_type) or []:
+                rows.append(
+                    {
+                        "section_type": section_type,
+                        "seq": seq,
+                        "title": block["title"],
+                        "content": block["content"],
+                        "sub_types": block.get("sub_types") or [],
+                        "tags": block.get("tags") or [],
+                    }
+                )
+                seq += 1
+        for i, item in enumerate(quiz, start=1):
+            rows.append(
+                {
+                    "section_type": "question",
+                    "seq": seq,
+                    "title": f"题目 {i}",
+                    "content": item["question"],
+                    "options": item["options"],
+                }
+            )
+            seq += 1
+        return rows
+
+    @staticmethod
+    def _generated_view(row) -> dict:
+        """把生成记录转成审阅视图（含答案与解析,仅服务端/审阅界面使用）。"""
+        content = row.content_json or {}
+        return {
+            "day": row.day,
+            "status": row.status,
+            "topic": row.topic or "",
+            "stage": row.stage or "",
+            "difficulty": row.difficulty or "",
+            "error_message": row.error_message or "",
+            "updated_at": row.updated_at.isoformat() if row.updated_at else "",
+            "review": content.get("review") or [],
+            "knowledge": content.get("knowledge") or [],
+            "exercise": content.get("exercise") or [],
+            "strategy": content.get("strategy") or [],
+            "quiz": row.quiz or [],
         }
 
     # ==================== 间隔复习 ====================
@@ -771,7 +1284,7 @@ class AiLearningService:
         review = repo.complete_review(chunk_id, user_id=user_id)
         if not review:
             return None
-        chunk = repo.get_chunk(chunk_id)
+        chunk = repo.get_chunk(chunk_id, user_id=user_id)
         return {
             "chunk_id": chunk_id,
             "day": chunk.day if chunk else 0,

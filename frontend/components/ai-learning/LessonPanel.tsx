@@ -11,6 +11,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import MarkdownView from "@/components/ai-learning/MarkdownView";
+import DayGenerationPanel from "@/components/ai-learning/DayGenerationPanel";
 import { buildDayOptions } from "@/components/ai-learning/dayOptions";
 import { getLesson } from "@/services/aiLearningService";
 import { LearningLesson, LessonSection } from "@/types/aiLearning";
@@ -51,7 +52,14 @@ function defaultOpenIds(sections: LessonSection[]): number[] {
     .map((s) => s.chunk_id);
 }
 
-export default function LessonPanel({ maxUnlockedDay }: { maxUnlockedDay?: number }) {
+export default function LessonPanel({
+  maxUnlockedDay,
+  reloadToken,
+}: {
+  maxUnlockedDay?: number;
+  /** 外部刷新令牌：变化时重新取课（用于「按需生成的内容刚生效」） */
+  reloadToken?: number;
+}) {
   const [lesson, setLesson] = useState<LearningLesson | null>(null);
   const [openIds, setOpenIds] = useState<number[]>([]);
   const [loading, setLoading] = useState(false);
@@ -80,6 +88,12 @@ export default function LessonPanel({ maxUnlockedDay }: { maxUnlockedDay?: numbe
 
   useEffect(() => {
     loadLesson();
+    // reloadToken 变化表示「生成的内容刚生效」，需要重新取课
+  }, [loadLesson, reloadToken]);
+
+  /** 生成内容生效后重新取课：此时新 Day 的内容才真正可读 */
+  const handleGeneratedActivated = useCallback(async () => {
+    await loadLesson();
   }, [loadLesson]);
 
   const dayOptions = useMemo(
@@ -97,6 +111,8 @@ export default function LessonPanel({ maxUnlockedDay }: { maxUnlockedDay?: numbe
   const toggleAll = () =>
     setOpenIds(allOpen ? [] : (lesson?.sections ?? []).map((s) => s.chunk_id));
 
+  const currentCap = Math.min((maxUnlockedDay ?? 0) + 1, 25);
+
   return (
     <section className="bg-white rounded-xl border border-gray-200 p-5">
       <div className="flex items-center justify-between mb-3 gap-2">
@@ -107,7 +123,7 @@ export default function LessonPanel({ maxUnlockedDay }: { maxUnlockedDay?: numbe
             <>
               <button
                 onClick={() => loadLesson(lesson.prev_day as number)}
-                disabled={loading || !lesson.prev_day}
+                disabled={loading || !lesson.prev_day || lesson.prev_day > currentCap}
                 className="text-xs px-2 py-1 rounded border border-gray-300 text-gray-600 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed"
                 title="上一个有内容的天"
               >
@@ -132,7 +148,7 @@ export default function LessonPanel({ maxUnlockedDay }: { maxUnlockedDay?: numbe
 
               <button
                 onClick={() => loadLesson(lesson.next_day as number)}
-                disabled={loading || !lesson.next_day}
+                disabled={loading || !lesson.next_day || lesson.next_day > currentCap}
                 className="text-xs px-2 py-1 rounded border border-gray-300 text-gray-600 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed"
                 title="下一个有内容的天"
               >
@@ -186,13 +202,25 @@ export default function LessonPanel({ maxUnlockedDay }: { maxUnlockedDay?: numbe
             <span className="text-xs text-gray-400">
               {lesson.knowledge_count} 个知识点 · 约 {lesson.total_chars} 字
             </span>
-            <button
-              onClick={toggleAll}
-              className="ml-auto text-xs text-blue-600 hover:underline"
-            >
-              {allOpen ? "全部折叠" : "全部展开"}
-            </button>
+            {lesson.sections.length > 0 && (
+              <button
+                onClick={toggleAll}
+                className="ml-auto text-xs text-blue-600 hover:underline"
+              >
+                {allOpen ? "全部折叠" : "全部展开"}
+              </button>
+            )}
           </div>
+
+          {/* 内容尚未就绪（生成中 / 待审 / 失败 / 已弃用）：交给生成面板 */}
+          {lesson.sections.length === 0 && lesson.generation_status !== "active" && (
+            <DayGenerationPanel day={lesson.day} onActivated={handleGeneratedActivated} />
+          )}
+
+          {/* 内容为空但生成状态正常：平台尚未覆盖该 Day */}
+          {lesson.sections.length === 0 && lesson.generation_status === "active" && (
+            <p className="text-sm text-gray-400 py-4">该天暂无学习内容。</p>
+          )}
 
           {/* 内容块 */}
           <div className="space-y-2">

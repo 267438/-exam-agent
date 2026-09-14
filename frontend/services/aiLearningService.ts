@@ -9,6 +9,9 @@ import {
   AskResponse,
   CompleteReviewResponse,
   DueReviewResponse,
+  GeneratedDay,
+  GenerationActionResponse,
+  GenerationStatusResponse,
   LearningLesson,
   LearningProgress,
   MaterialItem,
@@ -17,6 +20,15 @@ import {
   QuizSubmitResponse,
 } from "@/types/aiLearning";
 import { requestJson } from "./http";
+
+/**
+ * 生成接口的超时上限（毫秒）。
+ *
+ * 生成是「同步阻塞 + 状态机」而非后台任务，后端单次最多调用 LLM 两次
+ * （结构化输出解析失败会重试一次），每次 read 超时 120 秒，
+ * 因此留到 5 分钟，避免前端先于后端断开。
+ */
+const GENERATE_TIMEOUT_MS = 300_000;
 
 /** 获取学习进度总览（含 25 天路线与门控上限） */
 export async function getLearningProgress(): Promise<LearningProgress> {
@@ -112,4 +124,66 @@ export async function deleteMaterial(chunkId: number): Promise<void> {
     method: "DELETE",
     fallbackMessage: "删除私有资料失败",
   });
+}
+
+// ==================== 按需生成下一日课程 ====================
+
+/**
+ * 查询某天的生成状态（**只读**，不触发生成）。
+ *
+ * 供生成面板轮询：`generating` 时每 2~3 秒调用一次。
+ */
+export async function getGenerationStatus(
+  day: number,
+): Promise<GenerationStatusResponse> {
+  return requestJson<GenerationStatusResponse>("ai-learning/day-content/status", {
+    params: { day },
+    fallbackMessage: "查询生成状态失败",
+  });
+}
+
+/** 查看本人某天生成内容的全文（含小测答案与解析，供审阅） */
+export async function getGeneratedDay(day: number): Promise<GeneratedDay> {
+  return requestJson<GeneratedDay>(`ai-learning/day-content/${day}`, {
+    fallbackMessage: "获取生成内容失败",
+  });
+}
+
+/**
+ * 显式触发生成某天内容（首生成与「重新生成」共用此接口）。
+ *
+ * 已有待审或已生效内容时后端会先撤下旧内容再生成。
+ * 该请求会阻塞到生成结束（可能数十秒），故放宽超时。
+ */
+export async function generateDayContent(
+  day: number,
+): Promise<GenerationActionResponse> {
+  return requestJson<GenerationActionResponse>(
+    `ai-learning/day-content/${day}/generate`,
+    {
+      method: "POST",
+      fallbackMessage: "生成课程内容失败",
+      timeoutMs: GENERATE_TIMEOUT_MS,
+    },
+  );
+}
+
+/** 审核通过：物化为可学内容（幂等，重复调用不会产生重复卡片） */
+export async function approveGeneratedDay(
+  day: number,
+): Promise<GenerationActionResponse> {
+  return requestJson<GenerationActionResponse>(
+    `ai-learning/day-content/${day}/approve`,
+    { method: "POST", fallbackMessage: "确认生效失败" },
+  );
+}
+
+/** 弃用生成内容（同时撤下已物化的卡片），此后不再自动重生 */
+export async function rejectGeneratedDay(
+  day: number,
+): Promise<GenerationActionResponse> {
+  return requestJson<GenerationActionResponse>(
+    `ai-learning/day-content/${day}/reject`,
+    { method: "POST", fallbackMessage: "弃用失败" },
+  );
 }

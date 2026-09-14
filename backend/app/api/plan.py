@@ -66,7 +66,7 @@ async def generate_plan(
         raise
     except Exception as e:
         logger.exception("生成学习计划失败: %s", e)
-        raise HTTPException(status_code=500, detail=f"生成计划失败：{e}")
+        raise HTTPException(status_code=500, detail="生成计划失败，请稍后重试")
 
 
 @router.get("/list", response_model=StudyPlanListResponse)

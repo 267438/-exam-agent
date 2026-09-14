@@ -18,6 +18,7 @@ import DraftOutline from "@/components/custom-course/DraftOutline";
 import LessonPanel from "@/components/custom-course/LessonPanel";
 import OutlineNav from "@/components/custom-course/OutlineNav";
 import QuizPanel from "@/components/custom-course/QuizPanel";
+import LogoutButton from "@/components/LogoutButton";
 import { getCourse } from "@/services/customCourseService";
 import { CustomCourseDetail } from "@/types/customCourse";
 
@@ -121,6 +122,9 @@ export default function CourseBoard({ courseId }: { courseId: number }) {
                 主题：{detail.topic}
                 {detail.assumptions.length > 0 && " · 含模型假设"}
               </p>
+              <div className="mt-2">
+                <LogoutButton />
+              </div>
             </div>
 
             {detail.status !== "draft" && (

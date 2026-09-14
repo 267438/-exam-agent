@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import logging
 import re
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 from sqlalchemy import desc
 from sqlalchemy.orm import Session
@@ -18,6 +18,16 @@ from app.models.ai_learning import (
     AiLearningProgress,
     AiLearningReview,
     PUBLIC_OWNER,
+)
+from app.models.ai_learning_generated_day import (
+    STATUS_ACTIVE,
+    STATUS_FAILED,
+    STATUS_GENERATING,
+    STATUS_PENDING_REVIEW,
+    STATUS_REJECTED,
+    AiLearningGeneratedDay,
+    generated_anchor,
+    generated_anchor_like,
 )
 
 logger = logging.getLogger(__name__)
@@ -66,16 +76,45 @@ class AiLearningRepository:
         """初始化仓储，注入数据库会话。"""
         self.db = db
 
+    def _visible_owners(self, user_id: str) -> list[str]:
+        """构造「可见所有者」列表：平台公共卡 ∪ 该用户私有卡。
+
+        ★ 这是取课、取题、门控、检索的**唯一可见性判据**
+        （AGENTS.md 第 11 条）。不要改成「公共桶 + 私有桶」两套检索再合并——
+        两套 BM25 的 ``idf`` 相对各自语料计算,分数不可比,
+        会让公共/私有卡系统性偏斜。
+
+        Args:
+            user_id: 调用者身份（必填,见 AGENTS.md 第 7/8 条）。
+
+        Returns:
+            ``[PUBLIC_OWNER, user_id]``,供 ``owner_user_id.in_(...)`` 使用。
+        """
+        return [PUBLIC_OWNER, user_id]
+
     # ==================== Chunk ====================
 
     def list_chunks(
         self,
+        user_id: str,
         day: int | None = None,
         section_type: str | None = None,
         limit: int | None = None,
     ) -> list[AiLearningChunk]:
-        """按条件获取知识卡。"""
-        query = self.db.query(AiLearningChunk)
+        """按条件获取**该用户可见**的知识卡（公共课程卡 ∪ 本人私有卡）。
+
+        Args:
+            user_id: 调用者身份,用于可见性过滤。
+            day: 限定课程天数。
+            section_type: 限定块类型。
+            limit: 结果条数上限。
+
+        Returns:
+            按 (day, seq) 升序排列的知识卡列表。
+        """
+        query = self.db.query(AiLearningChunk).filter(
+            AiLearningChunk.owner_user_id.in_(self._visible_owners(user_id))
+        )
         if day is not None:
             query = query.filter(AiLearningChunk.day == day)
         if section_type is not None:
@@ -85,9 +124,29 @@ class AiLearningRepository:
             query = query.limit(limit)
         return query.all()
 
-    def get_chunk(self, chunk_id: int) -> AiLearningChunk | None:
-        """按 ID 获取单张知识卡。"""
-        return self.db.query(AiLearningChunk).filter(AiLearningChunk.id == chunk_id).first()
+    def get_chunk(self, chunk_id: int, user_id: str) -> AiLearningChunk | None:
+        """按 ID 获取**该用户可见**的单张知识卡。
+
+        ★ 必须带可见性条件:仅按数字主键直取就是水平越权
+        （与 wrong_questions、get_user_material 同类问题）。
+        他人的私有卡与不存在的 ID 一律返回 ``None``,由调用点转 **404**——
+        不用 403,避免泄漏 ID 是否存在。
+
+        Args:
+            chunk_id: 知识卡主键。
+            user_id: 调用者身份。
+
+        Returns:
+            可见的知识卡；不可见或不存在返回 ``None``。
+        """
+        return (
+            self.db.query(AiLearningChunk)
+            .filter(
+                AiLearningChunk.id == chunk_id,
+                AiLearningChunk.owner_user_id.in_(self._visible_owners(user_id)),
+            )
+            .first()
+        )
 
     # ---------- 用户私有资料（CHG-010） ----------
 
@@ -175,53 +234,94 @@ class AiLearningRepository:
         self.db.commit()
         return True
 
-    def get_quiz_questions(self, day: int) -> list[AiLearningChunk]:
-        """获取某天的全部小测题目（按题号排序）。"""
+    def get_quiz_questions(self, day: int, user_id: str) -> list[AiLearningChunk]:
+        """获取某天的全部小测题目（按题号排序）。
+
+        ★ 必须按可见性过滤:否则会把他人「按需生成的私有题」也出给当前用户。
+
+        Args:
+            day: 课程天数。
+            user_id: 调用者身份。
+
+        Returns:
+            该用户可见的题目块列表。
+        """
         return (
             self.db.query(AiLearningChunk)
             .filter(
                 AiLearningChunk.day == day,
                 AiLearningChunk.section_type == "question",
+                AiLearningChunk.owner_user_id.in_(self._visible_owners(user_id)),
             )
             .order_by(AiLearningChunk.seq)
             .all()
         )
 
-    def list_lesson_chunks(self, day: int) -> list[AiLearningChunk]:
+    def list_lesson_chunks(self, day: int, user_id: str) -> list[AiLearningChunk]:
         """获取某天的学习内容块（按笔记文档顺序：复习 → 知识点 → 练习目标 → 策略）。
 
         排除 question（小测）与 route（25 天路线表），二者各有独立入口。
+
+        ★ 必须按可见性过滤:否则用户自建的私有资料卡（默认 day=1）会出现在
+        所有用户的 Day 1 课程里——这是本次一并修掉的既有越权缺口。
+
+        Args:
+            day: 课程天数。
+            user_id: 调用者身份。
+
+        Returns:
+            该用户可见的内容块列表。
         """
         return (
             self.db.query(AiLearningChunk)
             .filter(
                 AiLearningChunk.day == day,
                 AiLearningChunk.section_type.in_(LESSON_SECTION_TYPES),
+                AiLearningChunk.owner_user_id.in_(self._visible_owners(user_id)),
             )
             .order_by(AiLearningChunk.seq)
             .all()
         )
 
-    def list_lesson_days(self) -> list[int]:
-        """获取「存在学习内容」的全部课程天数（升序）。"""
+    def list_lesson_days(self, user_id: str) -> list[int]:
+        """获取「该用户可见且有学习内容」的全部课程天数（升序）。
+
+        Args:
+            user_id: 调用者身份。
+
+        Returns:
+            升序天数列表（公共课程天数 ∪ 本人私有天数）。
+        """
         rows = (
             self.db.query(AiLearningChunk.day)
-            .filter(AiLearningChunk.section_type.in_(LESSON_SECTION_TYPES))
+            .filter(
+                AiLearningChunk.section_type.in_(LESSON_SECTION_TYPES),
+                AiLearningChunk.owner_user_id.in_(self._visible_owners(user_id)),
+            )
             .distinct()
             .order_by(AiLearningChunk.day)
             .all()
         )
         return [r[0] for r in rows]
 
-    def list_question_days(self) -> list[int]:
-        """获取「存在小测题目」的全部课程天数（升序）。
+    def list_question_days(self, user_id: str) -> list[int]:
+        """获取「该用户可见且有题目」的全部课程天数（升序）。
 
-        用于判断某一天是否可出题——笔记只覆盖 Day 1-4，
-        之后的天数虽在 25 天路线里但没有任何题目。
+        用于判断某一天是否可出题——`docs/ai-learning/` 笔记只覆盖 Day 1-4,
+        之后的天数虽在 25 天路线里但没有题目；而用户按需生成的 Day 会在此出现。
+
+        Args:
+            user_id: 调用者身份。
+
+        Returns:
+            升序天数列表（公共课程天数 ∪ 本人已生效的生成天数）。
         """
         rows = (
             self.db.query(AiLearningChunk.day)
-            .filter(AiLearningChunk.section_type == "question")
+            .filter(
+                AiLearningChunk.section_type == "question",
+                AiLearningChunk.owner_user_id.in_(self._visible_owners(user_id)),
+            )
             .distinct()
             .order_by(AiLearningChunk.day)
             .all()
@@ -261,7 +361,12 @@ class AiLearningRepository:
         """
         chunk = (
             self.db.query(AiLearningChunk)
-            .filter(AiLearningChunk.section_type == "route")
+            .filter(
+                AiLearningChunk.section_type == "route",
+                # 路线表只应来自平台课程卡:用户私有资料不允许写入 route,
+                # 固定按 PUBLIC_OWNER 过滤,避免任何私有块影响全局路线。
+                AiLearningChunk.owner_user_id == PUBLIC_OWNER,
+            )
             .order_by(AiLearningChunk.day)
             .first()
         )
@@ -399,6 +504,14 @@ class AiLearningRepository:
         """
         获取到期未复习的知识卡（含 chunk），逾期越久越靠前，薄弱点优先。
 
+        ★ 额外带可见性条件（纵深防御）：复习记录虽按 user_id 过滤,
+        但仍要确认所指向的 chunk 对该用户可见,避免历史数据/晋升变更后
+        把他人私有卡带出来。
+
+        Args:
+            user_id: 调用者身份。
+            as_of: 截止日期（YYYY-MM-DD），缺省取今天。
+
         Returns:
             [(review, chunk)]，按 (是否薄弱点降序, 逾期天数降序) 排列
         """
@@ -410,6 +523,7 @@ class AiLearningRepository:
                 AiLearningReview.user_id == user_id,
                 AiLearningReview.status == "pending",
                 AiLearningReview.due_date <= as_of,
+                AiLearningChunk.owner_user_id.in_(self._visible_owners(user_id)),
             )
             .all()
         )
@@ -444,7 +558,7 @@ class AiLearningRepository:
         if not review:
             return None
 
-        chunk = self.get_chunk(chunk_id)
+        chunk = self.get_chunk(chunk_id, user_id=user_id)
         is_weak = bool(chunk and chunk.is_weak)
         reviewed_on = reviewed_on or today_iso()
 
@@ -489,3 +603,363 @@ class AiLearningRepository:
         )
         due = len(self.list_due_reviews(user_id=user_id))
         return {"total": total, "due": due, "pending": total - due}
+
+    # ==================== 按需生成的 Day 课程 ====================
+    #
+    # 本段只负责「生成态记录」与「生成物的物化/清除」两块数据访问。
+    # 状态流转、并发分流、LLM 调用一律在 service 层编排（分层不越界）。
+
+    def get_generated_day(self, user_id: str, day: int) -> AiLearningGeneratedDay | None:
+        """获取某用户某天的生成记录。
+
+        ★ 必须同时带 user_id 与 day 条件:生成物**永远是私有的**,
+        只按 day 查会把他人生成的课程串出来。
+
+        Args:
+            user_id: 归属用户。
+            day: 课程天数。
+
+        Returns:
+            生成记录；不存在返回 ``None``。
+        """
+        return (
+            self.db.query(AiLearningGeneratedDay)
+            .filter(
+                AiLearningGeneratedDay.user_id == user_id,
+                AiLearningGeneratedDay.day == day,
+            )
+            .first()
+        )
+
+    def create_generated_day(
+        self,
+        user_id: str,
+        day: int,
+        topic: str = "",
+        stage: str = "",
+        difficulty: str = "",
+        started_at: datetime | None = None,
+    ) -> AiLearningGeneratedDay:
+        """插入一条 ``generating`` 占位记录并**立即提交**。
+
+        ★ 先落库再调 LLM 是并发保护的关键:并发请求会撞
+        ``(user_id, day)`` 唯一约束,由调用方捕获 ``IntegrityError`` 分流,
+        从而避免对同一天重复付费调用大模型。
+
+        Args:
+            user_id: 归属用户。
+            day: 课程天数。
+            topic: 学习主题（取自 25 天路线表）。
+            stage: 所属阶段。
+            difficulty: 难度。
+            started_at: 开始生成的时刻；缺省取当前 UTC 时间。
+
+        Returns:
+            新建的生成记录。
+
+        Raises:
+            IntegrityError: 该 ``(user_id, day)`` 已有记录（并发或已生成过）。
+        """
+        row = AiLearningGeneratedDay(
+            user_id=user_id,
+            day=day,
+            status=STATUS_GENERATING,
+            topic=topic,
+            stage=stage,
+            difficulty=difficulty,
+            content_json={},
+            quiz=[],
+            raw_llm_output="",
+            error_message="",
+            generating_started_at=started_at or datetime.utcnow(),
+        )
+        self.db.add(row)
+        self.db.commit()
+        self.db.refresh(row)
+        return row
+
+    def restart_generated(self, user_id: str, day: int) -> AiLearningGeneratedDay | None:
+        """把记录重置回 ``generating``,用于超时接管、失败重试与手动重新生成。
+
+        ★ 会**清空** ``content_json`` / ``quiz`` / ``raw_llm_output``：
+        重新生成意味着旧稿作废。若不清空,「已生效 → 重新生成失败」之后
+        旧稿仍留在库里,``approve`` 就可能把上一版内容再物化一遍。
+
+        Args:
+            user_id: 归属用户。
+            day: 课程天数。
+
+        Returns:
+            更新后的记录；不存在返回 ``None``。
+        """
+        row = self.get_generated_day(user_id, day)
+        if row is None:
+            return None
+        row.status = STATUS_GENERATING
+        row.generating_started_at = datetime.utcnow()
+        row.error_message = ""
+        row.content_json = {}
+        row.quiz = []
+        row.raw_llm_output = ""
+        self.db.commit()
+        self.db.refresh(row)
+        return row
+
+    def save_generated_content(
+        self,
+        user_id: str,
+        day: int,
+        content_json: dict,
+        quiz: list,
+        raw_llm_output: str,
+    ) -> AiLearningGeneratedDay | None:
+        """写入生成结果并把状态推进到 ``pending_review``（待人工审核）。
+
+        ★ 此步**不写 chunk 表**:在审核通过前,内容对取课/取题/门控完全不可见。
+
+        Args:
+            user_id: 归属用户。
+            day: 课程天数。
+            content_json: 结构化正文。
+            quiz: 小测题目（含答案与解析）。
+            raw_llm_output: LLM 原始输出。
+
+        Returns:
+            更新后的记录；不存在返回 ``None``。
+        """
+        row = self.get_generated_day(user_id, day)
+        if row is None:
+            return None
+        row.status = STATUS_PENDING_REVIEW
+        row.content_json = content_json
+        row.quiz = quiz
+        row.raw_llm_output = raw_llm_output
+        row.error_message = ""
+        self.db.commit()
+        self.db.refresh(row)
+        return row
+
+    def set_generated_failed(
+        self,
+        user_id: str,
+        day: int,
+        error_message: str,
+    ) -> AiLearningGeneratedDay | None:
+        """标记生成失败（LLM 调用或校验失败）。下次请求可显式重试。
+
+        ★ 同时**清空** ``content_json`` / ``quiz`` / ``raw_llm_output``:
+        失败意味着本次没有可用产物,必须杜绝「失败后把更早的旧稿当成这次的结果
+        去 approve」。与 ``restart_generated`` 保持同一口径。
+
+        Args:
+            user_id: 归属用户。
+            day: 课程天数。
+            error_message: 失败原因,用于前端提示与排查。
+
+        Returns:
+            更新后的记录；不存在返回 ``None``。
+        """
+        row = self.get_generated_day(user_id, day)
+        if row is None:
+            return None
+        row.status = STATUS_FAILED
+        row.error_message = (error_message or "")[:2000]
+        row.content_json = {}
+        row.quiz = []
+        row.raw_llm_output = ""
+        self.db.commit()
+        self.db.refresh(row)
+        return row
+
+    def set_generated_active(
+        self,
+        user_id: str,
+        day: int,
+        reviewed_at: datetime | None = None,
+    ) -> AiLearningGeneratedDay | None:
+        """把状态推进到 ``active``（审核通过且已物化）。
+
+        Args:
+            user_id: 归属用户。
+            day: 课程天数。
+            reviewed_at: 审核时刻；缺省取当前 UTC 时间。
+
+        Returns:
+            更新后的记录；不存在返回 ``None``。
+        """
+        row = self.get_generated_day(user_id, day)
+        if row is None:
+            return None
+        row.status = STATUS_ACTIVE
+        row.reviewed_at = reviewed_at or datetime.utcnow()
+        self.db.commit()
+        self.db.refresh(row)
+        return row
+
+    def set_generated_rejected(
+        self,
+        user_id: str,
+        day: int,
+        reviewed_at: datetime | None = None,
+    ) -> AiLearningGeneratedDay | None:
+        """把状态置为 ``rejected``（人工弃用,不自动重生）。
+
+        Args:
+            user_id: 归属用户。
+            day: 课程天数。
+            reviewed_at: 审核时刻；缺省取当前 UTC 时间。
+
+        Returns:
+            更新后的记录；不存在返回 ``None``。
+        """
+        row = self.get_generated_day(user_id, day)
+        if row is None:
+            return None
+        row.status = STATUS_REJECTED
+        row.reviewed_at = reviewed_at or datetime.utcnow()
+        self.db.commit()
+        self.db.refresh(row)
+        return row
+
+    def replace_generated_chunks(
+        self,
+        user_id: str,
+        day: int,
+        chunks: list[dict],
+    ) -> int:
+        """把某天的生成物**整体替换**为该用户的私有 chunk,返回写入条数。
+
+        先按 anchor 前缀删除旧的生成物,再插入新的,最后一次性提交——
+        这样 approve 可被重复调用（幂等）而不会产生重复卡片,
+        「重新生成」也不会让新旧两份内容同时生效。
+
+        ★ 只动 ``anchor`` 以 ``gen:<uid>:<day>:`` 开头的行:
+        平台课程卡 owner 为 ``__public__``、用户自建资料用 ``user:`` 前缀,
+        两者都不会被误删。
+
+        Args:
+            user_id: 归属用户。
+            day: 课程天数。
+            chunks: 每项含 ``section_type`` / ``seq`` / ``title`` / ``content``,
+                可选 ``options`` / ``tags`` / ``sub_types``。
+
+        Returns:
+            实际写入的 chunk 条数。
+        """
+        self.delete_generated_chunks(user_id, day, commit=False)
+        for item in chunks:
+            section_type = item["section_type"]
+            seq = int(item.get("seq") or 0)
+            content = item.get("content") or ""
+            self.db.add(
+                AiLearningChunk(
+                    owner_user_id=user_id,
+                    origin="user",
+                    day=day,
+                    section_type=section_type,
+                    sub_types=list(item.get("sub_types") or []),
+                    seq=seq,
+                    title=item.get("title") or "",
+                    content=content,
+                    options=list(item.get("options") or []),
+                    # java_code 仅为调试便利,前端不消费,故不额外抽取
+                    java_code="",
+                    tags=list(item.get("tags") or []),
+                    # 复习块与平台课程保持一致:教练判定的高遗忘风险点
+                    is_weak=section_type == "review",
+                    source_file="",
+                    anchor=generated_anchor(user_id, day, section_type, seq),
+                    char_count=len(content),
+                )
+            )
+        self.db.commit()
+        return len(chunks)
+
+    def delete_generated_chunks(
+        self,
+        user_id: str,
+        day: int,
+        commit: bool = True,
+    ) -> int:
+        """删除某用户某天的全部生成物 chunk,返回删除条数。
+
+        Args:
+            user_id: 归属用户。
+            day: 课程天数。
+            commit: 是否立即提交；批量替换场景传 ``False`` 由调用方统一提交。
+
+        Returns:
+            实际删除的 chunk 条数。
+        """
+        deleted = (
+            self.db.query(AiLearningChunk)
+            .filter(
+                AiLearningChunk.owner_user_id == user_id,
+                AiLearningChunk.anchor.like(generated_anchor_like(user_id, day)),
+            )
+            .delete(synchronize_session=False)
+        )
+        if commit:
+            self.db.commit()
+        return int(deleted or 0)
+
+    def list_generated_chunks(self, user_id: str, day: int) -> list[AiLearningChunk]:
+        """列出某用户某天**由生成物化而来**的 chunk（按 ``gen:`` 前缀识别）。
+
+        与 ``list_lesson_chunks`` 的区别：后者返回「该天可见的全部内容」
+        （可能含平台课程卡和他人的），本方法只返回本人生成的那一份,
+        用于物化后的后置处理（例如补复习调度）。
+
+        Args:
+            user_id: 归属用户。
+            day: 课程天数。
+
+        Returns:
+            该用户该天生成的 chunk 列表（按 seq 升序）。
+        """
+        return (
+            self.db.query(AiLearningChunk)
+            .filter(
+                AiLearningChunk.owner_user_id == user_id,
+                AiLearningChunk.anchor.like(generated_anchor_like(user_id, day)),
+            )
+            .order_by(AiLearningChunk.seq)
+            .all()
+        )
+
+    def ensure_review(
+        self,
+        user_id: str,
+        chunk_id: int,
+        due_date: str,
+        interval_days: int = 1,
+        is_weak: bool = False,
+    ) -> bool:
+        """为某张卡补一条复习调度（幂等：已存在则原样保留,不覆盖用户进度）。
+
+        生成的 Day 内容同样应当进入间隔复习,否则「学过就忘」而系统不会提醒。
+
+        Args:
+            user_id: 归属用户。
+            chunk_id: 知识卡 ID。
+            due_date: 首次到期日（YYYY-MM-DD）。
+            interval_days: 初始间隔天数。
+            is_weak: 是否标记为该用户的薄弱点。
+
+        Returns:
+            本次是否新建了复习行（``False`` 表示已存在）。
+        """
+        if self.get_review(chunk_id, user_id=user_id) is not None:
+            return False
+        self.db.add(
+            AiLearningReview(
+                user_id=user_id,
+                chunk_id=chunk_id,
+                due_date=due_date,
+                interval_days=interval_days,
+                status="pending",
+                is_weak=is_weak,
+            )
+        )
+        self.db.commit()
+        return True

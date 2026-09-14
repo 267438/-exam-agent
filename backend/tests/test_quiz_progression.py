@@ -41,7 +41,7 @@ from app.services import llm_service as llm_module  # noqa: E402
 
 # CHG-010：user_id 现为必填参数。本测试断言的是唯一历史学习者（迁移后的真实账号）的数据。
 TEST_USER = "huxiaodong"
-from app.services.ai_learning_service import ai_learning_service  # noqa: E402
+from app.services.ai_learning_service import DayLockedError, ai_learning_service  # noqa: E402
 
 FAILURES: list[str] = []
 
@@ -82,12 +82,33 @@ def set_quiz_state(day: int, score: float | None, total: int | None, taken: bool
             .filter(AiLearningProgress.user_id == TEST_USER, AiLearningProgress.day == day)
             .first()
         )
+        if row is None:
+            row = AiLearningProgress(
+                user_id=TEST_USER,
+                day=day,
+                study_date="",
+                mastery_status="待评估",
+                learned_points=[],
+                pending_route=[],
+                weak_points=[],
+                source_file="",
+            )
+            db.add(row)
         row.quiz_score = score
         row.quiz_total = total
         row.quiz_taken = taken
         db.commit()
     finally:
         db.close()
+
+
+def pass_through(last_passed: int) -> None:
+    """把 1..last_passed 标为满分通过，其余 1-4 清掉成绩。"""
+    for d in (1, 2, 3, 4):
+        if d <= last_passed:
+            set_quiz_state(d, 3.0, 3, True)
+        else:
+            set_quiz_state(d, None, None, False)
 
 
 def main() -> int:
@@ -100,8 +121,7 @@ def main() -> int:
     db = SessionLocal()
     try:
         print("--- 1. 用户实际状态：Day 3 已满分通过 → 应指向 Day 4 ---")
-        set_quiz_state(3, 3.0, 3, True)
-        set_quiz_state(4, None, None, False)
+        pass_through(3)
         check("当前应练习天", ai_learning_service.get_current_quiz_day(db, TEST_USER), (4, False))
 
         quiz = ai_learning_service.get_quiz(db, TEST_USER)
@@ -120,12 +140,12 @@ def main() -> int:
         check("当前应练习天仍是 Day 4", ai_learning_service.get_current_quiz_day(db, TEST_USER), (4, False))
         check("取题默认天仍是 Day 4", ai_learning_service.get_quiz(db, TEST_USER)["day"], 4)
 
-        print("--- 3. 无任何通过记录时：回退到已解锁的最大天数，不退回 Day 1 ---")
-        set_quiz_state(3, None, None, False)
-        set_quiz_state(4, None, None, False)
-        check("回退到已解锁最大天数", ai_learning_service.get_current_quiz_day(db, TEST_USER), (4, False))
+        print("--- 3. 无任何通过记录时：从第一天有题目的 Day 开始 ---")
+        pass_through(0)
+        check("无通过记录回到 Day 1", ai_learning_service.get_current_quiz_day(db, TEST_USER), (1, False))
 
         print("--- 4. Day 3 满分通过：next_day 应为 4（用户报告的场景）---")
+        pass_through(2)
         graded = ai_learning_service.grade_quiz(
             db, user_id=TEST_USER, day=3, answers=[{"question_index": i, "answer": "A"} for i in (1, 2, 3)]
         )
@@ -136,6 +156,7 @@ def main() -> int:
         check("再次取题已到 Day 4", ai_learning_service.get_quiz(db, TEST_USER)["day"], 4)
 
         print("--- 5. 未满分判分不推进（Day 4 答错一题）---")
+        pass_through(3)
         set_quiz_state(4, None, None, False)
         llm_module.llm_service.chat_completion = lambda messages, temperature=0.1: json.dumps(  # type: ignore[method-assign]
             {
@@ -155,6 +176,7 @@ def main() -> int:
         check("仍停留在 Day 4", ai_learning_service.get_quiz(db, TEST_USER)["day"], 4)
 
         print("--- 6. Day 4 满分通过：Day 5 无题目 → all_done ---")
+        pass_through(3)
         set_quiz_state(4, None, None, False)
         llm_module.llm_service.chat_completion = lambda messages, temperature=0.1: all_correct_json(3)  # type: ignore[method-assign]
         graded = ai_learning_service.grade_quiz(
@@ -164,6 +186,29 @@ def main() -> int:
         check("无下一日 next_day", graded["next_day"], None)
         check("当前天回退到最后有题的天", ai_learning_service.get_current_quiz_day(db, TEST_USER), (4, True))
         check("取题带 all_done", ai_learning_service.get_quiz(db, TEST_USER)["all_done"], True)
+
+        print("--- 7. 锁定天不可取题 / 不可判分 / 进度口径认小测 ---")
+        pass_through(0)
+        summary = ai_learning_service.get_progress_summary(db, TEST_USER)
+        check("新口径 max_unlocked=0", summary["max_unlocked_day"], 0)
+        check("新口径 current_day=1", summary["current_day"], 1)
+        try:
+            ai_learning_service.get_lesson(db, TEST_USER, day=2)
+            check("锁定天 get_lesson 应抛错", False, True)
+        except DayLockedError as exc:
+            check("锁定天 get_lesson 抛 DayLockedError", exc.day, 2)
+        try:
+            ai_learning_service.get_quiz(db, TEST_USER, day=10)
+            check("锁定天 get_quiz 应抛错", False, True)
+        except DayLockedError as exc:
+            check("锁定天 get_quiz 抛 DayLockedError", exc.day, 10)
+        try:
+            ai_learning_service.grade_quiz(
+                db, user_id=TEST_USER, day=10, answers=[{"question_index": 1, "answer": "A"}]
+            )
+            check("锁定天 grade_quiz 应抛错", False, True)
+        except DayLockedError as exc:
+            check("锁定天 grade_quiz 抛 DayLockedError", exc.day, 10)
     finally:
         db.close()
 

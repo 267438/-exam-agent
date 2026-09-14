@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 
+import LogoutButton from "@/components/LogoutButton";
 import { deleteCourse, listCourses } from "@/services/customCourseService";
 import { CustomCourseSummary } from "@/types/customCourse";
 
@@ -93,6 +94,9 @@ export default function CourseList() {
         >
           + 新建课程
         </Link>
+        <div className="mt-auto">
+          <LogoutButton className="text-xs text-gray-500 hover:text-red-600 transition-colors" />
+        </div>
       </aside>
 
       {/* 正文：唯一页面级滚动轴 */}

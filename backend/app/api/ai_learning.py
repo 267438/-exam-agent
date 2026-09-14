@@ -16,7 +16,7 @@
 import json
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
@@ -28,6 +28,9 @@ from app.schemas.ai_learning_schema import (
     AskResponse,
     CompleteReviewResponse,
     DueReviewResponse,
+    GeneratedDayResponse,
+    GenerationActionResponse,
+    GenerationStatusResponse,
     LessonResponse,
     MaterialCreateRequest,
     MaterialItem,
@@ -38,12 +41,24 @@ from app.schemas.ai_learning_schema import (
     QuizSubmitResponse,
     SourceItem,
 )
-from app.services.ai_learning_service import ai_learning_service
+from app.services.ai_learning_service import (
+    DayLockedError,
+    GenerationError,
+    ai_learning_service,
+)
 from app.services.llm_service import llm_service
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/ai-learning", tags=["ai-learning"])
+
+
+def _generation_http_error(exc: GenerationError) -> HTTPException:
+    """把生成业务错误转成 HTTPException（detail 形态与自定义课程一致）。"""
+    detail: object = exc.message
+    if exc.code:
+        detail = {"code": exc.code, "message": exc.message}
+    return HTTPException(status_code=exc.status_code, detail=detail)
 
 
 def ensure_seeded(user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> User:
@@ -107,7 +122,7 @@ async def ask(
         )
     except Exception as e:  # noqa: BLE001
         logger.exception("大模型学习问答失败: %s", e)
-        raise HTTPException(status_code=502, detail=f"问答失败：{e}")
+        raise HTTPException(status_code=502, detail="问答失败，请稍后重试")
 
 
 @router.post("/ask/stream")
@@ -160,7 +175,7 @@ def ask_stream(
             yield "data: [DONE]\n\n"
         except Exception as e:  # noqa: BLE001
             logger.exception("大模型学习流式问答失败: %s", e)
-            yield f"data: {json.dumps({'error': str(e)}, ensure_ascii=False)}\n\n"
+            yield f"data: {json.dumps({'error': '问答失败，请稍后重试'}, ensure_ascii=False)}\n\n"
 
     return StreamingResponse(
         event_generator(),
@@ -181,7 +196,7 @@ async def get_progress(
         return ProgressResponse(**ai_learning_service.get_progress_summary(db, user.id))
     except Exception as e:  # noqa: BLE001
         logger.exception("获取学习进度失败: %s", e)
-        raise HTTPException(status_code=500, detail=f"获取进度失败：{e}")
+        raise HTTPException(status_code=500, detail="获取进度失败，请稍后重试")
 
 
 @router.get("/outline")
@@ -211,16 +226,20 @@ async def get_lesson(
 
     内容块按笔记的文档顺序（seq）返回，正文为 Markdown，由前端渲染。
     小测题目与 25 天路线表不在本接口内（分别走 /quiz 与 /outline）。
+
+    ★ 该天属于「当前待学日」且内容缺失时，本接口会**按需触发生成**；
+    内容尚未就绪时返回 200 且 ``generation_status`` 非 active、``sections`` 为空，
+    由前端渲染生成/审阅面板——**不再用 404 表示「还没生成」**，
+    404 只保留给「Day 未解锁」。
     """
     try:
         result = ai_learning_service.get_lesson(db, user_id=user.id, day=day)
+    except DayLockedError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
     except Exception as e:  # noqa: BLE001
         logger.exception("获取学习内容失败: %s", e)
-        raise HTTPException(status_code=500, detail=f"获取学习内容失败：{e}")
+        raise HTTPException(status_code=500, detail="获取学习内容失败，请稍后重试")
 
-    if not result:
-        target = f"Day {day}" if day else "当前学习日"
-        raise HTTPException(status_code=404, detail=f"{target} 暂无学习内容（笔记未覆盖该 Day）")
     return LessonResponse(**result)
 
 
@@ -240,9 +259,11 @@ async def get_quiz(
     """
     try:
         return QuizResponse(**ai_learning_service.get_quiz(db=db, user_id=user.id, day=day))
+    except DayLockedError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
     except Exception as e:  # noqa: BLE001
         logger.exception("获取小测失败: %s", e)
-        raise HTTPException(status_code=500, detail=f"获取小测失败：{e}")
+        raise HTTPException(status_code=500, detail="获取小测失败，请稍后重试")
 
 
 @router.post("/quiz/submit", response_model=QuizSubmitResponse)
@@ -267,9 +288,11 @@ async def submit_quiz(
             answers=[a.model_dump() for a in request.answers],
         )
         return QuizSubmitResponse(**result)
+    except DayLockedError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
     except Exception as e:  # noqa: BLE001
         logger.exception("小测判分失败: %s", e)
-        raise HTTPException(status_code=502, detail=f"判分失败：{e}")
+        raise HTTPException(status_code=502, detail="判分失败，请稍后重试")
 
 
 # ==================== 间隔复习 ====================
@@ -284,7 +307,7 @@ async def due_reviews(
         return DueReviewResponse(**ai_learning_service.list_due_reviews(db, user.id))
     except Exception as e:  # noqa: BLE001
         logger.exception("获取到期复习失败: %s", e)
-        raise HTTPException(status_code=500, detail=f"获取到期复习失败：{e}")
+        raise HTTPException(status_code=500, detail="获取到期复习失败，请稍后重试")
 
 
 @router.post("/review/{chunk_id}/complete", response_model=CompleteReviewResponse)
@@ -343,7 +366,7 @@ async def create_material(
         )
     except Exception as e:  # noqa: BLE001
         logger.exception("新增私有资料失败: %s", e)
-        raise HTTPException(status_code=500, detail=f"新增私有资料失败：{e}")
+        raise HTTPException(status_code=500, detail="新增私有资料失败，请稍后重试")
     return MaterialItem(**result)
 
 
@@ -357,3 +380,119 @@ async def delete_material(
     deleted = ai_learning_service.delete_user_material(db, user.id, chunk_id)
     if not deleted:
         raise HTTPException(status_code=404, detail="资料不存在或无权删除")
+
+
+# ==================== 按需生成下一日课程 ====================
+#
+# 场景：满分通过 Day N 后课程内容只到 Day N（平台笔记的覆盖范围），
+# 学习无法继续。本组接口让系统按需生成 Day N+1。
+#
+# 三条约束（详见 services/ai_learning_service「按需生成下一日课程」段）：
+# 1. **私有**：生成物 owner 恒为当前用户，API 侧永远写不了公共课程卡；
+# 2. **待审**：先落 ai_learning_generated_day，审核通过才物化为可学 chunk；
+# 3. **惰性**：取课 / 取题命中「当前待学日」且内容缺失时会自动触发。
+
+
+@router.get("/day-content/status", response_model=GenerationStatusResponse)
+async def get_day_content_status(
+    day: int = Query(..., ge=1, le=25, description="要查询的 Day"),
+    user: User = Depends(ensure_seeded),
+    db: Session = Depends(get_db),
+) -> GenerationStatusResponse:
+    """只读查询某天的生成状态（前端轮询用，**不触发**任何生成）。"""
+    try:
+        ai_learning_service.assert_day_accessible(db, user.id, day)
+    except DayLockedError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+
+    # ★ 必须用只读方法:不能用 get_lesson（它会按需触发生成,让 GET 产生副作用）
+    status = ai_learning_service.get_generation_status(db, user.id, day)
+    record = ai_learning_service.get_generated_day(db, user.id, day)
+    return GenerationStatusResponse(
+        day=day,
+        status=status,
+        error_message=record["error_message"] if record else "",
+        updated_at=record["updated_at"] if record else "",
+    )
+
+
+@router.get("/day-content/{day}", response_model=GeneratedDayResponse)
+async def get_generated_day(
+    day: int = Path(..., ge=1, le=25, description="要查看的 Day"),
+    user: User = Depends(ensure_seeded),
+    db: Session = Depends(get_db),
+) -> GeneratedDayResponse:
+    """
+    查看**本人**某天的生成内容全文（含小测答案与解析），供人工审阅。
+
+    他人内容与不存在的记录一律 404（不返回 403，避免泄漏记录是否存在）。
+    """
+    record = ai_learning_service.get_generated_day(db, user.id, day)
+    if record is None:
+        raise HTTPException(status_code=404, detail=f"Day {day} 没有生成记录")
+    return GeneratedDayResponse(**record)
+
+
+@router.post("/day-content/{day}/approve", response_model=GenerationActionResponse)
+async def approve_generated_day(
+    day: int = Path(..., ge=1, le=25, description="目标 Day"),
+    user: User = Depends(ensure_seeded),
+    db: Session = Depends(get_db),
+) -> GenerationActionResponse:
+    """
+    审核通过：把待审内容物化为该用户的私有卡，Day 随即可学、可出题。
+
+    幂等——重复调用不会产生重复卡片（内部整体替换）。
+    """
+    try:
+        result = ai_learning_service.approve_generated_day(db, user.id, day)
+    except GenerationError as e:
+        raise _generation_http_error(e) from e
+    except Exception as e:  # noqa: BLE001
+        logger.exception("审核生成内容失败: %s", e)
+        raise HTTPException(status_code=500, detail="审核失败，请稍后重试")
+    return GenerationActionResponse(**result)
+
+
+@router.post("/day-content/{day}/reject", response_model=GenerationActionResponse)
+async def reject_generated_day(
+    day: int = Path(..., ge=1, le=25, description="目标 Day"),
+    user: User = Depends(ensure_seeded),
+    db: Session = Depends(get_db),
+) -> GenerationActionResponse:
+    """弃用某天的生成内容（同时撤下已物化的卡片），此后不再自动重生。"""
+    try:
+        result = ai_learning_service.reject_generated_day(db, user.id, day)
+    except GenerationError as e:
+        raise _generation_http_error(e) from e
+    except Exception as e:  # noqa: BLE001
+        logger.exception("弃用生成内容失败: %s", e)
+        raise HTTPException(status_code=500, detail="弃用失败，请稍后重试")
+    return GenerationActionResponse(**result)
+
+
+@router.post("/day-content/{day}/generate", response_model=GenerationActionResponse)
+async def generate_day_content(
+    day: int = Path(..., ge=1, le=25, description="目标 Day"),
+    user: User = Depends(ensure_seeded),
+    db: Session = Depends(get_db),
+) -> GenerationActionResponse:
+    """
+    显式触发（首生成 / 重新生成）某天课程内容。
+
+    ★ **这是唯一会调用 LLM 的接口**。取课（`GET /lesson`）与取题（`GET /quiz`）
+    都是只读的，只如实返回 `generation_status`——否则「切到 Day N+1」这种
+    纯浏览动作会静默触发一次最长数十秒的付费生成。
+
+    对 `pending_review` / `failed` / `rejected` 的既有记录一律**真正重新生成**；
+    重新生成会先撤下已物化的旧内容，避免「旧内容可学」与「新稿待审」并存。
+    同一时刻只有一个请求能进入生成（`generating` 未超时即直接返回该状态）。
+    """
+    try:
+        result = ai_learning_service.generate_day_content(db, user.id, day)
+    except DayLockedError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    except Exception as e:  # noqa: BLE001
+        logger.exception("生成课程内容失败: %s", e)
+        raise HTTPException(status_code=500, detail="生成失败，请稍后重试")
+    return GenerationActionResponse(**result)

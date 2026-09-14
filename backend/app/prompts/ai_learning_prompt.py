@@ -172,11 +172,11 @@ def _render_progress(p: dict) -> str:
     else:
         lines.append("薄弱点：暂无记录")
 
-    max_day = p.get("max_unlocked_day")
-    if max_day:
+    current = p.get("current_day")
+    if current:
         lines.append(
-            f"当前可教学上限：Day {max_day}"
-            f"（**禁止讲授 Day {max_day + 1} 及以后内容**）"
+            f"当前可教学上限：Day {current}"
+            f"（**禁止讲授 Day {current + 1} 及以后内容**）"
         )
 
     return "\n".join(lines)

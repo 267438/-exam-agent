@@ -90,6 +90,13 @@ class QuizResponse(BaseModel):
     answer_exposed: bool = False
     note: str = ""
     all_done: bool = Field(default=False, description="是否已通过全部已生成的课程")
+    generation_status: str = Field(
+        default="active",
+        description=(
+            "该天的按需生成状态：active（内容可用）/ generating / pending_review"
+            " / failed / rejected / missing"
+        ),
+    )
 
 
 class QuizAnswer(BaseModel):
@@ -160,6 +167,14 @@ class LessonResponse(BaseModel):
     total_chars: int = 0
     knowledge_count: int = 0
     sections: list[LessonSection] = Field(default_factory=list)
+    generation_status: str = Field(
+        default="active",
+        description=(
+            "该天的按需生成状态：active（内容可用）/ generating / pending_review"
+            " / failed / rejected / missing。非 active 时 sections 必为空，"
+            "由前端渲染生成/审阅面板。"
+        ),
+    )
 
 
 # ==================== 间隔复习 ====================
@@ -251,3 +266,80 @@ class MaterialListResponse(BaseModel):
 
     count: int = 0
     items: list[MaterialItem] = Field(default_factory=list)
+
+
+# ==================== 按需生成下一日课程 ====================
+#
+# 生成物**永远是私有的**（owner_user_id=<uid>），且必须先经人工审核
+# 才会物化为可学/可出题的 chunk。详见 services/ai_learning_service 的
+# 「按需生成下一日课程」段与 docs 的架构说明。
+
+class GenerationStatusResponse(BaseModel):
+    """只读的生成状态响应（前端据此轮询）。"""
+
+    day: int
+    status: str = Field(
+        default="missing",
+        description=(
+            "missing（尚未生成）/ generating / pending_review / active"
+            " / failed / rejected"
+        ),
+    )
+    error_message: str = Field(default="", description="status=failed 时的失败原因")
+    updated_at: str = Field(default="", description="记录最后更新时间（ISO 字符串）")
+
+
+class GeneratedBlock(BaseModel):
+    """生成内容里的普通块（复习衔接 / 动手练习 / 学习策略）。"""
+
+    title: str = ""
+    content: str = Field(default="", description="Markdown 正文")
+
+
+class GeneratedKnowledge(BaseModel):
+    """生成内容里的知识点块。"""
+
+    title: str = ""
+    content: str = Field(default="", description="Markdown 正文")
+    sub_types: list[str] = Field(default_factory=list)
+    tags: list[str] = Field(default_factory=list)
+
+
+class GeneratedQuizItem(BaseModel):
+    """生成内容里的小测题。
+
+    ⚠️ 含 ``answer`` 与 ``explanation``，**仅返回给本人审阅**，
+    不会进入题库（题库原文不含答案）。
+    """
+
+    question: str = ""
+    options: list[dict] = Field(default_factory=list)
+    answer: str = Field(default="", description="A/B/C/D 之一")
+    explanation: str = ""
+
+
+class GeneratedDayResponse(BaseModel):
+    """某天生成内容的完整审阅视图（含答案与解析，仅本人可见）。"""
+
+    day: int
+    status: str = ""
+    topic: str = ""
+    stage: str = ""
+    difficulty: str = ""
+    error_message: str = ""
+    updated_at: str = ""
+    review: list[GeneratedBlock] = Field(default_factory=list)
+    knowledge: list[GeneratedKnowledge] = Field(default_factory=list)
+    exercise: list[GeneratedBlock] = Field(default_factory=list)
+    strategy: list[GeneratedBlock] = Field(default_factory=list)
+    quiz: list[GeneratedQuizItem] = Field(default_factory=list)
+
+
+class GenerationActionResponse(BaseModel):
+    """生成 / 审核动作的响应（approve / reject / generate 共用）。"""
+
+    day: int
+    status: str
+    materialized_chunks: int = Field(
+        default=0, description="approve 时实际物化（替换）的 chunk 条数"
+    )

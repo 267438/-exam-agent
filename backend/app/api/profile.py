@@ -49,4 +49,4 @@ async def update_profile(
         return ProfileResponse.model_validate(record)
     except Exception as e:  # noqa: BLE001
         logger.exception("更新画像失败: %s", e)
-        raise HTTPException(status_code=500, detail=f"更新画像失败：{e}")
+        raise HTTPException(status_code=500, detail="更新画像失败，请稍后重试")

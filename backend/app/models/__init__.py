@@ -7,6 +7,7 @@ from app.models.ai_learning import (
     AiLearningProgress,
     AiLearningReview,
 )
+from app.models.ai_learning_generated_day import AiLearningGeneratedDay
 from app.models.custom_course import (
     CustomCourse,
     CustomCourseChunk,
@@ -23,6 +24,7 @@ __all__ = [
     "AiLearningChunk",
     "AiLearningProgress",
     "AiLearningReview",
+    "AiLearningGeneratedDay",
     "CustomCourse",
     "CustomCourseMaterial",
     "CustomCourseChunk",

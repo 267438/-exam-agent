@@ -6,6 +6,7 @@ import { ChatMessage, ModuleType, StageType } from "@/types/chat";
 import { sendChatMessageStream } from "@/services/chatService";
 import MessageList from "./MessageList";
 import ChatInput from "./ChatInput";
+import LogoutButton from "@/components/LogoutButton";
 
 const MODULES: ModuleType[] = [
   "通用",
@@ -13,7 +14,6 @@ const MODULES: ModuleType[] = [
   "申论",
   "错题复盘",
   "学习计划",
-  "资料总结",
   "大模型学习",
 ];
 const STAGES: StageType[] = ["基础学习", "强化刷题", "冲刺模考", "申论专项"];
@@ -134,9 +134,10 @@ export default function ChatWindow() {
           🗑️ 清空对话
         </button>
 
-        <div className="mt-auto text-xs text-gray-400">
+        <div className="mt-auto text-xs text-gray-400 space-y-2">
           <p>胡小冬的专属考公助手</p>
           <p>当前：{stage} · {module}</p>
+          <LogoutButton className="text-xs text-gray-500 hover:text-red-600 transition-colors" />
         </div>
       </aside>
 

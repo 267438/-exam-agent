@@ -7,6 +7,7 @@ import {
   WrongQuestionCreate,
   WrongQuestionListResponse,
 } from "@/types/review";
+import LogoutButton from "@/components/LogoutButton";
 import {
   getWrongQuestions,
   createWrongQuestion,
@@ -14,7 +15,7 @@ import {
   updateWrongQuestion,
 } from "@/services/reviewService";
 
-const MODULES = ["全部", "行测", "申论", "通用", "错题复盘"];
+const MODULES = ["全部", "行测", "申论", "通用", "错题复盘", "大模型学习"];
 const MASTERY_LABELS: Record<number, string> = {
   0: "未掌握",
   1: "已复习",
@@ -131,6 +132,12 @@ export default function ReviewPage() {
             💬 智能对话
           </Link>
           <Link
+            href="/ai-learning"
+            className="px-4 py-2 text-sm text-gray-600 rounded-lg hover:bg-gray-100 transition-colors"
+          >
+            🧠 大模型学习
+          </Link>
+          <Link
             href="/review"
             className="px-4 py-2 text-sm text-blue-600 bg-blue-50 rounded-lg font-medium"
           >
@@ -143,9 +150,10 @@ export default function ReviewPage() {
             🎓 自定义课程
           </Link>
         </nav>
-        <div className="mt-auto text-xs text-gray-400">
+        <div className="mt-auto text-xs text-gray-400 space-y-2">
           <p>胡小冬的专属考公助手</p>
           <p>错题总数：{data?.total ?? 0}</p>
+          <LogoutButton className="text-xs text-gray-500 hover:text-red-600 transition-colors" />
         </div>
       </aside>
 

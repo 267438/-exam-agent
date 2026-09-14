@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
+import LogoutButton from "@/components/LogoutButton";
 import { WrongQuestion, WrongQuestionUpdate } from "@/types/review";
 import {
   getWrongQuestion,
@@ -124,14 +125,21 @@ export default function ReviewDetailPage() {
             💬 智能对话
           </Link>
           <Link
+            href="/ai-learning"
+            className="px-4 py-2 text-sm text-gray-600 rounded-lg hover:bg-gray-100 transition-colors"
+          >
+            🧠 大模型学习
+          </Link>
+          <Link
             href="/review"
             className="px-4 py-2 text-sm text-blue-600 bg-blue-50 rounded-lg font-medium"
           >
             📝 错题本
           </Link>
         </nav>
-        <div className="mt-auto text-xs text-gray-400">
+        <div className="mt-auto text-xs text-gray-400 space-y-2">
           <p>胡小冬的专属考公助手</p>
+          <LogoutButton className="text-xs text-gray-500 hover:text-red-600 transition-colors" />
         </div>
       </aside>
 

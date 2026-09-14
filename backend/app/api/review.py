@@ -161,4 +161,4 @@ async def analyze_question(
         raise
     except Exception as e:  # noqa: BLE001
         logger.exception("AI 错题分析失败: %s", e)
-        raise HTTPException(status_code=500, detail=f"分析失败：{e}")
+        raise HTTPException(status_code=500, detail="分析失败，请稍后重试")

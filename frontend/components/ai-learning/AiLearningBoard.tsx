@@ -14,6 +14,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 
+import LogoutButton from "@/components/LogoutButton";
 import AskPanel from "@/components/ai-learning/AskPanel";
 import LessonPanel from "@/components/ai-learning/LessonPanel";
 import OutlineTable from "@/components/ai-learning/OutlineTable";
@@ -34,7 +35,11 @@ export default function AiLearningBoard() {
   const [coachOpen, setCoachOpen] = useState(true);
   /** 当前登录用户名（CHG-010），来自 /api/auth/config 之外的同源轻量查询 */
   const [username, setUsername] = useState<string>("");
-  const [loggingOut, setLoggingOut] = useState(false);
+  /**
+   * 内容刷新令牌：按需生成的 Day 内容生效后自增，
+   * 用于让常驻的 LessonPanel 重新取课（它自身不订阅 progress）。
+   */
+  const [contentToken, setContentToken] = useState(0);
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -50,6 +55,15 @@ export default function AiLearningBoard() {
     }
   }, []);
 
+  /**
+   * 小测提交 / 生成内容生效后的统一刷新：既刷新进度总览，
+   * 也通知学习内容面板重新取课（新 Day 的内容此时才可读）。
+   */
+  const handleContentChanged = useCallback(async () => {
+    await fetchData();
+    setContentToken((n) => n + 1);
+  }, [fetchData]);
+
   // 取当前用户用于展示与登出（服务端已鉴权，这里只是回显）
   useEffect(() => {
     let cancelled = false;
@@ -64,18 +78,6 @@ export default function AiLearningBoard() {
     return () => {
       cancelled = true;
     };
-  }, []);
-
-  const handleLogout = useCallback(async () => {
-    setLoggingOut(true);
-    try {
-      await fetch("/api/auth/logout", { method: "POST" });
-      // 用整页跳转确保服务端组件缓存与会话状态一并刷新
-      window.location.href = "/login";
-    } catch {
-      setLoggingOut(false);
-      setError("登出失败，请重试");
-    }
   }, []);
 
   useEffect(() => {
@@ -168,13 +170,7 @@ export default function AiLearningBoard() {
                   >
                     👤 {username}
                   </span>
-                  <button
-                    onClick={handleLogout}
-                    disabled={loggingOut}
-                    className="shrink-0 text-[11px] text-gray-500 hover:text-red-600 transition-colors disabled:opacity-50"
-                  >
-                    {loggingOut ? "登出中…" : "登出"}
-                  </button>
+                  <LogoutButton />
                 </div>
               )}
             </div>
@@ -244,9 +240,12 @@ export default function AiLearningBoard() {
           {progress && (
             <>
               <ProgressCard progress={progress} />
-              <LessonPanel maxUnlockedDay={progress.max_unlocked_day} />
+              <LessonPanel
+                maxUnlockedDay={progress.max_unlocked_day}
+                reloadToken={contentToken}
+              />
               <QuizPanel
-                onSubmitted={fetchData}
+                onSubmitted={handleContentChanged}
                 maxUnlockedDay={progress.max_unlocked_day}
               />
               <ReviewDueList

@@ -9,6 +9,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import DayGenerationPanel from "@/components/ai-learning/DayGenerationPanel";
 import { buildDayOptions } from "@/components/ai-learning/dayOptions";
 import { getQuiz, submitQuiz } from "@/services/aiLearningService";
 import { QuizGradeItem, QuizResponse, QuizSubmitResponse } from "@/types/aiLearning";
@@ -55,6 +56,15 @@ export default function QuizPanel({
   useEffect(() => {
     loadQuiz();
   }, [loadQuiz]);
+
+  /**
+   * 生成内容生效后的回调：重新取题（此时新 Day 已有题目），
+   * 并通知看板刷新进度——门控上限会随之一并前进。
+   */
+  const handleGeneratedActivated = useCallback(async () => {
+    await loadQuiz();
+    onSubmitted?.();
+  }, [loadQuiz, onSubmitted]);
 
   const answeredCount = Object.values(answers).filter((v) => v.trim()).length;
   const allAnswered =
@@ -126,22 +136,41 @@ export default function QuizPanel({
 
       {loading && <p className="text-sm text-gray-400 py-4">加载中…</p>}
 
-      {!loading && quiz && quiz.questions.length === 0 && (
-        <p className="text-sm text-gray-400 py-4">
-          该 Day 暂无小测题目。
-          <button
-            onClick={() => loadQuiz()}
-            className="ml-2 text-blue-600 hover:underline"
-          >
-            重新取题
-          </button>
-        </p>
+      {/* 该天没有题目：区分「内容尚未就绪」与「该天本就无题」 */}
+      {!loading &&
+        quiz &&
+        quiz.questions.length === 0 &&
+        (quiz.generation_status === "active" ? (
+          <p className="text-sm text-gray-400 py-4">
+            该 Day 暂无小测题目。
+            <button
+              onClick={() => loadQuiz()}
+              className="ml-2 text-blue-600 hover:underline"
+            >
+              重新取题
+            </button>
+          </p>
+        ) : (
+          <div className="mb-3">
+            <DayGenerationPanel day={quiz.day} onActivated={handleGeneratedActivated} />
+          </div>
+        ))}
+
+      {/* 已通过全部已生成的课程：转入「生成下一日」入口 */}
+      {!loading && quiz?.all_done && quiz.day < 25 && (
+        <div className="mb-3 space-y-2">
+          <div className="text-sm bg-green-50 border border-green-200 text-green-700 rounded-lg px-3 py-2">
+            🎉 你已通过全部已生成的课程（截至 Day {quiz.day}）。可先生成 Day{" "}
+            {quiz.day + 1} 继续学习，或先处理「到期复习」。
+          </div>
+          <DayGenerationPanel day={quiz.day + 1} onActivated={handleGeneratedActivated} />
+        </div>
       )}
 
-      {!loading && quiz?.all_done && (
+      {/* 25 天全部通过 */}
+      {!loading && quiz?.all_done && quiz.day >= 25 && (
         <div className="mb-3 text-sm bg-green-50 border border-green-200 text-green-700 rounded-lg px-3 py-2">
-          🎉 你已通过全部已生成的课程（截至 Day {quiz.day}）。下一日内容尚未生成，
-          可先处理「到期复习」，或直接重练下方题目。
+          🎉 25 天课程已全部通过，无需再生成新内容。
         </div>
       )}
 
@@ -279,7 +308,7 @@ export default function QuizPanel({
                 ) : (
                   <span className="text-xs text-blue-600">
                     {result.score >= result.total
-                      ? "已满分，但下一日内容尚未生成。"
+                      ? `已满分。Day ${result.day + 1} 的内容需要先生成并确认。`
                       : "未满分，按策略需先巩固本日内容。"}
                   </span>
                 )}
@@ -290,6 +319,21 @@ export default function QuizPanel({
                   {result.next_day ? `重做 Day ${result.day}` : "再测一次"}
                 </button>
               </div>
+
+              {/* 满分通过但下一日没有内容：就地提供生成入口。
+                  当 quiz.all_done 为真时，上方横幅已经渲染了同一个 Day 的面板，
+                  此处跳过，避免出现两张相同的生成卡片。 */}
+              {!result.next_day &&
+                result.score >= result.total &&
+                result.day < 25 &&
+                !quiz?.all_done && (
+                  <div className="mt-3">
+                    <DayGenerationPanel
+                      day={result.day + 1}
+                      onActivated={handleGeneratedActivated}
+                    />
+                  </div>
+                )}
             </div>
           ) : (
             <div className="flex items-center gap-3">

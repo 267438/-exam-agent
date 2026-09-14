@@ -202,7 +202,7 @@ def ask_stream(
             yield "data: [DONE]\n\n"
         except Exception as e:  # noqa: BLE001
             logger.exception("自定义课程流式问答失败: %s", e)
-            yield f"data: {json.dumps({'error': str(e)}, ensure_ascii=False)}\n\n"
+            yield f"data: {json.dumps({'error': '问答失败，请稍后重试'}, ensure_ascii=False)}\n\n"
 
     return StreamingResponse(
         event_generator(),

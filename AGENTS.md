@@ -37,6 +37,10 @@ python tests/test_quiz_progression.py                    # 小测「通过后进
 python tests/test_lesson_service.py                      # 学习内容服务回归测试（同上）
 python tests/test_security.py                            # 口令哈希与令牌单测（含 alg=none 攻击）
 python tests/test_user_isolation.py                      # ★ 多用户数据隔离回归（34 项，数据库副本）
+python tests/test_generated_day_isolation.py             # ★ 按需生成 Day 的跨用户隔离回归（数据库副本）
+python tests/test_generated_day_flow.py                  # 按需生成状态机与并发保护回归（数据库副本）
+python tests/test_generated_day_validate.py              # 生成内容强校验单测（纯函数，无需数据库）
+python tests/verify_generated_day_api.py                 # ★ 按需生成 HTTP 端到端（数据库副本，不调 LLM）
 python tests/verify_ai_learning_api.py                   # 大模型学习接口端到端验证（会自动注册临时账号）
 python tests/verify_auth_e2e.py                          # ★ BFF 鉴权端到端（需前后端均已启动）
 python tests/verify_sse_streaming.py                     # ★ SSE 真流式验证（含 BFF 透传）
@@ -93,13 +97,34 @@ python -m scripts.set_password --username huxiaodong      # 修改密码（交�
 10. **Agent 不接触数据库会话**：查库在 API 层完成，`context` 只传纯数据
     （如已构建好的 `knowledge_block`）。流式端点的生成器内**不得出现任何 ORM 对象**——
     否则会话会被在 threadpool 中迭代的生成器跨线程使用。
-11. **检索可见性只有一处判据**：`owner_user_id = '__public__' OR owner_user_id = :uid`；
+11. **可见性判据只有一处**：`owner_user_id = '__public__' OR owner_user_id = :uid`
+    （repository 里由 `_visible_owners` 统一给出）。**取课、取题、门控、检索**都必须用它——
+    CHG-023 之前 `list_lesson_chunks` / `list_question_days` 等漏了这道过滤，
+    导致用户的私有资料会出现在他人的 Day 课程里。
     检索索引按用户分桶，**不要**改成「公共桶 + 私有桶」两套 BM25 再合并
     （`idf` 相对各自语料，分数不可比，会让公共/私有卡系统性偏斜）。
 12. **平台课程是只读共享资产**：`docs/ai-learning/` 与由它生成的公共 chunk 由 CLI 维护，
     用户无法经 API 写入；用户私有资料是**新增数据**（`origin='user'`），不是对课程的回写。
+    CHG-023 的「按需生成 Day N+1」同样只写**当前用户私有卡**
+    （`anchor` 以 `gen:` 开头），公共化只能走 CLI，因此本条仍然成立。
 13. **前端只验签、不签发**：令牌只存 httpOnly Cookie，唯一写入点是 `frontend/app/api/auth/*`；
     浏览器一律走同源 BFF 代理 `/api/proxy/*`，不得直连 FastAPI。
+14. **生成物先待审、后生效**（CHG-023）：LLM 生成的 Day 内容先落
+    `ai_learning_generated_day`，**审核通过才物化为 chunk**。
+    不要把待审内容写进 `ai_learning_chunk`——那样每个查询点都得记得加状态过滤，
+    漏一处即泄漏；独立表让「未审不可学」成为结构性保证。
+15. **只有 `POST /ai-learning/day-content/{day}/generate` 会调用 LLM**（CHG-023）：
+    取课（`GET /lesson`）与取题（`GET /quiz`）必须**只读**，只如实返回
+    `generation_status`。不要让 GET 触发付费生成——否则「切到 Day N+1」这种
+    浏览动作会静默烧钱，且前端 GET 没有对应的长超时。
+16. **生成状态机的两条硬前置**（CHG-023，改动前务必确认）：
+    - `approve` **只接受 `pending_review`**；`restart_generated` / `set_generated_failed`
+      必须**清空** `content_json` / `quiz`，否则「重新生成失败」之后会把上一版旧稿再物化一遍；
+    - `GENERATING_TIMEOUT_SECONDS`（接管阈值）必须**大于一次生成的最长耗时**
+      （`llm_service` 的 read 超时 × (1 + `complete_json` 重试次数)），
+      否则「还在正常跑」的生成会被当成崩溃残留接管，同一天双开、两次写入互相覆盖。
+      改 LLM 超时或重试次数时**必须同步复核**该值，以及前端的轮询与 POST 超时。
+      ⚠️ 自定义课程（CHG-015）的同类常量仍是 120，尚不符合这条。
 
 ## 配置注意（部署前必查）
 

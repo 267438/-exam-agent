@@ -1,5 +1,12 @@
 "use client";
 
+/**
+ * 错题本列表（CHG-032）。
+ *
+ * 骨架变化：原先自带左侧全局导航栏，现由 AppShell 的顶栏承担，
+ * 本页因此退化为 standard 模式的居中内容页（筛选工具栏 + 列表 + 分页）。
+ */
+
 import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import {
@@ -7,8 +14,14 @@ import {
   WrongQuestionCreate,
   WrongQuestionListResponse,
 } from "@/types/review";
-import HomeLink from "@/components/HomeLink";
-import LogoutButton from "@/components/LogoutButton";
+import Badge from "@/components/ui/Badge";
+import Banner from "@/components/ui/Banner";
+import Button, { buttonClasses } from "@/components/ui/Button";
+import Card from "@/components/ui/Card";
+import Input from "@/components/ui/Input";
+import PageHeader from "@/components/ui/PageHeader";
+import Spinner from "@/components/ui/Spinner";
+import Textarea from "@/components/ui/Textarea";
 import {
   getWrongQuestions,
   createWrongQuestion,
@@ -22,10 +35,26 @@ const MASTERY_LABELS: Record<number, string> = {
   1: "已复习",
   2: "已掌握",
 };
-const MASTERY_COLORS: Record<number, string> = {
-  0: "bg-red-100 text-red-700",
-  1: "bg-yellow-100 text-yellow-700",
-  2: "bg-green-100 text-green-700",
+/** 掌握程度是状态语义，用 Badge 的语义色调表达 */
+const MASTERY_TONES: Record<number, "red" | "amber" | "green"> = {
+  0: "red",
+  1: "amber",
+  2: "green",
+};
+
+/** 原生 select 的统一外观（本期不做 Select 原语，见设计文档第五节） */
+const SELECT_CLASS =
+  "rounded-md border border-line-strong bg-surface px-3 py-1.5 text-sm text-ink " +
+  "outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20";
+
+const EMPTY_FORM: WrongQuestionCreate = {
+  question: "",
+  user_answer: "",
+  correct_answer: "",
+  module: "行测",
+  error_reason: "",
+  analysis: "",
+  avoidance_tip: "",
 };
 
 export default function ReviewPage() {
@@ -40,15 +69,7 @@ export default function ReviewPage() {
 
   // 新增表单
   const [showForm, setShowForm] = useState(false);
-  const [formData, setFormData] = useState<WrongQuestionCreate>({
-    question: "",
-    user_answer: "",
-    correct_answer: "",
-    module: "行测",
-    error_reason: "",
-    analysis: "",
-    avoidance_tip: "",
-  });
+  const [formData, setFormData] = useState<WrongQuestionCreate>(EMPTY_FORM);
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -82,15 +103,7 @@ export default function ReviewPage() {
     try {
       await createWrongQuestion(formData);
       setShowForm(false);
-      setFormData({
-        question: "",
-        user_answer: "",
-        correct_answer: "",
-        module: "行测",
-        error_reason: "",
-        analysis: "",
-        avoidance_tip: "",
-      });
+      setFormData(EMPTY_FORM);
       fetchData();
     } catch (err) {
       setError(err instanceof Error ? err.message : "创建失败");
@@ -120,275 +133,231 @@ export default function ReviewPage() {
   const totalPages = data ? Math.ceil(data.total / data.page_size) : 0;
 
   return (
-    <div className="flex h-screen bg-gray-50">
-      {/* 侧边栏 */}
-      <aside className="w-64 bg-white border-r border-gray-200 flex flex-col p-4 gap-4">
-        <h1 className="text-xl font-bold text-gray-800">📚 考公 Agent</h1>
-        <hr className="border-gray-200" />
-        <nav className="flex flex-col gap-2">
-          <HomeLink className="block px-4 py-2 text-sm text-gray-600 rounded-lg hover:bg-gray-100 transition-colors" />
-          <Link
-            href="/chat"
-            className="px-4 py-2 text-sm text-gray-600 rounded-lg hover:bg-gray-100 transition-colors"
-          >
-            💬 智能对话
-          </Link>
-          <Link
-            href="/ai-learning"
-            className="px-4 py-2 text-sm text-gray-600 rounded-lg hover:bg-gray-100 transition-colors"
-          >
-            🧠 大模型学习
-          </Link>
-          <Link
-            href="/review"
-            className="px-4 py-2 text-sm text-blue-600 bg-blue-50 rounded-lg font-medium"
-          >
-            📝 错题本
-          </Link>
-          <Link
-            href="/courses"
-            className="px-4 py-2 text-sm text-gray-600 rounded-lg hover:bg-gray-100 transition-colors"
-          >
-            🎓 自定义课程
-          </Link>
-        </nav>
-        <div className="mt-auto text-xs text-gray-400 space-y-2">
-          <p>胡小冬的专属考公助手</p>
-          <p>错题总数：{data?.total ?? 0}</p>
-          <LogoutButton className="text-xs text-gray-500 hover:text-red-600 transition-colors" />
+    <div className="space-y-5">
+      <PageHeader
+        title="错题本"
+        description={`错题归档 · LLM 复盘分析 · 掌握度追踪${
+          data ? `（共 ${data.total} 条）` : ""
+        }`}
+      />
+
+      {/* 筛选工具栏 */}
+      <div className="flex flex-wrap items-center gap-3">
+        <select
+          value={filterModule}
+          onChange={(e) => setFilterModule(e.target.value)}
+          className={SELECT_CLASS}
+        >
+          {MODULES.map((m) => (
+            <option key={m} value={m}>
+              {m}
+            </option>
+          ))}
+        </select>
+
+        <select
+          value={filterMastery === undefined ? "all" : filterMastery}
+          onChange={(e) =>
+            setFilterMastery(e.target.value === "all" ? undefined : Number(e.target.value))
+          }
+          className={SELECT_CLASS}
+        >
+          <option value="all">全部状态</option>
+          <option value="0">未掌握</option>
+          <option value="1">已复习</option>
+          <option value="2">已掌握</option>
+        </select>
+
+        <Button
+          variant={showForm ? "secondary" : "primary"}
+          size="sm"
+          className="ml-auto"
+          onClick={() => setShowForm(!showForm)}
+        >
+          {showForm ? "取消" : "+ 新增错题"}
+        </Button>
+      </div>
+
+      {/* 新增表单 */}
+      {showForm && (
+        <Card title="新增错题">
+          <div className="grid grid-cols-2 gap-4">
+            <div className="col-span-2">
+              <label className="mb-1 block text-sm font-medium text-secondary">
+                题目内容 <span className="text-danger">*</span>
+              </label>
+              <Textarea
+                value={formData.question}
+                onChange={(e) => setFormData({ ...formData, question: e.target.value })}
+                rows={3}
+                placeholder="输入题目内容..."
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-sm font-medium text-secondary">用户答案</label>
+              <Input
+                value={formData.user_answer}
+                onChange={(e) => setFormData({ ...formData, user_answer: e.target.value })}
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-sm font-medium text-secondary">正确答案</label>
+              <Input
+                value={formData.correct_answer}
+                onChange={(e) => setFormData({ ...formData, correct_answer: e.target.value })}
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-sm font-medium text-secondary">所属模块</label>
+              <select
+                value={formData.module}
+                onChange={(e) => setFormData({ ...formData, module: e.target.value })}
+                className={`w-full ${SELECT_CLASS}`}
+              >
+                {MODULES.filter((m) => m !== "全部").map((m) => (
+                  <option key={m} value={m}>
+                    {m}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-sm font-medium text-secondary">错误原因</label>
+              <select
+                value={formData.error_reason}
+                onChange={(e) => setFormData({ ...formData, error_reason: e.target.value })}
+                className={`w-full ${SELECT_CLASS}`}
+              >
+                <option value="">请选择</option>
+                <option value="知识点不熟">知识点不熟</option>
+                <option value="审题失误">审题失误</option>
+                <option value="计算错误">计算错误</option>
+                <option value="方法不当">方法不当</option>
+                <option value="时间分配不合理">时间分配不合理</option>
+                <option value="选项辨析不清">选项辨析不清</option>
+              </select>
+            </div>
+            <div className="col-span-2">
+              <label className="mb-1 block text-sm font-medium text-secondary">避免方法</label>
+              <Input
+                value={formData.avoidance_tip}
+                onChange={(e) => setFormData({ ...formData, avoidance_tip: e.target.value })}
+                placeholder="下次如何避免类似错误..."
+              />
+            </div>
+          </div>
+          <div className="mt-4 flex gap-2">
+            <Button onClick={handleCreate} disabled={!formData.question.trim()}>
+              保存
+            </Button>
+            <Button variant="secondary" onClick={() => setShowForm(false)}>
+              取消
+            </Button>
+          </div>
+        </Card>
+      )}
+
+      {error && (
+        <Banner tone="danger" onDismiss={() => setError(null)}>
+          {error}
+        </Banner>
+      )}
+
+      {/* 列表 */}
+      {loading ? (
+        <div className="flex h-40 items-center justify-center gap-2 text-sm text-muted">
+          <Spinner size="md" />
+          加载中…
         </div>
-      </aside>
-
-      {/* 主内容区 */}
-      <main className="flex-1 flex flex-col overflow-hidden">
-        {/* 顶栏：筛选 + 新增按钮 */}
-        <header className="bg-white border-b border-gray-200 px-6 py-4 flex items-center gap-4 flex-shrink-0">
-          <h2 className="text-lg font-semibold text-gray-800 mr-auto">错题本</h2>
-
-          {/* 模块筛选 */}
-          <select
-            value={filterModule}
-            onChange={(e) => setFilterModule(e.target.value)}
-            className="px-3 py-1.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-          >
-            {MODULES.map((m) => (
-              <option key={m} value={m}>
-                {m}
-              </option>
-            ))}
-          </select>
-
-          {/* 掌握状态筛选 */}
-          <select
-            value={filterMastery === undefined ? "all" : filterMastery}
-            onChange={(e) =>
-              setFilterMastery(e.target.value === "all" ? undefined : Number(e.target.value))
-            }
-            className="px-3 py-1.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-          >
-            <option value="all">全部状态</option>
-            <option value="0">未掌握</option>
-            <option value="1">已复习</option>
-            <option value="2">已掌握</option>
-          </select>
-
-          <button
-            onClick={() => setShowForm(!showForm)}
-            className="px-4 py-1.5 bg-blue-600 text-white text-sm rounded-lg hover:bg-blue-700 transition-colors"
-          >
-            {showForm ? "取消" : "+ 新增错题"}
-          </button>
-        </header>
-
-        {/* 新增表单 */}
-        {showForm && (
-          <div className="bg-white border-b border-gray-200 px-6 py-4 flex-shrink-0">
-            <div className="grid grid-cols-2 gap-4">
-              <div className="col-span-2">
-                <label className="block text-sm font-medium text-gray-600 mb-1">
-                  题目内容 <span className="text-red-500">*</span>
-                </label>
-                <textarea
-                  value={formData.question}
-                  onChange={(e) => setFormData({ ...formData, question: e.target.value })}
-                  rows={3}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  placeholder="输入题目内容..."
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-600 mb-1">用户答案</label>
-                <input
-                  value={formData.user_answer}
-                  onChange={(e) => setFormData({ ...formData, user_answer: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-600 mb-1">正确答案</label>
-                <input
-                  value={formData.correct_answer}
-                  onChange={(e) => setFormData({ ...formData, correct_answer: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-600 mb-1">所属模块</label>
-                <select
-                  value={formData.module}
-                  onChange={(e) => setFormData({ ...formData, module: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                >
-                  {MODULES.filter((m) => m !== "全部").map((m) => (
-                    <option key={m} value={m}>
-                      {m}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-600 mb-1">错误原因</label>
-                <select
-                  value={formData.error_reason}
-                  onChange={(e) => setFormData({ ...formData, error_reason: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                >
-                  <option value="">请选择</option>
-                  <option value="知识点不熟">知识点不熟</option>
-                  <option value="审题失误">审题失误</option>
-                  <option value="计算错误">计算错误</option>
-                  <option value="方法不当">方法不当</option>
-                  <option value="时间分配不合理">时间分配不合理</option>
-                  <option value="选项辨析不清">选项辨析不清</option>
-                </select>
-              </div>
-              <div className="col-span-2">
-                <label className="block text-sm font-medium text-gray-600 mb-1">避免方法</label>
-                <input
-                  value={formData.avoidance_tip}
-                  onChange={(e) => setFormData({ ...formData, avoidance_tip: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  placeholder="下次如何避免类似错误..."
-                />
-              </div>
-            </div>
-            <div className="mt-4 flex gap-2">
-              <button
-                onClick={handleCreate}
-                disabled={!formData.question.trim()}
-                className="px-6 py-2 bg-blue-600 text-white text-sm rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-              >
-                保存
-              </button>
-              <button
-                onClick={() => setShowForm(false)}
-                className="px-6 py-2 text-gray-600 border border-gray-300 text-sm rounded-lg hover:bg-gray-50 transition-colors"
-              >
-                取消
-              </button>
-            </div>
+      ) : !data || data.items.length === 0 ? (
+        <div className="flex h-40 items-center justify-center text-muted">
+          <div className="text-center">
+            <p className="mb-2 text-3xl">📭</p>
+            <p className="text-sm">暂无错题记录</p>
           </div>
-        )}
-
-        {/* 错误提示 */}
-        {error && (
-          <div className="mx-6 mt-4 px-4 py-2 bg-red-50 border border-red-200 rounded-lg text-red-600 text-sm flex-shrink-0">
-            ❌ {error}
-            <button onClick={() => setError(null)} className="ml-2 text-red-400 hover:text-red-600">
-              ×
-            </button>
-          </div>
-        )}
-
-        {/* 列表 */}
-        <div className="flex-1 overflow-y-auto p-6">
-          {loading ? (
-            <div className="flex items-center justify-center h-40 text-gray-400">加载中...</div>
-          ) : !data || data.items.length === 0 ? (
-            <div className="flex items-center justify-center h-40 text-gray-400">
-              <div className="text-center">
-                <p className="text-3xl mb-2">📭</p>
-                <p>暂无错题记录</p>
-              </div>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {data.items.map((item) => (
-                <div
-                  key={item.id}
-                  className="bg-white rounded-xl border border-gray-200 p-4 hover:shadow-sm transition-shadow"
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {data.items.map((item) => (
+            <div
+              key={item.id}
+              className="rounded-lg border border-line bg-surface p-4 transition-colors hover:border-line-strong"
+            >
+              <div className="flex items-start gap-3">
+                {/* 掌握状态：整块可点，点击循环切换 */}
+                <button
+                  type="button"
+                  onClick={() => handleMasteryToggle(item)}
+                  title="点击切换掌握状态"
+                  className="mt-0.5 shrink-0"
                 >
-                  <div className="flex items-start gap-3">
-                    {/* 掌握状态按钮 */}
-                    <button
-                      onClick={() => handleMasteryToggle(item)}
-                      className={`px-2 py-0.5 text-xs rounded-full font-medium flex-shrink-0 mt-0.5 ${MASTERY_COLORS[item.mastery_level]}`}
-                      title="点击切换掌握状态"
-                    >
-                      {MASTERY_LABELS[item.mastery_level]}
-                    </button>
+                  <Badge tone={MASTERY_TONES[item.mastery_level]}>
+                    {MASTERY_LABELS[item.mastery_level]}
+                  </Badge>
+                </button>
 
-                    {/* 题目内容 */}
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm text-gray-800 line-clamp-2">{item.question}</p>
-                      <div className="flex items-center gap-3 mt-2 text-xs text-gray-400">
-                        <span className="px-1.5 py-0.5 bg-gray-100 rounded">{item.module}</span>
-                        {item.error_reason && <span>原因: {item.error_reason}</span>}
-                        {item.user_answer && <span>我的答案: {item.user_answer}</span>}
-                        {item.correct_answer && (
-                          <span className="text-green-600">正确: {item.correct_answer}</span>
-                        )}
-                        <span>{new Date(item.created_at).toLocaleDateString("zh-CN")}</span>
-                      </div>
-                    </div>
-
-                    {/* 操作按钮 */}
-                    <div className="flex gap-2 flex-shrink-0">
-                      <Link
-                        href={`/review/${item.id}`}
-                        className="px-3 py-1 text-xs text-blue-600 border border-blue-200 rounded-lg hover:bg-blue-50 transition-colors"
-                      >
-                        详情
-                      </Link>
-                      <button
-                        onClick={() => handleDelete(item.id)}
-                        className="px-3 py-1 text-xs text-red-600 border border-red-200 rounded-lg hover:bg-red-50 transition-colors"
-                      >
-                        删除
-                      </button>
-                    </div>
+                {/* 题目内容 */}
+                <div className="min-w-0 flex-1">
+                  <p className="line-clamp-2 text-[15px] leading-7 text-ink">{item.question}</p>
+                  <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-muted">
+                    <Badge tone="neutral">{item.module}</Badge>
+                    {item.error_reason && <span>原因: {item.error_reason}</span>}
+                    {item.user_answer && <span>我的答案: {item.user_answer}</span>}
+                    {item.correct_answer && (
+                      <span className="text-success">正确: {item.correct_answer}</span>
+                    )}
+                    <span>{new Date(item.created_at).toLocaleDateString("zh-CN")}</span>
                   </div>
                 </div>
-              ))}
-            </div>
-          )}
-        </div>
 
-        {/* 分页 */}
-        {totalPages > 1 && (
-          <div className="bg-white border-t border-gray-200 px-6 py-3 flex items-center justify-between flex-shrink-0">
-            <span className="text-sm text-gray-500">
-              第 {page}/{totalPages} 页，共 {data?.total} 条
-            </span>
-            <div className="flex gap-2">
-              <button
-                disabled={page <= 1}
-                onClick={() => setPage((p) => p - 1)}
-                className="px-3 py-1 text-sm border border-gray-300 rounded-lg disabled:opacity-50 hover:bg-gray-50"
-              >
-                上一页
-              </button>
-              <button
-                disabled={page >= totalPages}
-                onClick={() => setPage((p) => p + 1)}
-                className="px-3 py-1 text-sm border border-gray-300 rounded-lg disabled:opacity-50 hover:bg-gray-50"
-              >
-                下一页
-              </button>
+                {/* 操作 */}
+                <div className="flex shrink-0 gap-2">
+                  <Link
+                    href={`/review/${item.id}`}
+                    className={buttonClasses({ variant: "secondary", size: "sm" })}
+                  >
+                    详情
+                  </Link>
+                  <Button
+                    variant="danger-ghost"
+                    size="sm"
+                    onClick={() => handleDelete(item.id)}
+                  >
+                    删除
+                  </Button>
+                </div>
+              </div>
             </div>
+          ))}
+        </div>
+      )}
+
+      {/* 分页 */}
+      {totalPages > 1 && (
+        <div className="flex items-center justify-between">
+          <span className="text-sm text-secondary">
+            第 {page}/{totalPages} 页，共 {data?.total} 条
+          </span>
+          <div className="flex gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={page <= 1}
+              onClick={() => setPage((p) => p - 1)}
+            >
+              上一页
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={page >= totalPages}
+              onClick={() => setPage((p) => p + 1)}
+            >
+              下一页
+            </Button>
           </div>
-        )}
-      </main>
+        </div>
+      )}
     </div>
   );
 }

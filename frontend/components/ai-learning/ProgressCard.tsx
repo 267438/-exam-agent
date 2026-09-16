@@ -2,8 +2,13 @@
 
 /**
  * 学习进度卡：天数进度、间隔预警、薄弱点、门控上限。
+ *
+ * 视觉（CHG-032）：换用 Card 原语与设计 token；
+ * 薄弱点与节奏提示属于状态语义，因此保留 warning 色调，其余底色一律中性。
  */
 
+import Banner from "@/components/ui/Banner";
+import Card from "@/components/ui/Card";
 import { LearningProgress } from "@/types/aiLearning";
 
 interface ProgressCardProps {
@@ -20,80 +25,66 @@ export default function ProgressCard({ progress }: ProgressCardProps) {
   const risky = (days_since_last ?? 0) >= FORGETTING_RISK_DAYS;
 
   return (
-    <section className="bg-white rounded-xl border border-gray-200 p-5">
-      <div className="flex items-baseline justify-between mb-3">
-        <h2 className="text-lg font-semibold text-gray-800">📊 学习进度</h2>
-        <span className="text-sm text-gray-500">
+    <Card
+      title="📊 学习进度"
+      actions={
+        <span className="text-sm text-secondary">
           Day {current_day} / {total_days}
         </span>
-      </div>
-
+      }
+    >
       {/* 进度条 */}
-      <div className="w-full h-2.5 bg-gray-100 rounded-full overflow-hidden mb-4">
+      <div className="mb-4 h-2.5 w-full overflow-hidden rounded-full bg-hover">
         <div
-          className="h-full bg-blue-600 rounded-full transition-all"
+          className="h-full rounded-full bg-primary transition-all"
           style={{ width: `${percent}%` }}
         />
       </div>
 
-      <dl className="grid grid-cols-2 gap-3 text-sm mb-4">
-        <div className="bg-gray-50 rounded-lg p-3">
-          <dt className="text-gray-500 mb-1">最近学习</dt>
-          <dd className="text-gray-800 font-medium">
-            {progress.last_study_date || "无记录"}
-          </dd>
+      <dl className="mb-4 grid grid-cols-2 gap-3 text-sm">
+        <div className="rounded-md bg-subtle p-3">
+          <dt className="mb-1 text-secondary">最近学习</dt>
+          <dd className="font-medium text-ink">{progress.last_study_date || "无记录"}</dd>
         </div>
-        <div
-          className={`rounded-lg p-3 ${
-            risky ? "bg-red-50" : "bg-gray-50"
-          }`}
-        >
-          <dt className={`mb-1 ${risky ? "text-red-500" : "text-gray-500"}`}>
-            距上次学习
-          </dt>
-          <dd
-            className={`font-medium ${
-              risky ? "text-red-600" : "text-gray-800"
-            }`}
-          >
+        <div className={`rounded-md p-3 ${risky ? "bg-danger-subtle" : "bg-subtle"}`}>
+          <dt className={`mb-1 ${risky ? "text-danger" : "text-secondary"}`}>距上次学习</dt>
+          <dd className={`font-medium ${risky ? "text-danger-strong" : "text-ink"}`}>
             {days_since_last === null ? "—" : `${days_since_last} 天`}
             {risky && <span className="ml-2 text-xs">⚠️ 遗忘风险高</span>}
           </dd>
         </div>
-        <div className="bg-gray-50 rounded-lg p-3">
-          <dt className="text-gray-500 mb-1">待复习</dt>
-          <dd className="text-gray-800 font-medium">
+        <div className="rounded-md bg-subtle p-3">
+          <dt className="mb-1 text-secondary">待复习</dt>
+          <dd className="font-medium text-ink">
             {progress.review_due} / {progress.review_total} 张卡
           </dd>
         </div>
-        <div className="bg-gray-50 rounded-lg p-3">
-          <dt className="text-gray-500 mb-1">可教学上限</dt>
-          <dd className="text-gray-800 font-medium">
-            Day {progress.max_unlocked_day}
-          </dd>
+        <div className="rounded-md bg-subtle p-3">
+          <dt className="mb-1 text-secondary">可教学上限</dt>
+          <dd className="font-medium text-ink">Day {progress.max_unlocked_day}</dd>
         </div>
       </dl>
 
       {progress_notes.length > 0 && (
-        <div className="mb-4 text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-3">
+        <Banner tone="neutral" className="mb-4">
           {progress_notes.map((note, i) => (
             <p key={i}>⏱️ {note}</p>
           ))}
-        </div>
+        </Banner>
       )}
 
       <div>
-        <h3 className="text-sm font-medium text-gray-700 mb-2">
+        <h3 className="mb-2 text-sm font-medium text-secondary">
           🎯 薄弱点（{weak_points.length}）
         </h3>
         {weak_points.length === 0 ? (
-          <p className="text-sm text-gray-400">暂无记录</p>
+          <p className="text-sm text-muted">暂无记录</p>
         ) : (
           <ul className="space-y-1.5">
             {weak_points.map((point, i) => (
               <li
                 key={i}
-                className="text-sm text-gray-700 bg-orange-50 border-l-2 border-orange-400 pl-3 py-1.5 rounded-r"
+                className="rounded-r-md border-l-2 border-warning bg-warning-subtle py-1.5 pl-3 text-sm text-ink"
               >
                 {point}
               </li>
@@ -101,6 +92,6 @@ export default function ProgressCard({ progress }: ProgressCardProps) {
           </ul>
         )}
       </div>
-    </section>
+    </Card>
   );
 }

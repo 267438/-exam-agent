@@ -17,10 +17,15 @@
  *
  * 布局约定（AGENTS.md 第 6 条 / CHG-009）：本组件**不引入页面级滚动容器**，
  * 滚动一律交给宿主的 main。
+ *
+ * 视觉（CHG-032）：换用 Button / Banner / token；修订入口用 `warning` 变体。
  */
 
 import { useState } from "react";
 
+import Badge from "@/components/ui/Badge";
+import Banner from "@/components/ui/Banner";
+import Button from "@/components/ui/Button";
 import { ApiError } from "@/services/http";
 import {
   CATEGORY_LABEL,
@@ -54,28 +59,34 @@ export function reviewErrorMessage(err: unknown): string {
   return "AI 审查失败，可重试";
 }
 
+/** 严重度 → 语义色调（严重/一般/轻微） */
+const SEVERITY_TONES: Record<string, "red" | "amber" | "neutral"> = {
+  high: "red",
+  medium: "amber",
+  low: "neutral",
+};
+
 /** 单条审查意见。 */
 function IssueItem({ issue }: { issue: ReviewIssue }) {
-  const tone =
-    issue.severity === "high"
-      ? "border-red-200 bg-red-50"
-      : issue.severity === "medium"
-        ? "border-amber-200 bg-amber-50"
-        : "border-gray-200 bg-gray-50";
+  const tone = SEVERITY_TONES[issue.severity] ?? "neutral";
   return (
-    <div className={`border rounded-lg px-3 py-2 ${tone}`}>
-      <div className="flex flex-wrap items-center gap-2 mb-1 text-[11px]">
-        <span className="font-medium text-gray-700">
-          {SEVERITY_LABEL[issue.severity] ?? issue.severity}
-        </span>
-        <span className="px-1.5 py-0.5 rounded bg-white border border-gray-200 text-gray-500">
-          {CATEGORY_LABEL[issue.category] ?? issue.category}
-        </span>
-        <span className="text-gray-500">{issue.target}</span>
+    <div
+      className={`rounded-lg border px-3 py-2 ${
+        tone === "red"
+          ? "border-danger-border bg-danger-subtle"
+          : tone === "amber"
+            ? "border-warning-border bg-warning-subtle"
+            : "border-line bg-subtle"
+      }`}
+    >
+      <div className="mb-1 flex flex-wrap items-center gap-2 text-xs">
+        <Badge tone={tone}>{SEVERITY_LABEL[issue.severity] ?? issue.severity}</Badge>
+        <Badge tone="neutral">{CATEGORY_LABEL[issue.category] ?? issue.category}</Badge>
+        <span className="text-secondary">{issue.target}</span>
       </div>
-      <p className="text-xs text-gray-700 whitespace-pre-wrap">{issue.problem}</p>
+      <p className="text-xs whitespace-pre-wrap text-secondary">{issue.problem}</p>
       {issue.suggestion && (
-        <p className="mt-1 text-xs text-gray-600 whitespace-pre-wrap">
+        <p className="mt-1 text-xs whitespace-pre-wrap text-secondary">
           建议：{issue.suggestion}
         </p>
       )}
@@ -128,9 +139,7 @@ export default function GenerationReviewPanel({
   // 未配置：按钮与 `.env` 路径都不出现，只留一行淡色说明。
   // 这样用户不会「点下去才发现不可用」。
   if (!configured) {
-    return (
-      <p className="text-xs text-gray-400">未配置审查模型，AI 审查不可用。</p>
-    );
+    return <p className="text-xs text-muted">未配置审查模型，AI 审查不可用。</p>;
   }
 
   const issues = review?.issues ?? [];
@@ -161,40 +170,44 @@ export default function GenerationReviewPanel({
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-sm font-medium text-gray-800">🤖 AI 审查</span>
+        <span className="text-sm font-medium text-ink">🤖 AI 审查</span>
         {verdictView && (
           <>
-            <span className={`text-[11px] px-1.5 py-0.5 rounded border ${verdictView.tone}`}>
+            <span className={`rounded-full border px-2 py-0.5 text-xs ${verdictView.tone}`}>
               {verdictView.text}
             </span>
-            <span className="text-[11px] text-gray-500">评分 {review?.score ?? 0}</span>
-            <span className="text-[11px] text-gray-400">
+            <span className="text-xs text-secondary">评分 {review?.score ?? 0}</span>
+            <span className="text-xs text-muted">
               {model || configuredModelName}
               {reviewedAt ? ` · ${formatReviewedAt(reviewedAt)}` : ""}
             </span>
           </>
         )}
-        <button
+        <Button
+          variant="secondary"
+          size="sm"
+          className="ml-auto"
+          loading={loading}
           onClick={() => void onReview()}
-          disabled={loading}
-          className="ml-auto text-xs px-3 py-1.5 rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-50 disabled:opacity-50"
         >
           {loading ? "审查中…" : reviewed ? "重新审查" : "AI 审查"}
-        </button>
+        </Button>
         {canRevise && (
-          <button
+          <Button
+            variant="warning"
+            size="sm"
+            loading={revising}
+            disabled={loading}
             onClick={() => void onRevise?.()}
-            disabled={revising || loading}
-            className="text-xs px-3 py-1.5 rounded-lg border border-amber-400 text-amber-700 hover:bg-amber-50 disabled:opacity-50"
             title="把当前内容与审查意见发回生成模型，只针对被指出的问题重写"
           >
             {revising ? "修订中…" : "按审查意见修订"}
-          </button>
+          </Button>
         )}
       </div>
 
       {!reviewed && (
-        <p className="text-[11px] text-gray-500">
+        <p className="text-xs text-secondary">
           将由 <span className="font-medium">{configuredModelName}</span> 审查当前内容
           ——会把内容（**含小测答案与解析**）发给该厂商。
           结论只是另一家模型的判断，不是标准答案；它不执行代码，也看不到你的原始资料。
@@ -202,29 +215,29 @@ export default function GenerationReviewPanel({
       )}
 
       {error && (
-        <div className="text-xs bg-red-50 border border-red-200 text-red-600 rounded-lg px-3 py-2 flex items-start justify-between gap-2">
+        <Banner tone="danger">
           <span>❌ {error}（可重试）</span>
-        </div>
+        </Banner>
       )}
 
       {reviseError && (
-        <div className="text-xs bg-red-50 border border-red-200 text-red-600 rounded-lg px-3 py-2">
+        <Banner tone="danger">
           <span>❌ {reviseError}（可重试）</span>
-        </div>
+        </Banner>
       )}
 
       {reviewed && (
         <>
-          <p className="text-xs text-gray-700 whitespace-pre-wrap">
+          <p className="text-xs whitespace-pre-wrap text-secondary">
             {review?.summary || "（无总评）"}
           </p>
 
           {verdict === "fail" && failHint && (
-            <p className="text-xs text-red-600">{failHint}</p>
+            <p className="text-xs text-danger">{failHint}</p>
           )}
 
           {sorted.length === 0 ? (
-            <p className="text-xs text-gray-500">未发现可定位的问题。</p>
+            <p className="text-xs text-secondary">未发现可定位的问题。</p>
           ) : (
             <div className="space-y-1.5">
               {others.map((issue, i) => (
@@ -234,14 +247,15 @@ export default function GenerationReviewPanel({
               {correctness.length > 0 &&
                 (collapseCorrectness ? (
                   <div className="space-y-1.5">
-                    <button
+                    <Button
+                      variant="secondary"
+                      size="sm"
                       onClick={() => setShowCorrectness((v) => !v)}
-                      className="text-xs px-2 py-1 rounded border border-gray-300 text-gray-600 hover:bg-gray-50"
                     >
                       {showCorrectness
                         ? "隐藏正确性疑问"
                         : `${correctness.length} 条正确性疑问（可能剧透答案，展开前请先自己作答）`}
-                    </button>
+                    </Button>
                     {showCorrectness &&
                       correctness.map((issue, i) => (
                         <IssueItem key={`c${i}`} issue={issue} />
@@ -256,13 +270,13 @@ export default function GenerationReviewPanel({
           )}
 
           {canRevise && (
-            <p className="text-[11px] text-gray-500">
+            <p className="text-xs text-secondary">
               「按审查意见修订」会把当前内容与问题清单发回**生成模型**重写（不是审查模型）；
               修订后本清单会被清空，请重新审查确认。
             </p>
           )}
 
-          <p className="text-[11px] text-gray-400">
+          <p className="text-xs text-muted">
             结论仅供参考，不影响学习与小测门控；采纳与否由你决定。
           </p>
         </>

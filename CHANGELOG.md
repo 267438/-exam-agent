@@ -13,7 +13,7 @@
 > | 必填字段 | 日期、范围、动机、改动、验证证据、遗留/风险 |
 > | 验证要求 | 每条改动必须写出**可复现的验证命令与实际输出**，不接受「应该没问题」 |
 
-**最近更新：** 2026-09-16　|　**当前阶段：** 用户登录与多用户数据隔离**已落地实现并全量验证通过**（CHG-010）；本地开发环境已可正常起前后端（CHG-014），并新增根目录 `start.bat` 一键启动（CHG-016）；新增独立「自定义课程」模块（CHG-015）；新增跨库并入账号的 `scripts/import_user.py`（CHG-018）。CHG-021 已把平台课门控对齐到服务端、修好对话 SSE 错误被吞。密钥以 `backend/.env` 为准（CHG-019）；历史提交泄露问题见 CHG-013，须在控制台确认旧 Key 已吊销。CHG-022 修好了 `start.bat` 被改回 LF 后一跑即炸的问题，并加 `.gitattributes` 从机制上锁死 CRLF。CHG-026 新增「生成内容 AI 审查」：由第二家模型审查大纲 / 讲义 / Day N+1，结论仅建议、不门控（3 张表新增 9 个 `ai_*` 列，部署需 `sync_schema`；`REVIEW_LLM_*` 未配置时按钮不渲染、接口 503）。CHG-028 修好了自定义课并发 GET 讲义时 `custom_course_progress` 唯一约束 500。CHG-029 修好了自定义课看板 `LessonPanel` / `QuizPanel` 兄弟 key 撞 `0` 的控制台警告。CHG-030 学习体验优化包：`/` 改为真正的首页仪表盘（各页加「返回首页」）；小测须「读满预计时长 + 滑到讲义底部」才显示题目；通过后弹框确认才进入下一天；通过小测后**后台预生成**下一课（复用既有生成入口与门控，GET 仍只读）。
+**最近更新：** 2026-09-16　|　**当前阶段：** 用户登录与多用户数据隔离**已落地实现并全量验证通过**（CHG-010）；本地开发环境已可正常起前后端（CHG-014），并新增根目录 `start.bat` 一键启动（CHG-016）；新增独立「自定义课程」模块（CHG-015）；新增跨库并入账号的 `scripts/import_user.py`（CHG-018）。CHG-021 已把平台课门控对齐到服务端、修好对话 SSE 错误被吞。密钥以 `backend/.env` 为准（CHG-019）；历史提交泄露问题见 CHG-013，须在控制台确认旧 Key 已吊销。CHG-022 修好了 `start.bat` 被改回 LF 后一跑即炸的问题，并加 `.gitattributes` 从机制上锁死 CRLF。CHG-026 新增「生成内容 AI 审查」：由第二家模型审查大纲 / 讲义 / Day N+1，结论仅建议、不门控（3 张表新增 9 个 `ai_*` 列，部署需 `sync_schema`；`REVIEW_LLM_*` 未配置时按钮不渲染、接口 503）。CHG-028 修好了自定义课并发 GET 讲义时 `custom_course_progress` 唯一约束 500。CHG-029 修好了自定义课看板 `LessonPanel` / `QuizPanel` 兄弟 key 撞 `0` 的控制台警告。CHG-030 学习体验优化包：`/` 改为真正的首页仪表盘（各页加「返回首页」）；小测须「读满预计时长 + 滑到讲义底部」才显示题目；通过后弹框确认才进入下一天；通过小测后**后台预生成**下一课（复用既有生成入口与门控，GET 仍只读）。CHG-032 前端设计系统落地（**纯前端**）：globals.css 用 Tailwind v4 `@theme` 定义全套设计 token 并删除暗色媒体查询陷阱、字体统一 Geist；新增手写零依赖 UI 原语 `components/ui/`（Button / Card / Badge / Banner / Input / Textarea / FieldError / PageHeader / Spinner / ConfirmModal）；新增全局顶栏骨架 `components/layout/`（AppShell 的 standard / immersive 两模式 + TopNav 五模块导航）；32 个文件全量换成语义 token 类（裸色号清零），两个看板左栏的全局导航与登出块（与新顶栏重复）一并移除，`HomeLink` / `LogoutButton` 已删除。
 
 ---
 
@@ -131,6 +131,7 @@ exam-agent/
 | **P5** | **用户登录与多用户数据隔离**（13 个隔离风险点 L1-L13 全部修复） | ✅ **已落地实现并验证通过**（CHG-010） |
 | **P6** | **自定义课程**：主题出大纲 → 确认 → 按天生成讲义与小测 → 2/3 解锁 → 本课问答 | ✅ **已落地实现并验证通过**（CHG-015） |
 | **P7** | **生成内容 AI 审查**：第二家模型审查大纲 / 讲义 / Day N+1（仅建议，不门控） | ✅ 一期完成（CHG-026）；**按意见修订**手动闭环已落地（CHG-027）；自动/批量审查、讲义整单重生成留待二期 |
+| **P8** | **前端设计系统（视觉统一）**：设计 token + 手写零依赖 UI 原语 + 全局顶栏骨架 | ✅ **已落地并全量替换**（CHG-032，纯前端；依据 `docs/specs/2026-09-16-frontend-design-system-design.md`）。暗色模式、组件库引入、看板信息架构重排明确不做 |
 
 > ✅ **系统现已支持多用户**：每个账号拥有独立的学习进度、小测成绩、错题、复习调度与私有资料。
 > CHG-010 审计并修复了 13 个风险点（含错题本按 ID 越权、检索索引跨用户泄漏、`ingest --rebuild` 抹数据等）。
@@ -145,6 +146,9 @@ exam-agent/
 >    `no column named outline_ai_review`）。
 > 4. **生成内容 AI 审查需要 `REVIEW_LLM_*` 三项**（独立厂商，见 CHG-026）。缺省留空即可：
 >    审查接口返回 503、前端**不渲染**「AI 审查」按钮，**不阻断后端启动**，也无需回退代码。
+> 5. **CHG-032 是纯前端改造**：部署只需重新构建前端（`npm run build`），
+>    **不需要跑 `sync_schema`、不需要新增任何配置项**。唯一改动的是 `frontend/app/globals.css`
+>    的 token 与各页面样式。前端本地验证命令见该条目「验证证据」。
 >
 > ⚠️ 历史数据已迁移：原 `default` 用户的数据归属到账号 **`huxiaodong`**（密码需重新设置/已由迁移脚本设置）。
 >
@@ -153,6 +157,82 @@ exam-agent/
 ---
 
 ## 三、改动日志（倒序）
+
+### CHG-032 — 前端设计系统落地：设计 token + 手写零依赖 UI 原语 + 全局顶栏骨架
+
+| 项 | 内容 |
+|---|---|
+| **日期** | 2026-09-16 |
+| **范围** | **纯前端**（`frontend/` 共 32 个文件改动 + 13 个新增 + 3 个删除）。**后端零改动，无数据模型 / API 契约 / 配置项变更**。依据 `docs/specs/2026-09-16-frontend-design-system-design.md`（已逐节确认） |
+| **动机** | 前端功能健康但视觉层无系统性：① `globals.css` 只有 2 个颜色变量，`text-gray-*` 散落 314 处、`rounded-*` 194 处、`font-*` 118 处；② 无 UI 原语，`<button>` 在 20+ 文件手写 50+ 次 className，共享组件只有 ConfirmModal；③ `prefers-color-scheme: dark` 只改背景不改组件，系统暗色用户看到黑底混浅色组件；④ body 实际用 Arial，`--font-sans` 却指向 Geist；⑤ 无全局导航，页面间只能靠 CHG-030 加的「返回首页」链接 |
+| **改动** | ① **设计 token**（`app/globals.css`）：用 Tailwind v4 `@theme` 定义 primary / primary-hover / primary-subtle / primary-border / ink / secondary / muted / page / surface / subtle / hover / line / line-strong / success(-strong/-subtle/-border) / warning(-*) / danger(-*)；**删除暗色媒体查询与 body 的 Arial**，字体统一走 `--font-sans`（Geist）。② **UI 原语**（新增 `components/ui/`，手写零依赖）：`Button`（primary/secondary/ghost/danger + 补充 danger-ghost/warning；sm/md + loading）、`Card`、`Badge`（neutral/blue/green/red/amber）、`Banner`（neutral/info/success/danger + 可选关闭）、`Input`、`Textarea`、`FieldError`、`PageHeader`、`Spinner`、`cn.ts`；`ConfirmModal` 从 `components/` 移入并换 token。③ **全局骨架**（新增 `components/layout/`）：`AppShell`（standard / immersive 两模式，`/login` `/register` 直通 children）包在根 `layout.tsx` 的 body 内（根 layout 仍是 Server Component，metadata 导出能力不变）；`TopNav` 56px 顶栏 = Logo + 5 项主导航（`usePathname` 高亮）+ 用户名 + 退出。④ **全量替换**：32 个文件换用 token 与原语；两个看板根容器 `h-screen`→`h-full`；删除 `components/HomeLink.tsx`、`components/LogoutButton.tsx`（职责被顶栏吸收） |
+
+**四步渐进（每步独立可验证，对应设计文档第六节）**
+
+| 步 | 内容 |
+|---|---|
+| 1 | token + 原语（不动任何页面） |
+| 2 | AppShell/TopNav 接入根 layout；看板 `h-screen`→`h-full` |
+| 3 | 逐页替换原语：登录注册 → 首页 → 课程列表/新建 → 错题本 → 对话 → 两个看板内部面板 |
+| 4 | 清理：删 HomeLink / LogoutButton；全局 grep 无裸色号残留 |
+
+**关键设计/取舍（含对文档的 4 处偏离，均已逐条说明理由）**
+
+- **[偏离 1 · 已与用户确认] 正文主字色叫 `text-ink` 而非文档写的 `text-primary`。** Tailwind v4 中 `text-primary` 只能解析到 `--color-primary`，而该 token 是蓝（主 CTA）。文档 4.1 同时要 `primary`(蓝) 与 `text-primary`(gray-900) 在框架层不可能并存，故 gray-900 命名为 `--color-ink` → `text-ink`。
+- **[偏离 2] 补一档 `--color-primary-border`（blue-200）。** 文档未列，但浅蓝面板（判分结果区等）只有底色没有描边会与页面几乎融为一体。
+- **[偏离 3] Button 补 `danger-ghost` / `warning` 两个变体。** 文档只列四档，但 `cn()` 只做拼接、**不做类名冲突消解**：用 `className="text-danger"` 覆盖 `ghost` 的 `text-secondary` 属同组属性冲突，谁生效取决于 Tailwind 生成顺序，不可靠。列表内删除、按审查意见修订这两类高频语义因此固化为变体。同理，所有原语调用点都**不再用 className 覆盖同组属性**（如 `px-*`/`w-*`），需要限宽时用外层容器。
+- **[偏离 4] 两个看板的左栏删掉了「全局导航 + 用户名/登出」块。** 文档 §3.5 要求看板「双轴结构一行不动」，此处严格指 `aside + main overflow-y-auto` 的双轴——该结构确未改动。但侧栏里那四五个全局导航项与登出块在新顶栏下**各出现两次**，且原代码注释明确写着「放在侧栏而不是页面顶部，是因为本页根容器是 h-screen、上方插 header 会把正文挤出视口」——这个理由随 AppShell 落地已不成立。故一并移除，保留看板自身的标题/进度/大纲/提问/收起。
+- **standard 模式页去掉了自带左栏。** 错题本列表/详情、课程列表、新建课程、对话页原先各自有一份左侧全局导航（`w-60`/`w-64` + 手写高亮），按文档 §3.2 统一收敛为 `mx-auto max-w-5xl px-4 py-8` 居中容器，导航交给顶栏。这是「全局导航」这个决策的必然结果，不是额外改版。
+- **对话页保留 `h-[70vh]` 面板。** standard 模式下文档级滚动会把输入框推走；用一个定高面板让消息区内部滚动、输入框常驻，兼顾文档要求与可用性。
+- **内容块类型标签一律改中性灰。** 原先 review/knowledge/exercise/strategy 用琥珀/蓝/紫/绿四色区分，违反文档 4.1 的色彩纪律（蓝只给主 CTA 与选中态、绿红琥珀只给判分与状态），故统一 `Badge tone="neutral"`，靠文字区分类型。
+- **「绿色」不再用作按钮色。** `确认生效`（生成面板）、`确认开课`（草稿大纲）、`进入 Day N`（自定义课小测）原为实心绿，现改 `variant="primary"`；绿色只保留在状态徽标与判分反馈上。
+- **`text-white` 保留**：设计 token 里没有「反白字」这一档（白字只出现在实心主色/危险色按钮上），未为它单独造 token。
+- **D17 双轴保护已按文档 §3.5 核对**：immersive 仅外层 `flex h-screen flex-col` + `<main className="flex min-h-0 flex-1">`，看板内 `aside`（`shrink-0`，不滚动）与 `main`（唯一页面级 `overflow-y-auto`）一行未动。`useReadingGate` 的滚动监听在 `document` 捕获阶段、用 `getBoundingClientRect()` + `window.innerHeight` 判「到底」，不依赖具体滚动容器，顶栏 56px 不改变其判据（滚动容器底边仍与视口底边重合）。
+- **顺手修正**：对话页空态问候语原为硬编码「你好胡小冬！」，而系统自 CHG-010 起已支持多用户，改为「你好！我是你的专属考公助手。」。
+
+**验证证据：**
+
+```text
+$ cd frontend
+$ node ./node_modules/typescript/bin/tsc --noEmit
+  → 退出码 0，无错误
+$ node ./node_modules/next/dist/bin/next build
+  → ✓ Compiled successfully in 3.3s
+  → ✓ Generating static pages using 11 workers (14/14)
+  → 路由表与改造前一致（/review、/register 仍为静态预渲染）
+$ node --experimental-strip-types scripts/test-markdown-blocks.mjs
+  → ✅ 全部通过（4 篇真实笔记的标题数/顺序/表格/代码块全量校验）
+
+# token 确实生成了工具类（抽查产物 CSS，含变体前缀写法）
+$ grep -c "\.text-ink{" .next/static/chunks/*.css                   → 1
+$ grep -c "\.bg-primary{" .next/static/chunks/*.css                 → 1
+$ grep -c "\.border-primary-border{" .next/static/chunks/*.css      → 1
+$ grep -c "prefers-color-scheme" .next/static/chunks/*.css          → 0（暗色陷阱已删除）
+
+# 裸色号残留检查（允许 Markdown 代码高亮等特例，本次无特例）
+$ grep -rn -E '\-(gray|slate|zinc|stone|neutral)-[0-9]' app components services types hooks   → 无输出
+$ grep -rn -E '\b(bg|text|border)-(blue|red|green|amber|yellow|orange|purple|pink)-[0-9]' app components → 无输出
+$ grep -rn -E 'rounded-(xl|2xl)' app components          → 无输出
+$ grep -rn -E 'font-(bold|extrabold|black)' app components → 无输出
+$ grep -rn 'HomeLink\|LogoutButton' app components       → 无引用（两文件已删除）
+
+# ESLint：改造后问题数下降（基线 26 → 22）
+$ cd .. && git stash push -- frontend && cd frontend && node ./node_modules/eslint/bin/eslint.js . | tail -1
+  → ✖ 26 problems (25 errors, 1 warning)     ← 改造前基线
+$ cd .. && git stash pop && cd frontend && node ./node_modules/eslint/bin/eslint.js . | tail -1
+  → ✖ 22 problems (21 errors, 1 warning)
+  余下 21 个 error 全是 `react-hooks/set-state-in-effect` 与 `react-hooks/refs`
+  （`hooks/useReadingGate.ts` 等**未改动文件**同样报，属既有模式），
+  1 个 warning 是 `app/api/proxy/[...path]/route.ts` 未使用的 `NextResponse`，均非本次引入。
+```
+
+**遗留/风险：**
+
+- **未做像素级视觉回归**（项目无截图基线）。文档 §7 列的六场景人工走查（登录 / 首页 / 看板 / 判分 / 弹框 / 横幅）**尚未在浏览器里执行**；D17 双轴与阅读门禁进度条只在代码层核对（理由见上），需人工确认「提问侧栏不随正文滚走」。
+- **`node scripts/test-markdown-blocks.mjs` 在本机直接跑会报 `ERR_UNKNOWN_FILE_EXTENSION`**：脚本 `import` 的是 `.ts`，本机 Node 22.17 需显式加 `--experimental-strip-types`。属既有环境问题（该脚本与 `markdownBlocks.ts` 本次均未改动），上面已用带 flag 的命令取得真实输出。
+- 生成面板的「确认生效」由绿色改为主色蓝后，与同排的「重新生成」（secondary）主次关系更明确，但与「生成 Day N」（同为 primary）在同屏出现时会有两个实心蓝按钮；后续若觉得吵，可考虑给「生成」降一档。
+- 顶栏导航 5 项在窄屏下横向滚动而非折叠（文档 §8 明确不做移动端专项适配）。
+- `AppShell` 依赖 `usePathname` 判定模式；`proxy.ts` 只有 302 重定向、无 rewrite，因此不存在 Next 文档里「rewrite 导致 usePathname 水合不一致」的风险（已核对）。
 
 ### CHG-031 — 小测作答区视觉层级整顿：主 CTA 强化、门禁横幅弱化、「重新生成」降权并加二次确认
 

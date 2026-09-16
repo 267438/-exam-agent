@@ -12,20 +12,16 @@
  *
  * 布局约定（AGENTS.md 第 6 条 / CHG-009）：本组件**不引入页面级滚动容器**，
  * 滚动一律交给 /ai-learning 的 main。
+ *
+ * 视觉（CHG-032）：改成 Card/token；内容块标签统一中性灰（蓝色只留给主 CTA）。
  */
 
 import { useState } from "react";
 
+import Badge from "@/components/ui/Badge";
+import Button from "@/components/ui/Button";
 import MarkdownView from "@/components/ai-learning/MarkdownView";
 import { GeneratedDay } from "@/types/aiLearning";
-
-/** 各内容块的配色语义（与 LessonPanel 保持一致） */
-const SECTION_STYLE: Record<string, string> = {
-  review: "bg-amber-50 text-amber-700 border-amber-200",
-  knowledge: "bg-blue-50 text-blue-700 border-blue-200",
-  exercise: "bg-purple-50 text-purple-700 border-purple-200",
-  strategy: "bg-green-50 text-green-700 border-green-200",
-};
 
 const SECTION_LABEL: Record<string, string> = {
   review: "复习衔接",
@@ -62,25 +58,16 @@ export default function GeneratedDayReview({ data }: { data: GeneratedDay }) {
   return (
     <div className="space-y-2">
       {blocks.map((block) => (
-        <div key={block.key} className="border border-gray-200 rounded-lg">
-          <div className="px-3 py-2 border-b border-gray-100 bg-gray-50 rounded-t-lg flex flex-wrap items-center gap-2">
-            <span
-              className={`text-[11px] px-1.5 py-0.5 rounded border ${
-                SECTION_STYLE[block.type] ?? "bg-gray-50 text-gray-600 border-gray-200"
-              }`}
-            >
-              {SECTION_LABEL[block.type] ?? block.type}
-            </span>
-            <span className="text-sm font-medium text-gray-800">{block.title}</span>
+        <div key={block.key} className="overflow-hidden rounded-lg border border-line">
+          <div className="flex flex-wrap items-center gap-2 border-b border-line bg-subtle px-3 py-2">
+            <Badge tone="neutral">{SECTION_LABEL[block.type] ?? block.type}</Badge>
+            <span className="text-sm font-medium text-ink">{block.title}</span>
             {block.sub_types.length > 0 && (
               <span className="flex flex-wrap gap-1">
                 {block.sub_types.map((st) => (
-                  <span
-                    key={st}
-                    className="text-[10px] px-1.5 py-0.5 rounded bg-white border border-gray-200 text-gray-500"
-                  >
+                  <Badge key={st} tone="neutral">
                     {SUB_TYPE_LABEL[st] ?? st}
-                  </span>
+                  </Badge>
                 ))}
               </span>
             )}
@@ -92,37 +79,32 @@ export default function GeneratedDayReview({ data }: { data: GeneratedDay }) {
       ))}
 
       {/* 小测：审阅时需要看到答案与解析,便于人工把关；但默认折叠 */}
-      <div className="border border-gray-200 rounded-lg">
-        <div className="px-3 py-2 border-b border-gray-100 bg-gray-50 rounded-t-lg flex flex-wrap items-center justify-between gap-2">
-          <span className="text-sm font-medium text-gray-800">
-            📝 小测（{data.quiz.length} 题）
-          </span>
-          <button
-            onClick={() => setShowAnswers((v) => !v)}
-            className="text-xs px-2 py-1 rounded border border-gray-300 text-gray-600 hover:bg-white"
-          >
+      <div className="overflow-hidden rounded-lg border border-line">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-subtle px-3 py-2">
+          <span className="text-sm font-medium text-ink">📝 小测（{data.quiz.length} 题）</span>
+          <Button variant="secondary" size="sm" onClick={() => setShowAnswers((v) => !v)}>
             {showAnswers ? "隐藏答案与解析" : "显示答案与解析"}
-          </button>
+          </Button>
         </div>
-        <div className="px-3 py-3 space-y-4">
+        <div className="space-y-4 px-3 py-3">
           {!showAnswers && (
-            <p className="text-[11px] text-gray-500">
+            <p className="text-xs text-secondary">
               答案与解析默认隐藏——先自己判断，确认生效后再做题，门控才有意义。
             </p>
           )}
           {data.quiz.map((item, i) => (
             <div key={i} className="text-sm">
-              <p className="font-medium text-gray-800 mb-2 whitespace-pre-wrap">
+              <p className="mb-2 font-medium whitespace-pre-wrap text-ink">
                 {i + 1}. {item.question}
               </p>
-              <ul className="space-y-1 mb-2">
+              <ul className="mb-2 space-y-1">
                 {item.options.map((opt) => (
                   <li
                     key={opt.key}
-                    className={`px-2 py-1 rounded ${
+                    className={`rounded px-2 py-1 ${
                       showAnswers && opt.key === item.answer
-                        ? "bg-green-50 text-green-700 font-medium"
-                        : "text-gray-600"
+                        ? "bg-success-subtle font-medium text-success-strong"
+                        : "text-secondary"
                     }`}
                   >
                     {opt.key}. {opt.text}
@@ -131,9 +113,9 @@ export default function GeneratedDayReview({ data }: { data: GeneratedDay }) {
               </ul>
               {showAnswers && (
                 <>
-                  <p className="text-xs text-green-700">正确答案：{item.answer}</p>
+                  <p className="text-xs text-success-strong">正确答案：{item.answer}</p>
                   {item.explanation && (
-                    <p className="mt-1 text-xs text-gray-600 whitespace-pre-wrap">
+                    <p className="mt-1 text-xs whitespace-pre-wrap text-secondary">
                       解析：{item.explanation}
                     </p>
                   )}

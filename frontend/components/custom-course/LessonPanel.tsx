@@ -8,12 +8,18 @@
  * CHG-030：接入阅读门禁——「未通过的当前学习天」须在读满预计时长
  * 并滑动到底部后，小测面板才显示题目；门禁状态经 `onGateUpdate`
  * 上报给看板。已通过的天（复习回看）不设门禁。
+ *
+ * 视觉（CHG-032）：换 Card / Badge / Banner + token。
  */
 
 import { useEffect, useState } from "react";
 
 import MarkdownView from "@/components/ai-learning/MarkdownView";
 import { ReadingGateBadge } from "@/components/learning/ReadingGate";
+import Badge from "@/components/ui/Badge";
+import Banner from "@/components/ui/Banner";
+import Card from "@/components/ui/Card";
+import Spinner from "@/components/ui/Spinner";
 import { useReadingGate } from "@/hooks/useReadingGate";
 import type { ReadingGateState } from "@/hooks/useReadingGate";
 import { getLesson } from "@/services/customCourseService";
@@ -92,34 +98,24 @@ export default function LessonPanel({
   ]);
 
   return (
-    <section className="bg-white rounded-xl border border-gray-200 p-5">
-      <div className="flex items-baseline justify-between mb-3">
-        <h2 className="text-lg font-semibold text-gray-800">
-          📖 Day {day} 讲义{lesson?.day_title ? ` · ${lesson.day_title}` : ""}
-        </h2>
-      </div>
-
+    <Card title={`📖 Day ${day} 讲义${lesson?.day_title ? ` · ${lesson.day_title}` : ""}`}>
       {loading && (
-        <p className="text-sm text-gray-400 py-6 text-center">正在生成当天讲义，请稍候…</p>
+        <p className="flex items-center justify-center gap-2 py-6 text-sm text-muted">
+          <Spinner size="md" />
+          正在生成当天讲义，请稍候…
+        </p>
       )}
 
-      {error && (
-        <div className="text-sm bg-red-50 border border-red-200 text-red-600 rounded-lg px-3 py-2">
-          ❌ {error}
-        </div>
-      )}
+      {error && <Banner tone="danger">{error}</Banner>}
 
       {!loading && lesson && (
         <>
           {lesson.knowledge_points.length > 0 && (
             <div className="mb-4 flex flex-wrap gap-1.5">
               {lesson.knowledge_points.map((k, i) => (
-                <span
-                  key={i}
-                  className="text-[11px] px-2 py-0.5 rounded-full bg-blue-50 text-blue-600 border border-blue-200"
-                >
+                <Badge key={i} tone="neutral">
                   {k}
-                </span>
+                </Badge>
               ))}
             </div>
           )}
@@ -130,12 +126,12 @@ export default function LessonPanel({
           {gated ? (
             <ReadingGateBadge gate={gate} />
           ) : (
-            <p className="mt-4 text-xs text-gray-400">
+            <p className="mt-4 text-xs text-muted">
               读完后请在下方「📝 小测」完成练习 — 答对 2 题即可进入下一天。
             </p>
           )}
         </>
       )}
-    </section>
+    </Card>
   );
 }

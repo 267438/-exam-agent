@@ -5,25 +5,48 @@
  *
  * 注意：笔记原文不含标准答案，判分由后端对照该 Day 知识点原文执行，
  * 因此界面上不会出现"正确答案"，只有判定结果与依据。
+ *
+ * 视觉（CHG-032）：判决配色收敛到 token（绿/琥珀/红只用于判分反馈），
+ * 按钮走 Button 原语——「提交判分 / 进入下一天」是主 CTA，「重做 / 再测一次」降权。
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import DayGenerationPanel from "@/components/ai-learning/DayGenerationPanel";
 import { buildDayOptions } from "@/components/ai-learning/dayOptions";
-import ConfirmModal from "@/components/ConfirmModal";
 import { QuizGateLocked } from "@/components/learning/ReadingGate";
+import Badge from "@/components/ui/Badge";
+import Banner from "@/components/ui/Banner";
+import Button from "@/components/ui/Button";
+import Card from "@/components/ui/Card";
+import ConfirmModal from "@/components/ui/ConfirmModal";
+import Spinner from "@/components/ui/Spinner";
+import Textarea from "@/components/ui/Textarea";
 import type { ReadingGateState } from "@/hooks/useReadingGate";
 import { getQuiz, submitQuiz } from "@/services/aiLearningService";
 import { QuizGradeItem, QuizResponse, QuizSubmitResponse } from "@/types/aiLearning";
 
-/** 判定结果对应的配色 */
-const JUDGEMENT_STYLE: Record<string, string> = {
-  正确: "bg-green-50 border-green-200 text-green-800",
-  部分正确: "bg-amber-50 border-amber-200 text-amber-800",
-  错误: "bg-red-50 border-red-200 text-red-800",
-  无法判定: "bg-gray-50 border-gray-200 text-gray-600",
+/** 判定结果的语义色调 */
+const JUDGEMENT_TONES: Record<string, "green" | "amber" | "red" | "neutral"> = {
+  正确: "green",
+  部分正确: "amber",
+  错误: "red",
+  无法判定: "neutral",
 };
+
+/** 判定块的外观（按色调查表，避免 className 拼接冲突） */
+const JUDGEMENT_CLASS: Record<string, string> = {
+  green: "border-success-border bg-success-subtle text-success-strong",
+  amber: "border-warning-border bg-warning-subtle text-warning-strong",
+  red: "border-danger-border bg-danger-subtle text-danger-strong",
+  neutral: "border-line bg-subtle text-secondary",
+};
+
+/** 原生 select 的统一外观（本期不做 Select 原语） */
+const SELECT_CLASS =
+  "rounded-md border border-line-strong bg-surface px-1.5 py-0.5 text-xs text-secondary " +
+  "outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20 " +
+  "disabled:opacity-50";
 
 export default function QuizPanel({
   onSubmitted,
@@ -125,16 +148,16 @@ export default function QuizPanel({
   };
 
   return (
-    <section className="bg-white rounded-xl border border-gray-200 p-5">
-      {/* 头部：标题 + 唯一的功能控件（Day 切换）；静态信息收敛为标题下一行 meta 文本 */}
-      <div className="flex items-baseline justify-between">
-        <h2 className="text-lg font-semibold text-gray-800">📝 小测</h2>
-        {quiz && dayOptions.length > 1 && (
+    <Card
+      title="📝 小测"
+      actions={
+        quiz &&
+        dayOptions.length > 1 && (
           <select
             value={quiz.day}
             disabled={loading}
             onChange={(e) => loadQuiz(Number(e.target.value))}
-            className="text-xs border border-gray-300 rounded px-1.5 py-0.5 text-gray-600 bg-white disabled:opacity-50"
+            className={SELECT_CLASS}
             title="切换要练习的 Day"
           >
             {dayOptions.map((d) => (
@@ -143,45 +166,41 @@ export default function QuizPanel({
               </option>
             ))}
           </select>
-        )}
-      </div>
-      <p className="mt-0.5 mb-3 flex items-center gap-2 text-xs text-gray-400">
+        )
+      }
+    >
+      <p className="mb-3 flex items-center gap-2 text-xs text-muted">
         {quiz && (
           <>
             <span>
               Day {quiz.day} · {quiz.questions.length} 题
             </span>
-            {!quiz.all_done && (
-              <span className="text-[11px] px-1.5 py-0.5 rounded bg-blue-50 text-blue-600 border border-blue-200">
-                当前学习日
-              </span>
-            )}
+            {!quiz.all_done && <Badge tone="blue">当前学习日</Badge>}
           </>
         )}
       </p>
 
       {error && (
-        <div className="mb-3 flex items-start justify-between gap-2 text-sm bg-red-50 border border-red-200 text-red-600 rounded-lg px-3 py-2">
-          <span>❌ {error}</span>
-          <button onClick={() => setError(null)} className="shrink-0">
-            ×
-          </button>
-        </div>
+        <Banner tone="danger" className="mb-3" onDismiss={() => setError(null)}>
+          {error}
+        </Banner>
       )}
 
-      {loading && <p className="text-sm text-gray-400 py-4">加载中…</p>}
+      {loading && (
+        <p className="flex items-center gap-2 py-4 text-sm text-muted">
+          <Spinner size="md" />
+          加载中…
+        </p>
+      )}
 
       {/* 该天没有题目：区分「内容尚未就绪」与「该天本就无题」 */}
       {!loading &&
         quiz &&
         quiz.questions.length === 0 &&
         (quiz.generation_status === "active" ? (
-          <p className="text-sm text-gray-400 py-4">
+          <p className="py-4 text-sm text-muted">
             该 Day 暂无小测题目。
-            <button
-              onClick={() => loadQuiz()}
-              className="ml-2 text-blue-600 hover:underline"
-            >
+            <button onClick={() => loadQuiz()} className="ml-2 text-primary hover:underline">
               重新取题
             </button>
           </p>
@@ -194,19 +213,19 @@ export default function QuizPanel({
       {/* 已通过全部已生成的课程：转入「生成下一日」入口 */}
       {!loading && quiz?.all_done && quiz.day < 25 && (
         <div className="mb-3 space-y-2">
-          <div className="text-sm bg-green-50 border border-green-200 text-green-700 rounded-lg px-3 py-2">
-            🎉 你已通过全部已生成的课程（截至 Day {quiz.day}）。可先生成 Day{" "}
-            {quiz.day + 1} 继续学习，或先处理「到期复习」。
-          </div>
+          <Banner tone="success">
+            🎉 你已通过全部已生成的课程（截至 Day {quiz.day}）。可先生成 Day {quiz.day + 1}{" "}
+            继续学习，或先处理「到期复习」。
+          </Banner>
           <DayGenerationPanel day={quiz.day + 1} onActivated={handleGeneratedActivated} />
         </div>
       )}
 
       {/* 25 天全部通过 */}
       {!loading && quiz?.all_done && quiz.day >= 25 && (
-        <div className="mb-3 text-sm bg-green-50 border border-green-200 text-green-700 rounded-lg px-3 py-2">
+        <Banner tone="success" className="mb-3">
           🎉 25 天课程已全部通过，无需再生成新内容。
-        </div>
+        </Banner>
       )}
 
       {/* 阅读门禁未满足：题目区整体替换为锁定占位（CHG-030） */}
@@ -216,23 +235,21 @@ export default function QuizPanel({
 
       {!loading && quiz && quiz.questions.length > 0 && !quizLocked && (
         <>
-          {!quiz.all_done && (
-            <p className="text-xs text-gray-500 mb-4">{quiz.note}</p>
-          )}
+          {!quiz.all_done && <p className="mb-4 text-xs text-secondary">{quiz.note}</p>}
 
-          <ol className="space-y-4 mb-4">
+          <ol className="mb-4 space-y-4">
             {quiz.questions.map((q) => {
               const grade: QuizGradeItem | undefined = result?.items.find(
                 (it) => it.question_index === q.index,
               );
               return (
-                <li key={q.chunk_id} className="border border-gray-200 rounded-lg p-3">
-                  <div className="flex items-start gap-2 mb-2">
-                    <span className="shrink-0 text-xs font-mono px-1.5 py-0.5 rounded bg-gray-100 text-gray-600">
+                <li key={q.chunk_id} className="rounded-lg border border-line p-3">
+                  <div className="mb-2 flex items-start gap-2">
+                    <Badge tone="neutral" className="font-mono">
                       第 {q.index} 题
-                    </span>
+                    </Badge>
                   </div>
-                  <p className="text-[15px] leading-7 text-gray-900 whitespace-pre-wrap mb-3">
+                  <p className="mb-3 text-[15px] leading-7 whitespace-pre-wrap text-ink">
                     {q.content}
                   </p>
 
@@ -243,10 +260,10 @@ export default function QuizPanel({
                         return (
                           <label
                             key={opt.key}
-                            className={`flex items-start gap-2 text-sm rounded-lg px-3 py-2.5 cursor-pointer border-2 transition-colors ${
+                            className={`flex cursor-pointer items-start gap-2 rounded-lg border-2 px-3 py-2.5 text-sm transition-colors ${
                               chosen
-                                ? "border-blue-600 bg-blue-50/60"
-                                : "border-gray-200 bg-white hover:bg-gray-50"
+                                ? "border-primary bg-primary-subtle"
+                                : "border-line bg-surface hover:bg-subtle"
                             }`}
                           >
                             <input
@@ -260,9 +277,9 @@ export default function QuizPanel({
                                   [q.index]: opt.key,
                                 }))
                               }
-                              className="mt-0.5 h-4 w-4 accent-blue-600"
+                              className="mt-0.5 h-4 w-4 accent-primary"
                             />
-                            <span className="text-gray-800">
+                            <span className="text-ink">
                               <strong>{opt.key}.</strong> {opt.text}
                             </span>
                           </label>
@@ -270,7 +287,7 @@ export default function QuizPanel({
                       })}
                     </div>
                   ) : (
-                    <textarea
+                    <Textarea
                       value={answers[q.index] ?? ""}
                       disabled={!!result}
                       onChange={(e) =>
@@ -278,92 +295,89 @@ export default function QuizPanel({
                       }
                       placeholder="简答题：请写出你的答案与理由…"
                       rows={3}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-50"
                     />
                   )}
 
-                  {grade && (
-                    <div
-                      className={`mt-3 rounded-lg border p-3 text-sm ${
-                        JUDGEMENT_STYLE[grade.judgement] ??
-                        JUDGEMENT_STYLE["无法判定"]
-                      }`}
-                    >
-                      <p className="font-medium mb-1">
-                        判定：{grade.judgement}
-                        {grade.reason_type && grade.reason_type !== "无" && (
-                          <span className="ml-2 text-xs font-normal">
-                            （{grade.reason_type}）
-                          </span>
-                        )}
-                      </p>
-                      {grade.basis && (
-                        <p className="text-xs leading-relaxed mb-1">
-                          <strong>依据：</strong>
-                          {grade.basis}
-                        </p>
-                      )}
-                      {grade.correct_conclusion && (
-                        <p className="text-xs leading-relaxed">
-                          <strong>正确结论：</strong>
-                          {grade.correct_conclusion}
-                        </p>
-                      )}
-                    </div>
-                  )}
+                  {grade &&
+                    (() => {
+                      const tone = JUDGEMENT_TONES[grade.judgement] ?? "neutral";
+                      return (
+                        <div
+                          className={`mt-3 rounded-lg border p-3 text-sm ${JUDGEMENT_CLASS[tone]}`}
+                        >
+                          <p className="mb-1 font-medium">
+                            判定：{grade.judgement}
+                            {grade.reason_type && grade.reason_type !== "无" && (
+                              <span className="ml-2 text-xs font-normal">
+                                （{grade.reason_type}）
+                              </span>
+                            )}
+                          </p>
+                          {grade.basis && (
+                            <p className="mb-1 text-xs leading-relaxed">
+                              <strong>依据：</strong>
+                              {grade.basis}
+                            </p>
+                          )}
+                          {grade.correct_conclusion && (
+                            <p className="text-xs leading-relaxed">
+                              <strong>正确结论：</strong>
+                              {grade.correct_conclusion}
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })()}
                 </li>
               );
             })}
           </ol>
 
           {result ? (
-            <div className="rounded-lg bg-blue-50 border border-blue-200 p-4">
-              <p className="text-lg font-semibold text-blue-800 mb-1">
+            <div className="rounded-lg border border-primary-border bg-primary-subtle p-4">
+              <p className="mb-1 text-lg font-semibold text-ink">
                 得分：{result.score} / {result.total}
-                <span className="ml-3 text-sm font-normal text-blue-600">
+                <span className="ml-3 text-sm font-normal text-primary">
                   已判定 {result.judged} 题
                 </span>
               </p>
               {result.next_action && (
-                <p className="text-sm text-blue-700 mb-2">{result.next_action}</p>
+                <p className="mb-2 text-sm text-secondary">{result.next_action}</p>
               )}
-              <p className="text-xs text-blue-600">
+              <p className="text-xs text-secondary">
                 {result.persisted > 0
                   ? `已写入错题本 ${result.persisted} 条`
                   : "无新增错题"}
               </p>
               {result.persist_error && (
-                <p className="text-xs text-red-600 mt-1">
-                  ⚠️ 错题落库失败：{result.persist_error}
-                </p>
+                <p className="mt-1 text-xs text-danger">⚠️ 错题落库失败：{result.persist_error}</p>
               )}
-              <div className="mt-3 flex items-center gap-2">
-                {result.score >= result.total && result.day < 25 && (
-                <p className="text-xs text-blue-600 mb-2">
+
+              {result.score >= result.total && result.day < 25 && (
+                <p className="mt-2 text-xs text-secondary">
                   ⏳ 系统已在后台预生成 Day {result.day + 1} 的课程内容，进入后通常无需等待；
                   若仍在生成，页面会实时显示进度。
                 </p>
               )}
-              {result.next_day ? (
-                  <button
-                    onClick={() => setConfirmNextDay(result.next_day as number)}
-                    className="text-sm px-4 py-1.5 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors"
-                  >
+
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                {result.next_day ? (
+                  <Button onClick={() => setConfirmNextDay(result.next_day as number)}>
                     满分通过 · 进入 Day {result.next_day} →
-                  </button>
+                  </Button>
                 ) : (
-                  <span className="text-xs text-blue-600">
+                  <span className="text-xs text-secondary">
                     {result.score >= result.total
                       ? `已满分。Day ${result.day + 1} 的内容需要先生成并确认。`
                       : "未满分，按策略需先巩固本日内容。"}
                   </span>
                 )}
-                <button
+                <Button
+                  variant="secondary"
                   onClick={() => loadQuiz(result.next_day ?? undefined)}
-                  className="text-sm px-3 py-1.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
                 >
                   {result.next_day ? `重做 Day ${result.day}` : "再测一次"}
-                </button>
+                </Button>
               </div>
 
               {/* 满分通过但下一日没有内容：就地提供生成入口。
@@ -383,15 +397,15 @@ export default function QuizPanel({
             </div>
           ) : (
             <div className="flex items-center gap-3">
-              <button
+              <Button
+                loading={submitting}
+                disabled={!allAnswered}
                 onClick={handleSubmit}
-                disabled={submitting || !allAnswered}
-                className="px-5 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 title={allAnswered ? "" : "请先作答全部题目"}
               >
                 {submitting ? "判分中…" : "提交判分"}
-              </button>
-              <span className="text-xs text-gray-500">
+              </Button>
+              <span className="text-xs text-secondary">
                 已作答 {answeredCount} / {quiz.questions.length}
               </span>
             </div>
@@ -413,6 +427,6 @@ export default function QuizPanel({
           {result?.next_day ? "已就绪" : "正在后台生成"}，确认后将为你切换到新的一天。
         </p>
       </ConfirmModal>
-    </section>
+    </Card>
   );
 }

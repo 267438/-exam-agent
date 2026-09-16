@@ -1,13 +1,24 @@
 "use client";
 
+/**
+ * 智能对话窗口（CHG-032 换皮）。
+ *
+ * 骨架变化：原先自带左侧栏（全局导航 + 阶段/模块选择 + 清空）。
+ * 全局导航已由 AppShell 顶栏承担，阶段/模块/清空上移到 PageHeader 的 actions，
+ * 本页因此从整屏两栏变为 standard 模式的居中内容页。
+ *
+ * 对话面板固定 70vh 高：消息区独立滚动、输入框常驻面板底部，
+ * 这样既符合 standard 模式的居中容器，又不会让长对话把输入框推走。
+ */
+
 import { useState, useRef, useEffect, useCallback } from "react";
-import Link from "next/link";
 import { ChatMessage, ModuleType, StageType } from "@/types/chat";
 import { sendChatMessageStream } from "@/services/chatService";
+import Banner from "@/components/ui/Banner";
+import Button from "@/components/ui/Button";
+import PageHeader from "@/components/ui/PageHeader";
 import MessageList from "./MessageList";
 import ChatInput from "./ChatInput";
-import HomeLink from "@/components/HomeLink";
-import LogoutButton from "@/components/LogoutButton";
 
 const MODULES: ModuleType[] = [
   "通用",
@@ -18,6 +29,11 @@ const MODULES: ModuleType[] = [
   "大模型学习",
 ];
 const STAGES: StageType[] = ["基础学习", "强化刷题", "冲刺模考", "申论专项"];
+
+/** 原生 select 的统一外观（本期不做 Select 原语） */
+const SELECT_CLASS =
+  "rounded-md border border-line-strong bg-surface px-3 py-1.5 text-sm text-ink " +
+  "outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20";
 
 export default function ChatWindow() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -70,96 +86,59 @@ export default function ChatWindow() {
   };
 
   return (
-    <div className="flex h-screen bg-gray-50">
-      {/* 侧边栏 */}
-      <aside className="w-64 bg-white border-r border-gray-200 flex flex-col p-4 gap-4">
-        <h1 className="text-xl font-bold text-gray-800">📚 考公 Agent</h1>
-        <hr className="border-gray-200" />
+    <div className="space-y-5">
+      <PageHeader
+        title="智能对话"
+        description={`当前策略：${stage} · ${module}`}
+        actions={
+          <>
+            <select
+              value={stage}
+              onChange={(e) => setStage(e.target.value as StageType)}
+              className={SELECT_CLASS}
+              aria-label="备考阶段"
+            >
+              {STAGES.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+            <select
+              value={module}
+              onChange={(e) => setModule(e.target.value as ModuleType)}
+              className={SELECT_CLASS}
+              aria-label="对话模块"
+            >
+              {MODULES.map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
+            </select>
+            <Button variant="secondary" size="sm" onClick={handleClear}>
+              清空对话
+            </Button>
+          </>
+        }
+      />
 
-        <nav className="flex flex-col gap-2">
-          <HomeLink className="block px-4 py-2 text-sm text-gray-600 rounded-lg hover:bg-gray-100 transition-colors" />
-          <span className="px-4 py-2 text-sm text-blue-600 bg-blue-50 rounded-lg font-medium">
-            💬 智能对话
-          </span>
-          <Link
-            href="/review"
-            className="px-4 py-2 text-sm text-gray-600 rounded-lg hover:bg-gray-100 transition-colors"
-          >
-            📝 错题本
-          </Link>
-          <Link
-            href="/ai-learning"
-            className="px-4 py-2 text-sm text-gray-600 rounded-lg hover:bg-gray-100 transition-colors"
-          >
-            🧠 大模型学习
-          </Link>
-          <Link
-            href="/courses"
-            className="px-4 py-2 text-sm text-gray-600 rounded-lg hover:bg-gray-100 transition-colors"
-          >
-            🎓 自定义课程
-          </Link>
-        </nav>
+      {error && (
+        <Banner tone="danger" onDismiss={() => setError(null)}>
+          {error}
+        </Banner>
+      )}
 
-        <div>
-          <label className="block text-sm font-medium text-gray-600 mb-1">备考阶段</label>
-          <select
-            value={stage}
-            onChange={(e) => setStage(e.target.value as StageType)}
-            className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-          >
-            {STAGES.map((s) => (
-              <option key={s} value={s}>{s}</option>
-            ))}
-          </select>
-        </div>
-
-        <div>
-          <label className="block text-sm font-medium text-gray-600 mb-1">对话模块</label>
-          <select
-            value={module}
-            onChange={(e) => setModule(e.target.value as ModuleType)}
-            className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-          >
-            {MODULES.map((m) => (
-              <option key={m} value={m}>{m}</option>
-            ))}
-          </select>
-        </div>
-
-        <hr className="border-gray-200" />
-
-        <button
-          onClick={handleClear}
-          className="px-4 py-2 text-sm text-red-600 border border-red-200 rounded-lg hover:bg-red-50 transition-colors"
-        >
-          🗑️ 清空对话
-        </button>
-
-        <div className="mt-auto text-xs text-gray-400 space-y-2">
-          <p>胡小冬的专属考公助手</p>
-          <p>当前：{stage} · {module}</p>
-          <LogoutButton className="text-xs text-gray-500 hover:text-red-600 transition-colors" />
-        </div>
-      </aside>
-
-      {/* 聊天主区域 */}
-      <main className="flex-1 flex flex-col">
+      {/* 对话面板：消息区内部滚动，输入框常驻面板底部 */}
+      <div className="flex h-[70vh] min-h-0 flex-col overflow-hidden rounded-lg border border-line bg-surface">
         <MessageList
           messages={messages}
           isLoading={isLoading}
           streamingText={streamingText}
         />
-
-        {error && (
-          <div className="mx-4 mb-2 px-4 py-2 bg-red-50 border border-red-200 rounded-lg text-red-600 text-sm">
-            ❌ {error}
-          </div>
-        )}
-
         <ChatInput onSend={handleSend} isLoading={isLoading} />
-        <div ref={bottomRef} />
-      </main>
+      </div>
+      <div ref={bottomRef} />
     </div>
   );
 }

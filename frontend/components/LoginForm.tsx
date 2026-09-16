@@ -5,6 +5,8 @@
  * 该 hook 在静态预渲染时需要 Suspense 边界，否则 `next build` 会直接失败
  * （Next.js 16 的 missing-suspense-with-csr-bailout）。
  * 由 Server Component 解析 searchParams 更直接，也避免整页退化为客户端渲染。
+ *
+ * 视觉（CHG-032）：表单控件全部换用 `components/ui` 原语。
  */
 
 "use client";
@@ -12,6 +14,13 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+
+import Button from "@/components/ui/Button";
+import FieldError from "@/components/ui/FieldError";
+import Input from "@/components/ui/Input";
+
+/** 字段标签的统一外观 */
+const LABEL_CLASS = "block text-sm font-medium text-secondary";
 
 export default function LoginForm({ nextPath }: { nextPath: string }) {
   const router = useRouter();
@@ -62,34 +71,30 @@ export default function LoginForm({ nextPath }: { nextPath: string }) {
     }
   }
 
-  const inputClass =
-    "mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none " +
-    "focus:border-slate-500 focus:ring-1 focus:ring-slate-500";
-
   return (
     <>
       <form onSubmit={handleSubmit} className="mt-6 space-y-4">
         <div>
-          <label htmlFor="username" className="block text-sm font-medium text-slate-700">
+          <label htmlFor="username" className={LABEL_CLASS}>
             用户名
           </label>
-          <input
+          <Input
             id="username"
             name="username"
             autoComplete="username"
             value={username}
             onChange={(e) => setUsername(e.target.value)}
             required
-            className={inputClass}
+            className="mt-1"
             placeholder="请输入用户名"
           />
         </div>
 
         <div>
-          <label htmlFor="password" className="block text-sm font-medium text-slate-700">
+          <label htmlFor="password" className={LABEL_CLASS}>
             密码
           </label>
-          <input
+          <Input
             id="password"
             name="password"
             type="password"
@@ -97,31 +102,22 @@ export default function LoginForm({ nextPath }: { nextPath: string }) {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             required
-            className={inputClass}
+            className="mt-1"
             placeholder="请输入密码"
           />
         </div>
 
-        {error && (
-          <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
-            {error}
-          </p>
-        )}
+        <FieldError>{error}</FieldError>
 
-        <button
-          type="submit"
-          disabled={submitting}
-          className="w-full rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white
-                     transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-60"
-        >
+        <Button type="submit" className="w-full" loading={submitting}>
           {submitting ? "登录中…" : "登录"}
-        </button>
+        </Button>
       </form>
 
       {registrationOpen && (
-        <p className="mt-6 text-center text-sm text-slate-500">
+        <p className="mt-6 text-center text-sm text-secondary">
           还没有账号？
-          <Link href="/register" className="ml-1 font-medium text-slate-900 underline">
+          <Link href="/register" className="ml-1 font-medium text-primary underline">
             注册
           </Link>
         </p>

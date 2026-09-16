@@ -1,5 +1,10 @@
 "use client";
 
+/**
+ * 消息列表（CHG-032 换皮）：气泡改用设计 token；
+ * 空态问候语去掉硬编码的用户名（系统已支持多用户，见 CHG-010）。
+ */
+
 import { ChatMessage } from "@/types/chat";
 
 interface MessageListProps {
@@ -11,28 +16,30 @@ interface MessageListProps {
 export default function MessageList({ messages, isLoading, streamingText }: MessageListProps) {
   if (messages.length === 0 && !streamingText) {
     return (
-      <div className="flex-1 flex items-center justify-center text-gray-400 p-8">
+      <div className="flex flex-1 items-center justify-center p-8 text-muted">
         <div className="text-center">
-          <p className="text-4xl mb-4">📚</p>
-          <p className="text-lg font-medium">你好胡小冬！我是你的专属考公助手。</p>
-          <p className="mt-2 text-sm">你可以向我提问行测题目、申论材料、错题复盘，或者让我帮你制定学习计划。</p>
+          <p className="mb-4 text-4xl">📚</p>
+          <p className="text-lg font-medium text-ink">你好！我是你的专属考公助手。</p>
+          <p className="mt-2 text-sm">
+            你可以向我提问行测题目、申论材料、错题复盘，或者让我帮你制定学习计划。
+          </p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="flex-1 overflow-y-auto p-4 space-y-4">
+    <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
       {messages.map((msg, index) => (
         <div
           key={index}
           className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
         >
           <div
-            className={`max-w-[80%] px-4 py-3 rounded-2xl whitespace-pre-wrap leading-relaxed ${
+            className={`max-w-[80%] rounded-lg px-4 py-3 text-[15px] leading-7 whitespace-pre-wrap ${
               msg.role === "user"
-                ? "bg-blue-600 text-white rounded-br-md"
-                : "bg-gray-100 text-gray-800 rounded-bl-md"
+                ? "rounded-br-md bg-primary text-white"
+                : "rounded-bl-md bg-subtle text-ink"
             }`}
           >
             {msg.content}
@@ -43,9 +50,9 @@ export default function MessageList({ messages, isLoading, streamingText }: Mess
       {/* 流式输出中的助手消息 */}
       {streamingText && (
         <div className="flex justify-start">
-          <div className="max-w-[80%] px-4 py-3 rounded-2xl rounded-bl-md bg-gray-100 text-gray-800 whitespace-pre-wrap leading-relaxed">
+          <div className="max-w-[80%] rounded-lg rounded-bl-md bg-subtle px-4 py-3 text-[15px] leading-7 whitespace-pre-wrap text-ink">
             {streamingText}
-            <span className="inline-block w-1.5 h-4 ml-0.5 bg-blue-500 animate-pulse align-middle" />
+            <span className="ml-0.5 inline-block h-4 w-1.5 animate-pulse bg-primary align-middle" />
           </div>
         </div>
       )}
@@ -53,7 +60,7 @@ export default function MessageList({ messages, isLoading, streamingText }: Mess
       {/* 等待响应时的加载提示 */}
       {isLoading && !streamingText && (
         <div className="flex justify-start">
-          <div className="bg-gray-100 text-gray-800 px-4 py-3 rounded-2xl rounded-bl-md">
+          <div className="rounded-lg rounded-bl-md bg-subtle px-4 py-3 text-ink">
             <span className="inline-flex gap-1">
               <span className="animate-bounce" style={{ animationDelay: "0ms" }}>.</span>
               <span className="animate-bounce" style={{ animationDelay: "150ms" }}>.</span>

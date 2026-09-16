@@ -7,6 +7,9 @@
  *
  * 安全约定：全部渲染为 React 元素，**不使用 dangerouslySetInnerHTML**，
  * 因此笔记正文里的任意 HTML 都会被当作纯文本转义，无 XSS 面。
+ *
+ * 视觉（CHG-032）：正文配色改用设计 token；引用块由蓝改中性——
+ * 蓝色保留给主 CTA 与选中态。行内代码用「等宽 + 浅底」区分，不再用彩色。
  */
 
 import { ReactNode, useMemo } from "react";
@@ -28,16 +31,13 @@ function renderInline(text: string, keyPrefix: string): ReactNode[] {
 
     if (token.startsWith("**")) {
       nodes.push(
-        <strong key={key} className="font-semibold text-gray-900">
+        <strong key={key} className="font-semibold text-ink">
           {token.slice(2, -2)}
         </strong>,
       );
     } else if (token.startsWith("`")) {
       nodes.push(
-        <code
-          key={key}
-          className="px-1 py-0.5 rounded bg-gray-100 text-[0.85em] font-mono text-pink-600"
-        >
+        <code key={key} className="rounded bg-subtle px-1 py-0.5 font-mono text-[0.85em] text-ink">
           {token.slice(1, -1)}
         </code>,
       );
@@ -49,7 +49,7 @@ function renderInline(text: string, keyPrefix: string): ReactNode[] {
           href={link?.[2] ?? "#"}
           target="_blank"
           rel="noreferrer"
-          className="text-blue-600 hover:underline"
+          className="text-primary hover:underline"
         >
           {link?.[1] ?? token}
         </a>,
@@ -62,12 +62,12 @@ function renderInline(text: string, keyPrefix: string): ReactNode[] {
 }
 
 const HEADING_CLASS: Record<number, string> = {
-  1: "text-xl font-bold text-gray-900 mt-5 mb-2",
-  2: "text-lg font-bold text-gray-900 mt-5 mb-2",
-  3: "text-base font-semibold text-gray-800 mt-4 mb-2",
-  4: "text-sm font-semibold text-gray-800 mt-4 mb-2 pb-1 border-b border-gray-100",
-  5: "text-sm font-semibold text-gray-700 mt-3 mb-1",
-  6: "text-sm font-semibold text-gray-700 mt-3 mb-1",
+  1: "text-xl font-semibold text-ink mt-5 mb-2",
+  2: "text-lg font-semibold text-ink mt-5 mb-2",
+  3: "text-base font-semibold text-ink mt-4 mb-2",
+  4: "text-sm font-semibold text-ink mt-4 mb-2 pb-1 border-b border-line",
+  5: "text-sm font-semibold text-secondary mt-3 mb-1",
+  6: "text-sm font-semibold text-secondary mt-3 mb-1",
 };
 
 export default function MarkdownView({
@@ -80,7 +80,7 @@ export default function MarkdownView({
   const blocks = useMemo(() => parseMarkdown(content), [content]);
 
   return (
-    <div className={`text-sm leading-relaxed text-gray-700 ${className}`}>
+    <div className={`text-sm leading-relaxed text-secondary ${className}`}>
       {blocks.map((block, index) => {
         const key = `b${index}`;
         switch (block.kind) {
@@ -101,28 +101,28 @@ export default function MarkdownView({
 
           case "code":
             return (
-              <div key={key} className="my-3 rounded-lg border border-gray-200 overflow-hidden">
-                <div className="px-3 py-1 bg-gray-100 border-b border-gray-200">
-                  <span className="text-[10px] font-mono uppercase tracking-wide text-gray-500">
+              <div key={key} className="my-3 overflow-hidden rounded-lg border border-line">
+                <div className="border-b border-line bg-subtle px-3 py-1">
+                  <span className="font-mono text-[10px] tracking-wide text-muted uppercase">
                     {block.lang}
                   </span>
                 </div>
-                <pre className="overflow-x-auto px-3 py-2.5 bg-white text-xs leading-relaxed">
-                  <code className="font-mono text-gray-800">{block.lines.join("\n")}</code>
+                <pre className="overflow-x-auto bg-surface px-3 py-2.5 text-xs leading-relaxed">
+                  <code className="font-mono text-ink">{block.lines.join("\n")}</code>
                 </pre>
               </div>
             );
 
           case "table":
             return (
-              <div key={key} className="my-3 overflow-x-auto rounded-lg border border-gray-200">
+              <div key={key} className="my-3 overflow-x-auto rounded-lg border border-line">
                 <table className="w-full border-collapse text-xs">
                   <thead>
-                    <tr className="bg-gray-50">
+                    <tr className="bg-subtle">
                       {block.header.map((cell, ci) => (
                         <th
                           key={`${key}-h${ci}`}
-                          className="border-b border-gray-200 px-2.5 py-1.5 text-left font-semibold text-gray-700 whitespace-nowrap"
+                          className="border-b border-line px-2.5 py-1.5 text-left font-semibold whitespace-nowrap text-secondary"
                         >
                           {renderInline(cell, `${key}-h${ci}`)}
                         </th>
@@ -131,11 +131,11 @@ export default function MarkdownView({
                   </thead>
                   <tbody>
                     {block.rows.map((row, ri) => (
-                      <tr key={`${key}-r${ri}`} className={ri % 2 ? "bg-gray-50/60" : ""}>
+                      <tr key={`${key}-r${ri}`} className={ri % 2 ? "bg-subtle/60" : ""}>
                         {row.map((cell, ci) => (
                           <td
                             key={`${key}-r${ri}c${ci}`}
-                            className="border-b border-gray-100 px-2.5 py-1.5 align-top text-gray-700"
+                            className="border-b border-line px-2.5 py-1.5 align-top text-secondary"
                           >
                             {renderInline(cell, `${key}-r${ri}c${ci}`)}
                           </td>
@@ -151,7 +151,7 @@ export default function MarkdownView({
             return (
               <blockquote
                 key={key}
-                className="my-3 rounded-r-lg border-l-4 border-blue-200 bg-blue-50/60 px-3 py-2 text-gray-700"
+                className="my-3 rounded-r-lg border-l-4 border-line-strong bg-subtle px-3 py-2 text-secondary"
               >
                 {block.lines.map((ln, li) => (
                   <p key={`${key}-q${li}`} className="whitespace-pre-wrap">
@@ -177,7 +177,7 @@ export default function MarkdownView({
             );
 
           case "hr":
-            return <hr key={key} className="my-4 border-gray-200" />;
+            return <hr key={key} className="my-4 border-line" />;
 
           default:
             return (

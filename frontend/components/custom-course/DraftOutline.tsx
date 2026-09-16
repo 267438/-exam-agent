@@ -4,11 +4,16 @@
  * 草稿大纲预览：只读展示 + 确认开课 / 重新生成。
  *
  * 第一期不支持手改大纲；不满意则整体重新生成。
+ *
+ * 视觉（CHG-032）：换 Card / Button / Banner + token；
+ * 「确认开课」是主 CTA（绿只留给状态反馈，不用作按钮），「重新生成」降权为 secondary。
  */
 
 import { useState } from "react";
 
-import GenerationReviewPanel, {
+import Banner from "@/components/ui/Banner";
+import Button from "@/components/ui/Button";
+import Card from "@/components/ui/Card";import GenerationReviewPanel, {
   reviewErrorMessage,
 } from "@/components/generation-review/GenerationReviewPanel";
 import {
@@ -100,39 +105,41 @@ export default function DraftOutline({
   };
 
   return (
-    <section className="bg-white rounded-xl border border-gray-200 p-5">
-      <div className="flex items-start justify-between gap-3 mb-4">
-        <div>
-          <h2 className="text-lg font-semibold text-gray-800">📋 大纲预览</h2>
-          <p className="text-xs text-gray-500 mt-1">
-            确认后开始学习，资料与大纲将被冻结。第一期不支持修改，可重新生成。
-          </p>
-        </div>
-        <div className="flex gap-2 shrink-0">
-          <button
-            onClick={handleRegen}
+    <Card
+      title="📋 大纲预览"
+      actions={
+        <>
+          <Button
+            variant="secondary"
+            size="sm"
+            loading={busy === "regen"}
             disabled={!!busy}
-            className="px-3 py-1.5 text-sm border border-gray-300 text-gray-600 rounded-lg hover:bg-gray-50 disabled:opacity-50"
+            onClick={handleRegen}
           >
             {busy === "regen" ? "生成中…" : "重新生成"}
-          </button>
-          <button
-            onClick={handleConfirm}
+          </Button>
+          <Button
+            size="sm"
+            loading={busy === "confirm"}
             disabled={!!busy}
-            className="px-4 py-1.5 text-sm bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50"
+            onClick={handleConfirm}
           >
             {busy === "confirm" ? "确认中…" : "确认开课"}
-          </button>
-        </div>
-      </div>
+          </Button>
+        </>
+      }
+    >
+      <p className="mb-4 text-xs text-secondary">
+        确认后开始学习，资料与大纲将被冻结。第一期不支持修改，可重新生成。
+      </p>
 
       {error && (
-        <div className="mb-3 text-sm bg-red-50 border border-red-200 text-red-600 rounded-lg px-3 py-2">
-          ❌ {error}
-        </div>
+        <Banner tone="danger" className="mb-3">
+          {error}
+        </Banner>
       )}
 
-      <div className="flex flex-wrap items-center gap-2 mb-4 pb-3 border-b border-gray-100 text-xs text-gray-500">
+      <div className="mb-4 flex flex-wrap items-center gap-2 border-b border-line pb-3 text-xs text-secondary">
         <span>课程名：{detail.title}</span>
         <span>共 {detail.outline.total_days} 天</span>
         <span>难度：{detail.level}</span>
@@ -141,7 +148,7 @@ export default function DraftOutline({
 
       {/* AI 审查（CHG-026）：只出建议，不门控「确认开课」。
           大纲不含小测答案，因此正确性条目无需折叠。 */}
-      <div className="mb-4 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2.5">
+      <div className="mb-4 rounded-lg border border-line bg-subtle px-3 py-2.5">
         <GenerationReviewPanel
           review={detail.outline_ai_review}
           reviewedAt={detail.outline_ai_reviewed_at}
@@ -161,16 +168,16 @@ export default function DraftOutline({
 
       {/* 创建时填写的个性化信息——回显是为了让用户核对大纲的依据，便于修正后重新生成 */}
       {(detail.description || detail.learner_identity) && (
-        <div className="mb-4 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 text-xs text-gray-600 space-y-1">
+        <div className="mb-4 space-y-1 rounded-lg border border-line bg-subtle px-3 py-2 text-xs text-secondary">
           {detail.description && (
             <p>
-              <span className="text-gray-400">课程描述：</span>
+              <span className="text-muted">课程描述：</span>
               {detail.description}
             </p>
           )}
           {detail.learner_identity && (
             <p>
-              <span className="text-gray-400">自我身份：</span>
+              <span className="text-muted">自我身份：</span>
               {detail.learner_identity}
             </p>
           )}
@@ -179,16 +186,16 @@ export default function DraftOutline({
 
       <div className="space-y-2">
         {detail.outline.days.map((d) => (
-          <div key={d.day} className="border border-gray-200 rounded-lg px-3 py-2.5">
+          <div key={d.day} className="rounded-lg border border-line px-3 py-2.5">
             <div className="flex items-baseline gap-2">
-              <span className="shrink-0 text-xs font-mono text-gray-400">Day {d.day}</span>
-              <span className="text-sm font-medium text-gray-800">{d.title}</span>
-              <span className="ml-auto shrink-0 text-xs text-gray-400">
+              <span className="shrink-0 font-mono text-xs text-muted">Day {d.day}</span>
+              <span className="text-sm font-medium text-ink">{d.title}</span>
+              <span className="ml-auto shrink-0 text-xs text-muted">
                 约 {d.estimated_minutes} 分钟
               </span>
             </div>
             {d.objectives.length > 0 && (
-              <ul className="mt-1 ml-10 list-disc text-xs text-gray-600 space-y-0.5">
+              <ul className="mt-1 ml-10 list-disc space-y-0.5 text-xs text-secondary">
                 {d.objectives.map((o, i) => (
                   <li key={i}>{o}</li>
                 ))}
@@ -198,10 +205,11 @@ export default function DraftOutline({
         ))}
       </div>
 
+      {/* 模型假设是需要注意的生成物风险提示，故保留琥珀色（非提示横幅语义） */}
       {detail.assumptions.length > 0 && (
-        <div className="mt-4 text-xs bg-amber-50 border border-amber-200 text-amber-800 rounded-lg px-3 py-2">
-          <p className="font-medium mb-1">模型假设</p>
-          <ul className="list-disc ml-4 space-y-0.5">
+        <div className="mt-4 rounded-lg border border-warning-border bg-warning-subtle px-3 py-2 text-xs text-warning-strong">
+          <p className="mb-1 font-medium">模型假设</p>
+          <ul className="ml-4 list-disc space-y-0.5">
             {detail.assumptions.map((a, i) => (
               <li key={i}>{a}</li>
             ))}
@@ -210,10 +218,10 @@ export default function DraftOutline({
       )}
 
       {detail.follow_up_question && (
-        <p className="mt-3 text-xs text-gray-500">
+        <p className="mt-3 text-xs text-secondary">
           💡 想更精准？{detail.follow_up_question}
         </p>
       )}
-    </section>
+    </Card>
   );
 }

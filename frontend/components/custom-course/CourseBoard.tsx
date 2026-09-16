@@ -3,8 +3,9 @@
 /**
  * 自定义课程看板。
  *
- * 布局遵守 ADR D17 / CHG-009：根容器 `flex h-screen overflow-hidden`，
+ * 布局遵守 ADR D17 / CHG-009：根容器 `flex h-full overflow-hidden`，
  * 左侧栏常驻（大纲导航 + 教练提问），`main` 是唯一页面级 `overflow-y-auto`。
+ * 根容器高度由 AppShell 的 immersive 模式给出（CHG-032：由 `h-screen` 改为 `h-full`）。
  *
  * - status=draft：只渲染草稿大纲预览（确认 / 重新生成）。
  * - active|completed：左侧大纲导航 + 提问，右侧讲义 + 小测。
@@ -18,12 +19,14 @@ import DraftOutline from "@/components/custom-course/DraftOutline";
 import LessonPanel from "@/components/custom-course/LessonPanel";
 import OutlineNav from "@/components/custom-course/OutlineNav";
 import QuizPanel from "@/components/custom-course/QuizPanel";
-import HomeLink from "@/components/HomeLink";
-import LogoutButton from "@/components/LogoutButton";
 import type { ReadingGateState } from "@/hooks/useReadingGate";
 import GenerationReviewPanel, {
   reviewErrorMessage,
 } from "@/components/generation-review/GenerationReviewPanel";
+import Badge from "@/components/ui/Badge";
+import Banner from "@/components/ui/Banner";
+import Button, { buttonClasses } from "@/components/ui/Button";
+import Spinner from "@/components/ui/Spinner";
 import {
   getCourse,
   getLessonAiReview,
@@ -38,6 +41,13 @@ const STATUS_LABEL: Record<string, string> = {
   draft: "草稿",
   active: "学习中",
   completed: "已完成",
+};
+
+/** 课程状态是状态语义，用 Badge 色调表达 */
+const STATUS_TONES: Record<string, "amber" | "blue" | "green"> = {
+  draft: "amber",
+  active: "blue",
+  completed: "green",
 };
 
 /** 404 轮询间隔（毫秒）。 */
@@ -156,23 +166,23 @@ function LessonReviewSection({
   };
 
   return (
-    <section className="bg-white rounded-xl border border-gray-200 p-5">
-      <h2 className="text-lg font-semibold text-gray-800">🔍 内容质检</h2>
-      <p className="text-xs text-gray-500 mt-1 mb-3">
+    <section className="rounded-lg border border-line bg-surface p-5">
+      <h2 className="text-lg font-semibold text-ink">🔍 内容质检</h2>
+      <p className="mt-1 mb-3 text-xs text-secondary">
         由另一家模型审查本日讲义与小测；结论仅供参考，不影响讲义内容，也不影响小测判分与解锁。
       </p>
 
       {loading ? (
-        <p className="text-xs text-gray-400">加载中…</p>
+        <p className="text-xs text-muted">加载中…</p>
       ) : missing ? (
-        <p className="text-xs text-gray-400">
+        <p className="text-xs text-muted">
           Day {day} 的讲义尚未就绪——上方「讲义」正在生成时，这里会自动刷新。
-          <button onClick={() => void load()} className="ml-2 underline">
+          <button onClick={() => void load()} className="ml-2 text-primary hover:underline">
             立即刷新
           </button>
         </p>
       ) : loadError ? (
-        <p className="text-xs text-red-600">
+        <p className="text-xs text-danger">
           ⚠️ {loadError}
           <button onClick={() => void load()} className="ml-2 underline">
             重试
@@ -267,7 +277,8 @@ export default function CourseBoard({ courseId }: { courseId: number }) {
 
   if (loading && !detail) {
     return (
-      <div className="flex items-center justify-center h-screen text-gray-400 text-sm">
+      <div className="flex h-full w-full items-center justify-center gap-2 text-sm text-muted">
+        <Spinner size="md" />
         加载中…
       </div>
     );
@@ -275,9 +286,9 @@ export default function CourseBoard({ courseId }: { courseId: number }) {
 
   if (error && !detail) {
     return (
-      <div className="flex flex-col items-center justify-center h-screen gap-3">
-        <p className="text-sm text-red-600">❌ {error}</p>
-        <Link href="/courses" className="text-sm text-blue-600 hover:underline">
+      <div className="flex h-full w-full flex-col items-center justify-center gap-4">
+        <Banner tone="danger">{error}</Banner>
+        <Link href="/courses" className={buttonClasses({ variant: "secondary", size: "sm" })}>
           返回课程列表
         </Link>
       </div>
@@ -287,59 +298,50 @@ export default function CourseBoard({ courseId }: { courseId: number }) {
   if (!detail) return null;
 
   return (
-    <div className="flex h-screen overflow-hidden bg-gray-50">
+    <div className="flex h-full overflow-hidden bg-subtle">
       {/* 左侧常驻栏 */}
       <aside
-        className={`shrink-0 flex flex-col bg-white border-r border-gray-200 transition-[width] duration-200 ${
+        className={`flex shrink-0 flex-col border-r border-line bg-surface transition-[width] duration-200 ${
           coachOpen ? "w-[300px] 2xl:w-[340px]" : "w-12"
         }`}
       >
         {coachOpen ? (
           <>
-            <div className="px-4 pt-4 pb-3 shrink-0">
+            <div className="shrink-0 px-4 pt-4 pb-3">
               <div className="flex items-center gap-3">
-                <Link href="/courses" className="text-[11px] text-gray-400 hover:text-gray-600">
+                <Link
+                  href="/courses"
+                  className="text-xs text-muted transition-colors hover:text-secondary"
+                >
                   ← 课程列表
                 </Link>
-                <Link href="/" className="text-[11px] text-gray-400 hover:text-gray-600">
-                  🏠 首页
-                </Link>
               </div>
-              <h1 className="text-base font-bold text-gray-800 leading-tight mt-1">
+              <h1 className="mt-1 text-base leading-tight font-semibold text-ink">
                 {detail.title}
               </h1>
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-1 text-[11px] text-gray-500">
-                <span
-                  className={`px-1.5 py-0.5 rounded ${
-                    detail.status === "completed"
-                      ? "bg-green-100 text-green-700"
-                      : detail.status === "active"
-                        ? "bg-blue-100 text-blue-700"
-                        : "bg-amber-100 text-amber-700"
-                  }`}
-                >
+              <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-secondary">
+                <Badge tone={STATUS_TONES[detail.status] ?? "neutral"}>
                   {STATUS_LABEL[detail.status] ?? detail.status}
+                </Badge>
+                <span>
+                  通过 {detail.passed_days}/{detail.total_days}
                 </span>
-                <span>通过 {detail.passed_days}/{detail.total_days}</span>
                 <span>当前 Day {detail.current_day}</span>
               </div>
-              <p className="text-[11px] text-gray-400 mt-1">
+              <p className="mt-1 text-xs text-muted">
                 主题：{detail.topic}
                 {detail.assumptions.length > 0 && " · 含模型假设"}
               </p>
-              <div className="mt-2">
-                <LogoutButton />
-              </div>
             </div>
 
             {detail.status !== "draft" && (
-              <div className="flex-1 min-h-0 overflow-hidden border-t border-gray-200 flex flex-col">
+              <div className="flex min-h-0 flex-1 flex-col overflow-hidden border-t border-line">
                 <OutlineNav
                   days={detail.days}
                   selectedDay={selectedDay}
                   onSelect={setSelectedDay}
                 />
-                <div className="flex-1 min-h-0 border-t border-gray-200">
+                <div className="min-h-0 flex-1 border-t border-line">
                   <AskPanel courseId={courseId} onCollapse={() => setCoachOpen(false)} />
                 </div>
               </div>
@@ -347,18 +349,20 @@ export default function CourseBoard({ courseId }: { courseId: number }) {
           </>
         ) : (
           <div className="flex flex-col items-center gap-1 py-3">
-            <button
+            <Button
+              variant="ghost"
+              size="sm"
               onClick={() => setCoachOpen(true)}
               title="展开侧栏"
-              className="w-8 h-8 flex items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100"
+              aria-label="展开侧栏"
             >
               »
-            </button>
-            <HomeLink variant="icon" />
+            </Button>
+            <div className="my-1 w-6 border-t border-line" />
             <Link
               href="/courses"
               title="课程列表"
-              className="w-8 h-8 flex items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100"
+              className="flex h-8 w-8 items-center justify-center rounded-md text-muted transition-colors hover:bg-hover"
             >
               📚
             </Link>
@@ -367,15 +371,12 @@ export default function CourseBoard({ courseId }: { courseId: number }) {
       </aside>
 
       {/* 正文：唯一页面级滚动轴 */}
-      <main className="flex-1 min-w-0 overflow-y-auto p-6">
-        <div className="max-w-4xl mx-auto space-y-5">
+      <main className="min-w-0 flex-1 overflow-y-auto p-6">
+        <div className="mx-auto max-w-4xl space-y-5">
           {error && (
-            <div className="flex items-start justify-between gap-2 text-sm bg-red-50 border border-red-200 text-red-600 rounded-lg px-4 py-3">
-              <span>❌ {error}</span>
-              <button onClick={() => setError(null)} className="shrink-0">
-                ×
-              </button>
-            </div>
+            <Banner tone="danger" onDismiss={() => setError(null)}>
+              {error}
+            </Banner>
           )}
 
           {detail.status === "draft" ? (

@@ -92,9 +92,9 @@ export const CATEGORY_LABEL: Record<string, string> = {
   clarity: "表述",
 };
 
-/** 判定徽标文案与配色。 */
+/** 判定徽标文案与配色（类名取自 globals.css 的设计 token）。 */
 export const VERDICT_VIEW: Record<ReviewVerdict, { text: string; tone: string }> = {
-  pass: { text: "可用", tone: "bg-green-50 border-green-200 text-green-700" },
-  warn: { text: "有可疑点", tone: "bg-amber-50 border-amber-200 text-amber-700" },
-  fail: { text: "有明显问题", tone: "bg-red-50 border-red-200 text-red-600" },
+  pass: { text: "可用", tone: "bg-success-subtle border-success-border text-success-strong" },
+  warn: { text: "有可疑点", tone: "bg-warning-subtle border-warning-border text-warning-strong" },
+  fail: { text: "有明显问题", tone: "bg-danger-subtle border-danger-border text-danger-strong" },
 };

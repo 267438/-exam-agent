@@ -1,14 +1,19 @@
 "use client";
 
 /**
- * 自定义课程列表：卡片展示 title / 状态 / 进度，进入看板或删除。
+ * 自定义课程列表（CHG-032）：卡片展示 title / 状态 / 进度，进入看板或删除。
+ *
+ * 骨架变化同错题本：原左侧全局导航由 AppShell 顶栏承担，本页改为 standard 居中内容页。
  */
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 
-import HomeLink from "@/components/HomeLink";
-import LogoutButton from "@/components/LogoutButton";
+import Badge from "@/components/ui/Badge";
+import Banner from "@/components/ui/Banner";
+import Button, { buttonClasses } from "@/components/ui/Button";
+import PageHeader from "@/components/ui/PageHeader";
+import Spinner from "@/components/ui/Spinner";
 import { deleteCourse, listCourses } from "@/services/customCourseService";
 import { CustomCourseSummary } from "@/types/customCourse";
 
@@ -18,10 +23,11 @@ const STATUS_LABEL: Record<string, string> = {
   completed: "已完成",
 };
 
-const STATUS_STYLE: Record<string, string> = {
-  draft: "bg-amber-100 text-amber-700",
-  active: "bg-blue-100 text-blue-700",
-  completed: "bg-green-100 text-green-700",
+/** 课程状态是状态语义，用 Badge 色调表达 */
+const STATUS_TONES: Record<string, "amber" | "blue" | "green"> = {
+  draft: "amber",
+  active: "blue",
+  completed: "green",
 };
 
 export default function CourseList() {
@@ -62,135 +68,90 @@ export default function CourseList() {
   };
 
   return (
-    <div className="flex h-screen overflow-hidden bg-gray-50">
-      {/* 左侧导航 */}
-      <aside className="w-60 shrink-0 bg-white border-r border-gray-200 flex flex-col p-4 gap-3">
-        <h1 className="text-lg font-bold text-gray-800">📚 自定义课程</h1>
-        <p className="text-[11px] text-gray-500 leading-relaxed">
-          给一个主题，生成大纲并按天学习；小测答对 2 题解锁下一天。
-        </p>
-        <nav className="flex flex-col gap-1.5 mt-1">
-          <HomeLink />
-          <Link
-            href="/chat"
-            className="px-3 py-1.5 text-sm text-gray-600 rounded-lg hover:bg-gray-100 transition-colors"
-          >
-            💬 返回对话
-          </Link>
-          <Link
-            href="/ai-learning"
-            className="px-3 py-1.5 text-sm text-gray-600 rounded-lg hover:bg-gray-100 transition-colors"
-          >
-            🧠 大模型学习
-          </Link>
-          <Link
-            href="/review"
-            className="px-3 py-1.5 text-sm text-gray-600 rounded-lg hover:bg-gray-100 transition-colors"
-          >
-            📝 错题本
-          </Link>
-        </nav>
-        <Link
-          href="/courses/new"
-          className="mt-2 px-3 py-2 text-sm text-center bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
-        >
-          + 新建课程
-        </Link>
-        <div className="mt-auto">
-          <LogoutButton className="text-xs text-gray-500 hover:text-red-600 transition-colors" />
+    <div className="space-y-5">
+      <PageHeader
+        title="我的课程"
+        description="给一个主题，生成大纲并按天学习；小测答对 2 题解锁下一天。"
+        actions={
+          <>
+            <Button variant="secondary" size="sm" onClick={load} loading={loading}>
+              刷新
+            </Button>
+            <Link href="/courses/new" className={buttonClasses({ size: "sm" })}>
+              + 新建课程
+            </Link>
+          </>
+        }
+      />
+
+      {error && (
+        <Banner tone="danger" onDismiss={() => setError(null)}>
+          {error}
+        </Banner>
+      )}
+
+      {loading && items.length === 0 && (
+        <div className="flex h-40 items-center justify-center gap-2 text-sm text-muted">
+          <Spinner size="md" />
+          加载中…
         </div>
-      </aside>
+      )}
 
-      {/* 正文：唯一页面级滚动轴 */}
-      <main className="flex-1 min-w-0 overflow-y-auto p-6">
-        <div className="max-w-4xl mx-auto space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-lg font-semibold text-gray-800">我的课程</h2>
-            <button
-              onClick={load}
-              disabled={loading}
-              className="text-xs px-3 py-1.5 border border-gray-300 rounded-lg text-gray-600 hover:bg-gray-50 disabled:opacity-50"
-            >
-              {loading ? "刷新中…" : "🔄 刷新"}
-            </button>
-          </div>
+      {!loading && items.length === 0 && (
+        <div className="py-16 text-center text-muted">
+          <p className="mb-3 text-4xl">📭</p>
+          <p className="mb-4 text-sm">还没有自定义课程</p>
+          <Link href="/courses/new" className={buttonClasses()}>
+            创建第一门课程
+          </Link>
+        </div>
+      )}
 
-          {error && (
-            <div className="flex items-start justify-between gap-2 text-sm bg-red-50 border border-red-200 text-red-600 rounded-lg px-4 py-3">
-              <span>❌ {error}</span>
-              <button onClick={() => setError(null)} className="shrink-0">
-                ×
-              </button>
-            </div>
-          )}
-
-          {loading && items.length === 0 && (
-            <p className="text-sm text-gray-400">加载中…</p>
-          )}
-
-          {!loading && items.length === 0 && (
-            <div className="text-center py-16 text-gray-400">
-              <p className="text-4xl mb-3">📭</p>
-              <p className="text-sm mb-4">还没有自定义课程</p>
-              <Link
-                href="/courses/new"
-                className="inline-block px-4 py-2 bg-blue-600 text-white text-sm rounded-lg hover:bg-blue-700"
-              >
-                创建第一门课程
-              </Link>
-            </div>
-          )}
-
-          <div className="space-y-3">
-            {items.map((course) => (
-              <div
-                key={course.id}
-                className="bg-white rounded-xl border border-gray-200 p-4 hover:shadow-sm transition-shadow"
-              >
-                <div className="flex items-start gap-3">
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2">
-                      <Link
-                        href={`/courses/${course.id}`}
-                        className="text-base font-medium text-gray-800 hover:text-blue-600 truncate"
-                      >
-                        {course.title || course.topic}
-                      </Link>
-                      <span
-                        className={`shrink-0 text-[11px] px-1.5 py-0.5 rounded ${
-                          STATUS_STYLE[course.status] ?? "bg-gray-100 text-gray-500"
-                        }`}
-                      >
-                        {STATUS_LABEL[course.status] ?? course.status}
-                      </span>
-                    </div>
-                    <p className="text-xs text-gray-500 mt-1 truncate">主题：{course.topic}</p>
-                    <p className="text-xs text-gray-400 mt-1">
-                      已通过 {course.passed_days} / {course.total_days} 天 · 当前 Day{" "}
-                      {course.current_day}
-                    </p>
-                  </div>
-                  <div className="flex gap-2 shrink-0">
-                    <Link
-                      href={`/courses/${course.id}`}
-                      className="px-3 py-1 text-xs text-blue-600 border border-blue-200 rounded-lg hover:bg-blue-50"
-                    >
-                      进入
-                    </Link>
-                    <button
-                      onClick={() => handleDelete(course.id, course.title || course.topic)}
-                      disabled={deletingId === course.id}
-                      className="px-3 py-1 text-xs text-red-600 border border-red-200 rounded-lg hover:bg-red-50 disabled:opacity-50"
-                    >
-                      {deletingId === course.id ? "删除中…" : "删除"}
-                    </button>
-                  </div>
+      <div className="space-y-3">
+        {items.map((course) => (
+          <div
+            key={course.id}
+            className="rounded-lg border border-line bg-surface p-4 transition-colors hover:border-line-strong"
+          >
+            <div className="flex items-start gap-3">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2">
+                  <Link
+                    href={`/courses/${course.id}`}
+                    className="truncate text-base font-medium text-ink transition-colors hover:text-primary"
+                  >
+                    {course.title || course.topic}
+                  </Link>
+                  <Badge tone={STATUS_TONES[course.status] ?? "neutral"}>
+                    {STATUS_LABEL[course.status] ?? course.status}
+                  </Badge>
                 </div>
+                <p className="mt-1 truncate text-xs text-muted">主题：{course.topic}</p>
+                <p className="mt-1 text-xs text-muted">
+                  已通过 {course.passed_days} / {course.total_days} 天 · 当前 Day{" "}
+                  {course.current_day}
+                </p>
               </div>
-            ))}
+              <div className="flex shrink-0 gap-2">
+                <Link
+                  href={`/courses/${course.id}`}
+                  className={buttonClasses({ variant: "secondary", size: "sm" })}
+                >
+                  进入
+                </Link>
+                <Button
+                  variant="danger-ghost"
+                  size="sm"
+                  loading={deletingId === course.id}
+                  onClick={() => handleDelete(course.id, course.title || course.topic)}
+                >
+                  删除
+                </Button>
+              </div>
+            </div>
           </div>
-        </div>
-      </main>
+        ))}
+      </div>
     </div>
   );
 }

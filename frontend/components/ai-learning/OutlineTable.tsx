@@ -5,8 +5,12 @@
  *
  * 门控说明：Day > max_unlocked_day 的条目为锁定态，
  * 对应笔记里「学完 Day N 再开启 Day N+1」的约定。
+ *
+ * 视觉（CHG-032）：Card 原语 + token；状态用 Badge 的语义色调。
  */
 
+import Badge from "@/components/ui/Badge";
+import Card from "@/components/ui/Card";
 import { LearningDay } from "@/types/aiLearning";
 
 interface OutlineTableProps {
@@ -14,11 +18,11 @@ interface OutlineTableProps {
   maxUnlockedDay: number;
 }
 
-/** 状态徽章样式 */
-const STATUS_STYLE: Record<string, string> = {
-  done: "bg-green-100 text-green-700",
-  unlocked: "bg-blue-100 text-blue-700",
-  locked: "bg-gray-100 text-gray-500",
+/** 状态是状态语义，用 Badge 色调表达 */
+const STATUS_TONES: Record<string, "green" | "blue" | "neutral"> = {
+  done: "green",
+  unlocked: "blue",
+  locked: "neutral",
 };
 
 const STATUS_LABEL: Record<string, string> = {
@@ -29,21 +33,22 @@ const STATUS_LABEL: Record<string, string> = {
 
 export default function OutlineTable({ days, maxUnlockedDay }: OutlineTableProps) {
   return (
-    <section className="bg-white rounded-xl border border-gray-200 p-5">
-      <div className="flex items-baseline justify-between mb-1">
-        <h2 className="text-lg font-semibold text-gray-800">🗺️ 25 天路线</h2>
-        <span className="text-sm text-gray-500">
+    <Card
+      title="🗺️ 25 天路线"
+      actions={
+        <span className="text-sm text-secondary">
           已通过 Day {maxUnlockedDay} · 当前可学 Day {Math.min(maxUnlockedDay + 1, 25)}
         </span>
-      </div>
-      <p className="text-xs text-gray-500 mb-4">
+      }
+    >
+      <p className="mb-4 text-xs text-secondary">
         按约定不提前推进：超出上限的内容教练会拒绝讲授。
       </p>
 
       <div className="max-h-96 overflow-y-auto">
         <table className="w-full text-sm">
-          <thead className="sticky top-0 bg-white">
-            <tr className="text-left text-xs text-gray-500 border-b border-gray-200">
+          <thead className="sticky top-0 bg-surface">
+            <tr className="border-b border-line text-left text-xs text-secondary">
               <th className="py-2 pr-2 font-medium">Day</th>
               <th className="py-2 pr-2 font-medium">主题</th>
               <th className="py-2 pr-2 font-medium">阶段</th>
@@ -55,30 +60,22 @@ export default function OutlineTable({ days, maxUnlockedDay }: OutlineTableProps
             {days.map((d) => (
               <tr
                 key={d.day}
-                className={`border-b border-gray-100 ${
-                  d.status === "locked" ? "opacity-60" : ""
-                }`}
+                className={`border-b border-line ${d.status === "locked" ? "opacity-60" : ""}`}
               >
-                <td className="py-2 pr-2 font-mono text-gray-700">{d.day}</td>
-                <td className="py-2 pr-2 text-gray-800">
-                  {d.topic || <span className="text-gray-400">—</span>}
+                <td className="py-2 pr-2 font-mono text-secondary">{d.day}</td>
+                <td className="py-2 pr-2 text-ink">
+                  {d.topic || <span className="text-muted">—</span>}
                   {d.difficulty && (
-                    <span className="ml-2 text-xs text-gray-400">
-                      {d.difficulty}
-                    </span>
+                    <span className="ml-2 text-xs text-muted">{d.difficulty}</span>
                   )}
                 </td>
-                <td className="py-2 pr-2 text-xs text-gray-500">{d.stage}</td>
+                <td className="py-2 pr-2 text-xs text-secondary">{d.stage}</td>
                 <td className="py-2 pr-2">
-                  <span
-                    className={`text-xs px-2 py-0.5 rounded-full ${
-                      STATUS_STYLE[d.status] ?? STATUS_STYLE.locked
-                    }`}
-                  >
+                  <Badge tone={STATUS_TONES[d.status] ?? "neutral"}>
                     {STATUS_LABEL[d.status] ?? d.status}
-                  </span>
+                  </Badge>
                 </td>
-                <td className="py-2 text-xs text-gray-600">
+                <td className="py-2 text-xs text-secondary">
                   {d.quiz_total
                     ? `${d.quiz_score ?? 0} / ${d.quiz_total}`
                     : d.study_date
@@ -90,6 +87,6 @@ export default function OutlineTable({ days, maxUnlockedDay }: OutlineTableProps
           </tbody>
         </table>
       </div>
-    </section>
+    </Card>
   );
 }

@@ -17,12 +17,19 @@
  * 因此内容必须经人工确认才会物化为可学内容。
  *
  * 布局约定（AGENTS.md 第 6 条 / CHG-009）：本组件**不引入页面级滚动容器**。
+ *
+ * 视觉（CHG-032）：状态徽标走 Badge 语义色调；按钮走 Button 原语——
+ * 「确认生效」是主 CTA（实心主色），「重新生成」按 CHG-031 降权为 secondary，
+ * 「弃用」用 danger-ghost。
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import GeneratedDayReview from "@/components/ai-learning/GeneratedDayReview";
-import ConfirmModal from "@/components/ConfirmModal";
+import Badge from "@/components/ui/Badge";
+import Banner from "@/components/ui/Banner";
+import Button from "@/components/ui/Button";
+import ConfirmModal from "@/components/ui/ConfirmModal";
 import GenerationReviewPanel, {
   reviewErrorMessage,
 } from "@/components/generation-review/GenerationReviewPanel";
@@ -50,17 +57,14 @@ const POLL_INTERVAL_MS = 2_500;
  */
 const POLL_TIMEOUT_MS = 300_000;
 
-/** 状态对应的提示文案与配色 */
-const STATUS_VIEW: Record<GenerationStatus, { text: string; tone: string }> = {
-  missing: { text: "尚未生成", tone: "bg-gray-50 border-gray-200 text-gray-600" },
-  generating: { text: "正在生成…", tone: "bg-blue-50 border-blue-200 text-blue-700" },
-  pending_review: {
-    text: "已生成，待你确认后生效",
-    tone: "bg-amber-50 border-amber-200 text-amber-700",
-  },
-  active: { text: "已生效，可以开始学习", tone: "bg-green-50 border-green-200 text-green-700" },
-  failed: { text: "生成失败", tone: "bg-red-50 border-red-200 text-red-600" },
-  rejected: { text: "已弃用（不会自动重新生成）", tone: "bg-gray-50 border-gray-200 text-gray-500" },
+/** 状态对应的提示文案与徽标色调（状态语义 → Badge tone） */
+const STATUS_VIEW: Record<GenerationStatus, { text: string; tone: "neutral" | "blue" | "amber" | "green" | "red" }> = {
+  missing: { text: "尚未生成", tone: "neutral" },
+  generating: { text: "正在生成…", tone: "blue" },
+  pending_review: { text: "已生成，待你确认后生效", tone: "amber" },
+  active: { text: "已生效，可以开始学习", tone: "green" },
+  failed: { text: "生成失败", tone: "red" },
+  rejected: { text: "已弃用（不会自动重新生成）", tone: "neutral" },
 };
 
 export default function DayGenerationPanel({
@@ -261,14 +265,12 @@ export default function DayGenerationPanel({
   const canGenerate = !busy && status !== "generating";
 
   return (
-    <div className="border border-gray-200 rounded-lg p-3 space-y-2">
+    <div className="space-y-2 rounded-lg border border-line p-3">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-sm font-medium text-gray-800">Day {day} 课程内容</span>
-        <span className={`text-[11px] px-1.5 py-0.5 rounded border ${view.tone}`}>
-          {view.text}
-        </span>
+        <span className="text-sm font-medium text-ink">Day {day} 课程内容</span>
+        <Badge tone={view.tone}>{view.text}</Badge>
         {status === "generating" && (
-          <span className="text-[11px] text-gray-400">
+          <span className="text-xs text-muted">
             {timedOut ? "等待超时，可重试" : "生成中可能耗时数十秒"}
           </span>
         )}
@@ -276,7 +278,7 @@ export default function DayGenerationPanel({
 
       {/* 未生成 / 失败 / 已弃用：给出触发入口 */}
       {(status === "missing" || status === "failed" || status === "rejected") && (
-        <p className="text-xs text-gray-500">
+        <p className="text-xs text-secondary">
           {status === "missing" &&
             `平台笔记尚未覆盖 Day ${day}。可按需生成一份，生成后需你确认才会生效。`}
           {status === "failed" && (errorMessage || "生成过程出错，可重试。")}
@@ -286,93 +288,72 @@ export default function DayGenerationPanel({
 
       {/* 待审：明确提示内容尚未生效 */}
       {status === "pending_review" && (
-        <p className="text-xs text-amber-700">
+        <p className="text-xs text-warning-strong">
           内容已生成但<strong>尚未生效</strong>——确认之前，学习内容与小测都读不到它。
           建议先展开审阅，核对技术细节后再确认。重新生成会丢弃当前待审内容。
         </p>
       )}
       {status === "active" && (
-        <p className="text-xs text-green-700">
+        <p className="text-xs text-success-strong">
           Day {day} 的内容已生效，可在上方「学习内容」与「小测」中正常使用。
         </p>
       )}
 
       <div className="flex flex-wrap items-center gap-2">
         {/* 待审状态下的「重新生成」是破坏性付费动作（丢弃当前待审内容），
-            降权为 ghost 按钮并要求二次确认；missing/failed/rejected 时它是
-            唯一入口，仍保持实心主按钮。 */}
+            降权为 secondary 并要求二次确认；missing/failed/rejected 时它是
+            唯一入口，仍保持实心主按钮（CHG-031）。 */}
         {canGenerate && status === "pending_review" && (
-          <button
-            onClick={() => setConfirmRegen(true)}
-            className="text-xs px-3 py-1.5 rounded-lg border border-gray-300 text-gray-500 hover:text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+          <Button
+            variant="secondary"
+            size="sm"
             disabled={busy}
+            onClick={() => setConfirmRegen(true)}
             title="重新生成会丢弃当前待审内容"
           >
             重新生成 Day {day}
-          </button>
+          </Button>
         )}
         {canGenerate && status !== "pending_review" && (
-          <button
-            onClick={handleGenerate}
-            className="text-xs px-3 py-1.5 rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
-            disabled={busy}
-          >
+          <Button size="sm" disabled={busy} onClick={handleGenerate}>
             {status === "missing" ? `生成 Day ${day}` : `重新生成 Day ${day}`}
-          </button>
+          </Button>
         )}
 
         {status === "pending_review" && (
           <>
-            <button
-              onClick={handleToggleReview}
-              disabled={busy}
-              className="text-xs px-3 py-1.5 rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-50 disabled:opacity-50"
-            >
+            <Button variant="secondary" size="sm" disabled={busy} onClick={handleToggleReview}>
               {reviewOpen ? "收起内容" : "查看内容"}
-            </button>
-            <button
-              onClick={handleApprove}
-              disabled={busy}
-              className="text-xs px-3 py-1.5 rounded-lg bg-green-600 text-white hover:bg-green-700 disabled:opacity-50"
-            >
+            </Button>
+            {/* 本面板的主 CTA：确认生效（绿色只留给状态反馈，不用作按钮） */}
+            <Button size="sm" disabled={busy} onClick={handleApprove}>
               确认生效
-            </button>
-            <button
-              onClick={handleReject}
-              disabled={busy}
-              className="text-xs px-3 py-1.5 rounded-lg border border-gray-300 text-gray-500 hover:bg-gray-50 disabled:opacity-50"
-            >
+            </Button>
+            <Button variant="danger-ghost" size="sm" disabled={busy} onClick={handleReject}>
               弃用
-            </button>
+            </Button>
           </>
         )}
 
         {/* 已生效：仍可回看生成内容（平台课程天没有生成记录,不显示该入口） */}
         {status === "active" && hasRecord && (
-          <button
-            onClick={handleToggleReview}
-            disabled={busy}
-            className="text-xs px-3 py-1.5 rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-50 disabled:opacity-50"
-          >
+          <Button variant="secondary" size="sm" disabled={busy} onClick={handleToggleReview}>
             {reviewOpen ? "收起内容" : "查看生成内容"}
-          </button>
+          </Button>
         )}
 
-        {busy && <span className="text-xs text-gray-400">处理中…</span>}
+        {busy && <span className="text-xs text-muted">处理中…</span>}
       </div>
 
       {actionError && (
-        <div className="text-xs bg-red-50 border border-red-200 text-red-600 rounded-lg px-3 py-2 flex items-start justify-between gap-2">
-          <span>❌ {actionError}</span>
-          <button onClick={() => setActionError(null)} className="shrink-0">
-            ×
-          </button>
-        </div>
+        <Banner tone="danger" onDismiss={() => setActionError(null)}>
+          {actionError}
+        </Banner>
       )}
 
       {reviewOpen && review && (
-        <div className="pt-2 border-t border-gray-100 space-y-3">
-          <p className="text-[11px] text-gray-500">
+        <div className="space-y-3 border-t border-line pt-2">
+          <p className="text-xs text-secondary">
             ⚠️ 以下内容由大模型生成，已通过格式校验但**未经人工核对技术正确性**，
             请自行判断后再确认生效。
           </p>
@@ -380,7 +361,7 @@ export default function DayGenerationPanel({
           {/* AI 审查（CHG-026）：位于人工审阅内容之上、确认生效之前。
               审阅页本身已能展开答案，但正确性条目仍默认折叠——
               避免和「折叠答案解析」的意图打架。 */}
-          <div className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2.5">
+          <div className="rounded-lg border border-line bg-subtle px-3 py-2.5">
             <GenerationReviewPanel
               review={review.ai_review}
               reviewedAt={review.ai_reviewed_at}
@@ -408,6 +389,7 @@ export default function DayGenerationPanel({
         title={`重新生成 Day ${day}？`}
         confirmText="重新生成"
         cancelText="取消"
+        confirmVariant="danger"
         onConfirm={() => {
           setConfirmRegen(false);
           void handleGenerate();

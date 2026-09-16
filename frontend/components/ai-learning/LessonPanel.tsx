@@ -6,6 +6,9 @@
  * 内容块按后端给出的笔记文档顺序排列，知识点默认展开第一个，其余折叠，
  * 避免单个 Day 上万字正文把看板撑成一条长河。
  * 正文为 Markdown，交给 MarkdownView 渲染。
+ *
+ * 视觉（CHG-032）：换 Card / Badge / Banner / Button + token；
+ * 内容块类型标签统一中性灰——蓝色只留给主 CTA、选中态与链接（色彩纪律）。
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -14,6 +17,11 @@ import MarkdownView from "@/components/ai-learning/MarkdownView";
 import DayGenerationPanel from "@/components/ai-learning/DayGenerationPanel";
 import { buildDayOptions } from "@/components/ai-learning/dayOptions";
 import { ReadingGateBadge } from "@/components/learning/ReadingGate";
+import Badge from "@/components/ui/Badge";
+import Banner from "@/components/ui/Banner";
+import Button from "@/components/ui/Button";
+import Card from "@/components/ui/Card";
+import Spinner from "@/components/ui/Spinner";
 import { useReadingGate } from "@/hooks/useReadingGate";
 import type { ReadingGateState } from "@/hooks/useReadingGate";
 import { getLesson } from "@/services/aiLearningService";
@@ -28,12 +36,11 @@ const SUB_TYPE_LABEL: Record<string, string> = {
   tool: "动手",
 };
 
-/** 内容块配色（标签色按类型区分） */
-const SECTION_STYLE: Record<string, string> = {
-  review: "bg-amber-50 text-amber-700 border-amber-200",
-  knowledge: "bg-blue-50 text-blue-700 border-blue-200",
-  exercise: "bg-purple-50 text-purple-700 border-purple-200",
-  strategy: "bg-green-50 text-green-700 border-green-200",
+/** 状态是状态语义，用 Badge 色调表达 */
+const STATUS_TONES: Record<string, "green" | "blue" | "neutral"> = {
+  done: "green",
+  unlocked: "blue",
+  locked: "neutral",
 };
 
 const STATUS_LABEL: Record<string, string> = {
@@ -41,6 +48,12 @@ const STATUS_LABEL: Record<string, string> = {
   unlocked: "可学习",
   locked: "未解锁",
 };
+
+/** 原生 select 的统一外观（本期不做 Select 原语） */
+const SELECT_CLASS =
+  "rounded-md border border-line-strong bg-surface px-1.5 py-1 text-xs text-secondary " +
+  "outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20 " +
+  "disabled:opacity-50";
 
 /** 默认展开规则：复习与策略都很短，直接展开；知识点只展开第一个 */
 function defaultOpenIds(sections: LessonSection[]): number[] {
@@ -169,68 +182,69 @@ export default function LessonPanel({
   const currentCap = Math.min((maxUnlockedDay ?? 0) + 1, 25);
 
   return (
-    <section className="bg-white rounded-xl border border-gray-200 p-5">
-      <div className="flex items-center justify-between mb-3 gap-2">
-        <h2 className="text-lg font-semibold text-gray-800 shrink-0">📖 学习内容</h2>
+    <Card
+      title="📖 学习内容"
+      actions={
+        lesson && (
+          <>
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={loading || !lesson.prev_day || lesson.prev_day > currentCap}
+              onClick={() => loadLesson(lesson.prev_day as number)}
+              title="上一个有内容的天"
+            >
+              ← Day {lesson.prev_day ?? "-"}
+            </Button>
 
-        <div className="flex items-center gap-2">
-          {lesson && (
-            <>
-              <button
-                onClick={() => loadLesson(lesson.prev_day as number)}
-                disabled={loading || !lesson.prev_day || lesson.prev_day > currentCap}
-                className="text-xs px-2 py-1 rounded border border-gray-300 text-gray-600 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed"
-                title="上一个有内容的天"
+            {dayOptions.length > 1 && (
+              <select
+                value={lesson.day}
+                disabled={loading}
+                onChange={(e) => loadLesson(Number(e.target.value))}
+                className={SELECT_CLASS}
+                title="切换要学习的 Day"
               >
-                ← Day {lesson.prev_day ?? "-"}
-              </button>
+                {dayOptions.map((d) => (
+                  <option key={d} value={d}>
+                    Day {d}
+                  </option>
+                ))}
+              </select>
+            )}
 
-              {dayOptions.length > 1 && (
-                <select
-                  value={lesson.day}
-                  disabled={loading}
-                  onChange={(e) => loadLesson(Number(e.target.value))}
-                  className="text-xs border border-gray-300 rounded px-1.5 py-1 text-gray-600 bg-white disabled:opacity-50"
-                  title="切换要学习的 Day"
-                >
-                  {dayOptions.map((d) => (
-                    <option key={d} value={d}>
-                      Day {d}
-                    </option>
-                  ))}
-                </select>
-              )}
-
-              <button
-                onClick={() => loadLesson(lesson.next_day as number)}
-                disabled={loading || !lesson.next_day || lesson.next_day > currentCap}
-                className="text-xs px-2 py-1 rounded border border-gray-300 text-gray-600 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed"
-                title="下一个有内容的天"
-              >
-                Day {lesson.next_day ?? "-"} →
-              </button>
-            </>
-          )}
-        </div>
-      </div>
-
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={loading || !lesson.next_day || lesson.next_day > currentCap}
+              onClick={() => loadLesson(lesson.next_day as number)}
+              title="下一个有内容的天"
+            >
+              Day {lesson.next_day ?? "-"} →
+            </Button>
+          </>
+        )
+      }
+    >
       {error && (
-        <div className="mb-3 flex items-start justify-between gap-2 text-sm bg-red-50 border border-red-200 text-red-600 rounded-lg px-3 py-2">
-          <span>❌ {error}</span>
-          <button onClick={() => setError(null)} className="shrink-0">
-            ×
-          </button>
-        </div>
+        <Banner tone="danger" className="mb-3" onDismiss={() => setError(null)}>
+          {error}
+        </Banner>
       )}
 
-      {loading && <p className="text-sm text-gray-400 py-4">加载中…</p>}
+      {loading && (
+        <p className="flex items-center gap-2 py-4 text-sm text-muted">
+          <Spinner size="md" />
+          加载中…
+        </p>
+      )}
 
       {!loading && emptyMessage && (
-        <p className="text-sm text-gray-400 py-4">
+        <p className="py-4 text-sm text-muted">
           {emptyMessage}
           <button
             onClick={() => loadLesson()}
-            className="ml-2 text-blue-600 hover:underline"
+            className="ml-2 text-primary hover:underline"
           >
             回到当前学习日
           </button>
@@ -240,27 +254,23 @@ export default function LessonPanel({
       {!loading && lesson && (
         <>
           {/* 本日元信息 */}
-          <div className="flex flex-wrap items-center gap-2 mb-4 pb-3 border-b border-gray-100">
-            <span className="text-sm font-medium text-gray-800">Day {lesson.day}</span>
-            {lesson.topic && <span className="text-sm text-gray-600">{lesson.topic}</span>}
-            {lesson.stage && (
-              <span className="text-xs px-1.5 py-0.5 rounded bg-gray-100 text-gray-500">
-                {lesson.stage}
-              </span>
-            )}
+          <div className="mb-4 flex flex-wrap items-center gap-2 border-b border-line pb-3">
+            <span className="text-sm font-medium text-ink">Day {lesson.day}</span>
+            {lesson.topic && <span className="text-sm text-secondary">{lesson.topic}</span>}
+            {lesson.stage && <Badge tone="neutral">{lesson.stage}</Badge>}
             {lesson.difficulty && (
-              <span className="text-xs text-amber-600">{lesson.difficulty}</span>
+              <span className="text-xs text-secondary">{lesson.difficulty}</span>
             )}
-            <span className="text-xs px-1.5 py-0.5 rounded bg-gray-100 text-gray-500">
+            <Badge tone={STATUS_TONES[lesson.status] ?? "neutral"}>
               {STATUS_LABEL[lesson.status] ?? lesson.status}
-            </span>
-            <span className="text-xs text-gray-400">
+            </Badge>
+            <span className="text-xs text-muted">
               {lesson.knowledge_count} 个知识点 · 约 {lesson.total_chars} 字
             </span>
             {lesson.sections.length > 0 && (
               <button
                 onClick={toggleAll}
-                className="ml-auto text-xs text-blue-600 hover:underline"
+                className="ml-auto text-xs text-primary hover:underline"
               >
                 {allOpen ? "全部折叠" : "全部展开"}
               </button>
@@ -274,7 +284,7 @@ export default function LessonPanel({
 
           {/* 内容为空但生成状态正常：平台尚未覆盖该 Day */}
           {lesson.sections.length === 0 && lesson.generation_status === "active" && (
-            <p className="text-sm text-gray-400 py-4">该天暂无学习内容。</p>
+            <p className="py-4 text-sm text-muted">该天暂无学习内容。</p>
           )}
 
           {/* 内容块（门禁容器：滚动进度按本元素底部是否进入视口测算） */}
@@ -282,47 +292,39 @@ export default function LessonPanel({
             {lesson.sections.map((section, index) => {
               const open = openIds.includes(section.chunk_id);
               return (
-                <div key={section.chunk_id} className="border border-gray-200 rounded-lg">
+                <div key={section.chunk_id} className="rounded-lg border border-line">
                   <button
                     onClick={() => toggle(section.chunk_id)}
-                    className="w-full flex items-start gap-2 px-3 py-2.5 text-left hover:bg-gray-50 rounded-lg"
+                    className="flex w-full items-start gap-2 rounded-lg px-3 py-2.5 text-left hover:bg-subtle"
                   >
-                    <span className="shrink-0 text-xs font-mono text-gray-400 mt-0.5 w-5">
+                    <span className="mt-0.5 w-5 shrink-0 font-mono text-xs text-muted">
                       {index + 1}.
                     </span>
-                    <span
-                      className={`shrink-0 text-[11px] px-1.5 py-0.5 rounded border ${
-                        SECTION_STYLE[section.section_type] ??
-                        "bg-gray-50 text-gray-600 border-gray-200"
-                      }`}
-                    >
+                    <Badge tone="neutral" className="shrink-0">
                       {section.section_label}
-                    </span>
-                    <span className="flex-1 min-w-0">
-                      <span className="block text-sm font-medium text-gray-800 leading-snug">
+                    </Badge>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm leading-snug font-medium text-ink">
                         {section.title}
                       </span>
                       {section.sub_types.length > 0 && (
                         <span className="mt-1 flex flex-wrap gap-1">
                           {section.sub_types.map((st) => (
-                            <span
-                              key={st}
-                              className="text-[10px] px-1.5 py-0.5 rounded bg-gray-100 text-gray-500"
-                            >
+                            <Badge key={st} tone="neutral">
                               {SUB_TYPE_LABEL[st] ?? st}
-                            </span>
+                            </Badge>
                           ))}
                         </span>
                       )}
                     </span>
-                    <span className="shrink-0 text-xs text-gray-400 mt-0.5">
+                    <span className="mt-0.5 shrink-0 text-xs text-muted">
                       {section.char_count} 字
                       <span className="ml-1 inline-block w-3">{open ? "▾" : "▸"}</span>
                     </span>
                   </button>
 
                   {open && (
-                    <div className="px-3 pb-3 pt-1 border-t border-gray-100">
+                    <div className="border-t border-line px-3 pt-1 pb-3">
                       <MarkdownView content={section.content} />
                     </div>
                   )}
@@ -334,12 +336,12 @@ export default function LessonPanel({
           {gated ? (
             <ReadingGateBadge gate={gate} />
           ) : (
-            <p className="mt-3 text-xs text-gray-400">
+            <p className="mt-3 text-xs text-muted">
               读完后请在下方「📝 小测」完成本日练习 — 3 题全对即进入下一 Day。
             </p>
           )}
         </>
       )}
-    </section>
+    </Card>
   );
 }

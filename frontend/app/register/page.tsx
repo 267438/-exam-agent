@@ -54,7 +54,7 @@ export default function RegisterPage() {
         setError(data.detail || `注册失败（HTTP ${res.status}）`);
         return;
       }
-      router.replace("/ai-learning");
+      router.replace("/");
     } catch {
       setError("网络错误，请检查后端服务是否已启动");
     } finally {

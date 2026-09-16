@@ -22,12 +22,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import GeneratedDayReview from "@/components/ai-learning/GeneratedDayReview";
+import ConfirmModal from "@/components/ConfirmModal";
+import GenerationReviewPanel, {
+  reviewErrorMessage,
+} from "@/components/generation-review/GenerationReviewPanel";
 import {
   approveGeneratedDay,
   generateDayContent,
   getGeneratedDay,
   getGenerationStatus,
   rejectGeneratedDay,
+  reviewDayContent,
+  reviseDayContent,
 } from "@/services/aiLearningService";
 import { GeneratedDay, GenerationStatus } from "@/types/aiLearning";
 
@@ -75,6 +81,14 @@ export default function DayGenerationPanel({
   const [reviewOpen, setReviewOpen] = useState(false);
   /** 是否存在生成记录。平台课程天（如 Day 1）只有内容、没有生成记录,不能展开审阅。 */
   const [hasRecord, setHasRecord] = useState(false);
+  /** AI 审查（CHG-026）：与上面的 busy 分开，避免审查把「确认生效」也一起禁掉 */
+  const [reviewBusy, setReviewBusy] = useState(false);
+  const [reviewError, setReviewError] = useState<string | null>(null);
+  /** 按审查意见修订（CHG-027）：同样独立于 busy，避免修订把「确认生效」一起禁掉 */
+  const [reviseBusy, setReviseBusy] = useState(false);
+  const [reviseError, setReviseError] = useState<string | null>(null);
+  /** 「重新生成」二次确认弹框（待审状态下重新生成会丢弃当前内容） */
+  const [confirmRegen, setConfirmRegen] = useState(false);
 
   /** 组件卸载后丢弃迟到的响应，避免 setState on unmounted */
   const aliveRef = useRef(true);
@@ -111,6 +125,8 @@ export default function DayGenerationPanel({
     setReview(null);
     setReviewOpen(false);
     setHasRecord(false);
+    setReviewError(null);
+    setReviseError(null);
     void refreshStatus();
   }, [day, refreshStatus]);
 
@@ -171,6 +187,63 @@ export default function DayGenerationPanel({
       onActivated?.();
     });
 
+  /**
+   * AI 审查当前待审内容（CHG-026）。
+   *
+   * 刻意**不走** `run()`：审查失败只应影响审查区块，不该把整面板的
+   * actionError 一起点亮（那会让人以为生成流程出了问题）。
+   * 成功后就地合并结论——审阅数据已经在手上，无需整页重拉。
+   */
+  const handleAiReview = async () => {
+    setReviewBusy(true);
+    setReviewError(null);
+    try {
+      const res = await reviewDayContent(day);
+      if (!aliveRef.current) return;
+      setReview((prev) =>
+        prev
+          ? {
+              ...prev,
+              ai_review: res.review,
+              ai_reviewed_at: res.reviewed_at,
+              ai_review_model: res.model,
+            }
+          : prev,
+      );
+    } catch (err) {
+      if (aliveRef.current) setReviewError(reviewErrorMessage(err));
+    } finally {
+      if (aliveRef.current) setReviewBusy(false);
+    }
+  };
+
+  /**
+   * 按审查意见修订当前待审内容（CHG-027）。
+   *
+   * 与 handleAiReview 一样刻意**不走** `run()`：修订失败只应影响审查区块，
+   * 不该把整面板的 actionError 一起点亮。修订是生成级调用（同 handleGenerate），
+   * 同步阻塞直到后端写完，返回即代表完成——因此刷新路径与 handleGenerate
+   * 相同：用响应里的 status 更新状态（成功后回到 pending_review）。
+   *
+   * 成功后旧审查结论清空、内容被重写，本地 review 副本已过期，必须丢弃
+   * 并收起审阅区；重开后会重新拉取最新内容。
+   */
+  const handleRevise = async () => {
+    setReviseBusy(true);
+    setReviseError(null);
+    try {
+      const res = await reviseDayContent(day);
+      if (!aliveRef.current) return;
+      setStatus(res.status);
+      setReview(null);
+      setReviewOpen(false);
+    } catch (err) {
+      if (aliveRef.current) setReviseError(reviewErrorMessage(err));
+    } finally {
+      if (aliveRef.current) setReviseBusy(false);
+    }
+  };
+
   const handleToggleReview = () =>
     run(async () => {
       if (reviewOpen) {
@@ -225,16 +298,24 @@ export default function DayGenerationPanel({
       )}
 
       <div className="flex flex-wrap items-center gap-2">
-        {canGenerate && (
+        {/* 待审状态下的「重新生成」是破坏性付费动作（丢弃当前待审内容），
+            降权为 ghost 按钮并要求二次确认；missing/failed/rejected 时它是
+            唯一入口，仍保持实心主按钮。 */}
+        {canGenerate && status === "pending_review" && (
+          <button
+            onClick={() => setConfirmRegen(true)}
+            className="text-xs px-3 py-1.5 rounded-lg border border-gray-300 text-gray-500 hover:text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+            disabled={busy}
+            title="重新生成会丢弃当前待审内容"
+          >
+            重新生成 Day {day}
+          </button>
+        )}
+        {canGenerate && status !== "pending_review" && (
           <button
             onClick={handleGenerate}
             className="text-xs px-3 py-1.5 rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
             disabled={busy}
-            title={
-              status === "pending_review"
-                ? "重新生成会丢弃当前待审内容"
-                : undefined
-            }
           >
             {status === "missing" ? `生成 Day ${day}` : `重新生成 Day ${day}`}
           </button>
@@ -290,14 +371,54 @@ export default function DayGenerationPanel({
       )}
 
       {reviewOpen && review && (
-        <div className="pt-2 border-t border-gray-100">
-          <p className="text-[11px] text-gray-500 mb-2">
+        <div className="pt-2 border-t border-gray-100 space-y-3">
+          <p className="text-[11px] text-gray-500">
             ⚠️ 以下内容由大模型生成，已通过格式校验但**未经人工核对技术正确性**，
             请自行判断后再确认生效。
           </p>
+
+          {/* AI 审查（CHG-026）：位于人工审阅内容之上、确认生效之前。
+              审阅页本身已能展开答案，但正确性条目仍默认折叠——
+              避免和「折叠答案解析」的意图打架。 */}
+          <div className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2.5">
+            <GenerationReviewPanel
+              review={review.ai_review}
+              reviewedAt={review.ai_reviewed_at}
+              model={review.ai_review_model}
+              configured={review.ai_review_available}
+              configuredModelName={review.ai_review_model_name}
+              onReview={handleAiReview}
+              loading={reviewBusy}
+              error={reviewError}
+              onRevise={handleRevise}
+              revising={reviseBusy}
+              reviseError={reviseError}
+              failHint="可按审查意见修订，或重新生成后再确认生效。"
+              collapseCorrectness
+            />
+          </div>
+
           <GeneratedDayReview data={review} />
         </div>
       )}
+
+      {/* 「重新生成」二次确认：待审状态下该动作会丢弃当前内容并重新付费生成 */}
+      <ConfirmModal
+        open={confirmRegen}
+        title={`重新生成 Day ${day}？`}
+        confirmText="重新生成"
+        cancelText="取消"
+        onConfirm={() => {
+          setConfirmRegen(false);
+          void handleGenerate();
+        }}
+        onCancel={() => setConfirmRegen(false)}
+      >
+        <p>
+          重新生成会<strong>丢弃当前待审内容</strong>，并重新调用大模型生成一份新内容。
+          如只想针对现有内容微调，可先展开审阅，使用「按审查意见修订」。
+        </p>
+      </ConfirmModal>
     </div>
   );
 }

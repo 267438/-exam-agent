@@ -8,7 +8,15 @@
 
 import { useState } from "react";
 
-import { confirmCourse, regenerateOutline } from "@/services/customCourseService";
+import GenerationReviewPanel, {
+  reviewErrorMessage,
+} from "@/components/generation-review/GenerationReviewPanel";
+import {
+  confirmCourse,
+  regenerateOutline,
+  reviewOutline,
+  reviseOutline,
+} from "@/services/customCourseService";
 import { CustomCourseDetail } from "@/types/customCourse";
 
 export default function DraftOutline({
@@ -20,6 +28,12 @@ export default function DraftOutline({
 }) {
   const [busy, setBusy] = useState<"confirm" | "regen" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** AI 审查（CHG-026）：与上面的 busy 分开，避免审查把「确认开课」按钮一起禁掉 */
+  const [reviewBusy, setReviewBusy] = useState(false);
+  const [reviewError, setReviewError] = useState<string | null>(null);
+  /** 按审查意见修订：与审查同样独立于 busy，避免修订把「确认开课」按钮一起禁掉 */
+  const [reviseBusy, setReviseBusy] = useState(false);
+  const [reviseError, setReviseError] = useState<string | null>(null);
 
   const handleConfirm = async () => {
     setBusy("confirm");
@@ -44,6 +58,44 @@ export default function DraftOutline({
       setError(err instanceof Error ? err.message : "重新生成失败");
     } finally {
       setBusy(null);
+    }
+  };
+
+  /**
+   * AI 审查草稿大纲。
+   *
+   * 审查完成后必须重新拉详情：结论是写在课程行上的，本地没有可合并的副本；
+   * 重新生成大纲会把结论清空，刷新后清单自然消失。
+   */
+  const handleReview = async () => {
+    setReviewBusy(true);
+    setReviewError(null);
+    try {
+      await reviewOutline(detail.id);
+      await onChanged();
+    } catch (err) {
+      setReviewError(reviewErrorMessage(err));
+    } finally {
+      setReviewBusy(false);
+    }
+  };
+
+  /**
+   * 按审查意见修订大纲（CHG-027）。
+   *
+   * 成功后旧审查清单清空，必须重拉详情：与审查同理，结论与修订产物都落在
+   * 后端，本地没有可合并的副本；重拉后清单自然消失、大纲呈现为修订后的版本。
+   */
+  const handleRevise = async () => {
+    setReviseBusy(true);
+    setReviseError(null);
+    try {
+      await reviseOutline(detail.id);
+      await onChanged();
+    } catch (err) {
+      setReviseError(reviewErrorMessage(err));
+    } finally {
+      setReviseBusy(false);
     }
   };
 
@@ -85,6 +137,26 @@ export default function DraftOutline({
         <span>共 {detail.outline.total_days} 天</span>
         <span>难度：{detail.level}</span>
         <span>资料来源：{detail.source_mode === "materials" ? "有资料" : "纯模型生成"}</span>
+      </div>
+
+      {/* AI 审查（CHG-026）：只出建议，不门控「确认开课」。
+          大纲不含小测答案，因此正确性条目无需折叠。 */}
+      <div className="mb-4 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2.5">
+        <GenerationReviewPanel
+          review={detail.outline_ai_review}
+          reviewedAt={detail.outline_ai_reviewed_at}
+          model={detail.outline_ai_review_model}
+          configured={detail.ai_review_available}
+          configuredModelName={detail.ai_review_model_name}
+          onReview={handleReview}
+          loading={reviewBusy}
+          error={reviewError}
+          onRevise={handleRevise}
+          revising={reviseBusy}
+          reviseError={reviseError}
+          failHint="可直接按审查意见修订，或重新生成大纲后再确认开课。"
+          collapseCorrectness={false}
+        />
       </div>
 
       {/* 创建时填写的个性化信息——回显是为了让用户核对大纲的依据，便于修正后重新生成 */}

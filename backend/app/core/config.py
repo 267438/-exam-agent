@@ -22,6 +22,16 @@ class Settings(BaseSettings):
     # 旧名 deepseek-v4-flash 仍被 API 接受，但对应模型已退役、请求实际由 V4.1-Flash 承接。
     llm_model_name: str = os.getenv("LLM_MODEL_NAME", "deepseek-flash")
 
+    # ==================== 生成内容 AI 审查配置（CHG-026） ====================
+    # 审查模型：**独立厂商 + 独立密钥**，异源才有交叉验证意义。
+    # 三项任一为空 → 审查接口 503、前端不渲染「AI 审查」按钮。
+    #
+    # ★ 刻意**不**加入 validate_config 的必填项：缺失不得阻断后端启动。
+    # ★ 严禁在审查路径上回落到上面的 LLM_* —— 那会变成「以为独立审查、实际主模型自评」。
+    review_llm_base_url: str = os.getenv("REVIEW_LLM_BASE_URL", "")
+    review_llm_api_key: str = os.getenv("REVIEW_LLM_API_KEY", "")
+    review_llm_model_name: str = os.getenv("REVIEW_LLM_MODEL_NAME", "")
+
     # 应用配置
     app_env: str = os.getenv("APP_ENV", "development")
     app_title: str = os.getenv("APP_TITLE", "个人考公 Agent")

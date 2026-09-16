@@ -104,13 +104,27 @@ def parse_llm_json(raw_text: str) -> dict:
 
     text = raw_text.strip()
 
-    # 去除 Markdown 代码块包裹（```json ... ``` 或 ``` ... ```）
-    code_block_match = re.search(r"```(?:json)?\s*\n?([\s\S]*?)\n?```", text)
-    if code_block_match:
-        text = code_block_match.group(1).strip()
-
+    # 1) 先按原文解析。**必须优先**：JSON 字符串值内部常含 ```java 代码块，
+    #    若先剥围栏，非锚定的正则会把这个内层围栏误当成外层包裹，
+    #    整份 JSON 会被替换成代码块内容（症状：解析报
+    #    「Expecting value: line 1 column 1」，且日志里的「原始内容」以 java 开头）。
     try:
         return json.loads(text)
     except json.JSONDecodeError as e:
-        logger.warning("LLM 返回的 JSON 解析失败: %s，原始内容: %s", e, text[:500])
-        return {"error": f"JSON 解析失败: {e}", "raw": text}
+        raw_error = e
+
+    # 2) 退而求其次：剥离**包裹整份 JSON** 的 Markdown 围栏（```json ... ``` 或 ``` ... ```），
+    #    并容忍围栏前后还有说明文字（模型常见的「好的，以下是…」）。
+    #    ★ 必须用贪婪 `[\s\S]*`：它回溯到**最后一个**围栏，才是真正包裹整份文档的那一对；
+    #    非贪婪会与 JSON 字符串内部的 ```java 片段提前配对，截出半截 JSON。
+    code_block_match = re.search(r"```(?:json)?\s*\n?([\s\S]*)\n?```", text)
+    if code_block_match:
+        try:
+            return json.loads(code_block_match.group(1).strip())
+        except json.JSONDecodeError:
+            pass
+
+    logger.warning(
+        "LLM 返回的 JSON 解析失败: %s，原始内容: %s", raw_error, text[:500]
+    )
+    return {"error": f"JSON 解析失败: {raw_error}", "raw": text}

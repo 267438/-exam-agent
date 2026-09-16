@@ -19,6 +19,7 @@ import {
   QuizResponse,
   QuizSubmitResponse,
 } from "@/types/aiLearning";
+import { GenerationReviewResponse } from "@/types/generationReview";
 import { requestJson } from "./http";
 
 /**
@@ -29,6 +30,18 @@ import { requestJson } from "./http";
  * 因此留到 5 分钟，避免前端先于后端断开。
  */
 const GENERATE_TIMEOUT_MS = 300_000;
+
+/**
+ * AI 审查的超时上限（毫秒）。
+ *
+ * ★ 与后端审查时钟配套（另一套时钟，**不是**生成那套）：
+ * `REVIEW_REQUEST_TIMEOUT.read` = 120s × 最多 2 次 LLM 调用 ≈ 240s，留到 300s。
+ * 必须与 `customCourseService.REVIEW_TIMEOUT_MS`、BFF 的同名常量**同值**。
+ * 该值经 2026-09-16 实测标定（GLM-5.3-Flash 单次 p100 ≈ 60.5s，原 150s 不够用）。
+ *
+ * ⚠️ `requestJson` 不传 `timeoutMs` 就永不超时，审查方法必须显式传入。
+ */
+export const REVIEW_TIMEOUT_MS = 300_000;
 
 /** 获取学习进度总览（含 25 天路线与门控上限） */
 export async function getLearningProgress(): Promise<LearningProgress> {
@@ -185,5 +198,44 @@ export async function rejectGeneratedDay(
   return requestJson<GenerationActionResponse>(
     `ai-learning/day-content/${day}/reject`,
     { method: "POST", fallbackMessage: "弃用失败" },
+  );
+}
+
+/**
+ * 让**第二家模型**审查某天生成的内容与小测（CHG-026）。
+ *
+ * 仅 `pending_review`（确认生效前）与 `active`（已生效复查）可审。
+ * 结论仅建议：不门控、不影响「确认生效」、不自动重新生成。
+ * 审查期间若点了「重新生成」，后端会以 409（`content_changed`）拒绝写入。
+ */
+export async function reviewDayContent(
+  day: number,
+): Promise<GenerationReviewResponse> {
+  return requestJson<GenerationReviewResponse>(
+    `ai-learning/day-content/${day}/review`,
+    {
+      method: "POST",
+      fallbackMessage: "AI 审查失败",
+      timeoutMs: REVIEW_TIMEOUT_MS,
+    },
+  );
+}
+
+/**
+ * 按审查意见修订某天生成内容（主模型重写；仅 pending_review / active 且已审出问题）。
+ *
+ * 修订是生成级调用（同 `generateDayContent`），复用其超时常量。
+ * 成功后旧审查结论清空、内容回到待审（active 修订会先撤下已物化内容）。
+ */
+export async function reviseDayContent(
+  day: number,
+): Promise<GenerationActionResponse> {
+  return requestJson<GenerationActionResponse>(
+    `ai-learning/day-content/${day}/revise`,
+    {
+      method: "POST",
+      fallbackMessage: "按审查意见修订失败",
+      timeoutMs: GENERATE_TIMEOUT_MS,
+    },
   );
 }

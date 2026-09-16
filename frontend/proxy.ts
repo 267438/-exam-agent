@@ -41,9 +41,9 @@ export function proxy(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
-  // 已登录还去登录/注册页 → 直接进看板
+  // 已登录还去登录/注册页 → 直接进首页
   if (session && isPublic) {
-    return NextResponse.redirect(new URL("/ai-learning", request.url));
+    return NextResponse.redirect(new URL("/", request.url));
   }
 
   return NextResponse.next();

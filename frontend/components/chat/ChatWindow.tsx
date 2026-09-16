@@ -6,6 +6,7 @@ import { ChatMessage, ModuleType, StageType } from "@/types/chat";
 import { sendChatMessageStream } from "@/services/chatService";
 import MessageList from "./MessageList";
 import ChatInput from "./ChatInput";
+import HomeLink from "@/components/HomeLink";
 import LogoutButton from "@/components/LogoutButton";
 
 const MODULES: ModuleType[] = [
@@ -76,6 +77,7 @@ export default function ChatWindow() {
         <hr className="border-gray-200" />
 
         <nav className="flex flex-col gap-2">
+          <HomeLink className="block px-4 py-2 text-sm text-gray-600 rounded-lg hover:bg-gray-100 transition-colors" />
           <span className="px-4 py-2 text-sm text-blue-600 bg-blue-50 rounded-lg font-medium">
             💬 智能对话
           </span>

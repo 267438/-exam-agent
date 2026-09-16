@@ -319,7 +319,12 @@ class GeneratedQuizItem(BaseModel):
 
 
 class GeneratedDayResponse(BaseModel):
-    """某天生成内容的完整审阅视图（含答案与解析，仅本人可见）。"""
+    """某天生成内容的完整审阅视图（含答案与解析，仅本人可见）。
+
+    ⚠️ ``review`` 与 ``ai_review`` 是**两件事**，不可混用：
+    - ``review``    —— **复习衔接块数组**（生成内容的一部分，固定为数组）；
+    - ``ai_review`` —— **第二家模型**给出的语义质量审查结论（CHG-026，对象）。
+    """
 
     day: int
     status: str = ""
@@ -333,6 +338,19 @@ class GeneratedDayResponse(BaseModel):
     exercise: list[GeneratedBlock] = Field(default_factory=list)
     strategy: list[GeneratedBlock] = Field(default_factory=list)
     quiz: list[GeneratedQuizItem] = Field(default_factory=list)
+
+    # ==================== 生成内容 AI 审查（CHG-026）====================
+    # ★ 字段必须显式声明：Pydantic 默认丢弃未声明字段，
+    # service 的 _generated_view 里带了 ai_review* 也会在这一层被静默吃掉。
+    ai_review: dict = Field(default_factory=dict, description="AI 审查结论（仅建议）")
+    ai_reviewed_at: str = Field(default="", description="AI 审查时刻（ISO 字符串）")
+    ai_review_model: str = Field(default="", description="执行审查的模型名")
+    ai_review_available: bool = Field(
+        default=False, description="是否已配置审查模型（读 settings，与行无关）"
+    )
+    ai_review_model_name: str = Field(
+        default="", description="审查模型名（读 settings），供按钮旁明示"
+    )
 
 
 class GenerationActionResponse(BaseModel):

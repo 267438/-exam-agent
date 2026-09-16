@@ -1,5 +1,5 @@
 """
-自定义课程 API：课程 CRUD、按天讲义、小测判分、本课问答（SSE）。
+自定义课程 API：课程 CRUD、按天讲义、小测判分、本课问答（SSE）、生成内容 AI 审查。
 
 - 一律 ``Depends(get_current_user)``；请求体不含 ``user_id``，非属主 404。
 - ``CustomCourseError`` 统一转 ``HTTPException``：有 ``code`` 时
@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
@@ -25,8 +25,17 @@ from app.schemas.custom_course_schema import (
     CourseCreateRequest,
     QuizSubmitRequest,
 )
+from app.schemas.generation_review_schema import (
+    GenerationReviewResponse,
+    LessonAiReviewResponse,
+)
 from app.services.custom_course_errors import CustomCourseError
 from app.services.custom_course_service import custom_course_service
+from app.services.generation_review_service import (
+    GenerationReviewError,
+    generation_review_service,
+)
+from app.services.pre_generation import pregen_next_lesson
 
 logger = logging.getLogger(__name__)
 
@@ -35,6 +44,19 @@ router = APIRouter(prefix="/api/custom-courses", tags=["custom-courses"])
 
 def _raise(e: CustomCourseError) -> None:
     """把自定义课程错误转换为 HTTPException。"""
+    if e.code:
+        raise HTTPException(
+            status_code=e.status_code, detail={"code": e.code, "message": e.message}
+        )
+    raise HTTPException(status_code=e.status_code, detail=e.message)
+
+
+def _raise_review(e: GenerationReviewError) -> None:
+    """把审查错误转换为 HTTPException（detail 形态与自定义课程一致）。
+
+    未配置审查模型走这里抛出 **503**——接口层兜底，防止前端在
+    ``ai_review_available=false`` 之外用直连接口的方式绕过。
+    """
     if e.code:
         raise HTTPException(
             status_code=e.status_code, detail={"code": e.code, "message": e.message}
@@ -95,6 +117,20 @@ def regenerate_outline(
         _raise(e)
 
 
+@router.post("/{course_id}/revise-outline")
+def revise_outline(
+    course_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """按审查意见修订草稿大纲（仅 draft 且已审出问题）。LLM 失败保留旧大纲。"""
+    try:
+        custom_course_service.revise_outline(db, user.id, course_id)
+        return custom_course_service.get_detail(db, user.id, course_id)
+    except CustomCourseError as e:
+        _raise(e)
+
+
 @router.post("/{course_id}/confirm")
 def confirm_course(
     course_id: int,
@@ -138,6 +174,77 @@ def get_lesson(
         _raise(e)
 
 
+# ==================== 生成内容 AI 审查（CHG-026）====================
+#
+# 由**第二家模型**审查 LLM 生成物，结论仅建议、不门控、不自动重生成。
+# 审查不会触发任何生成：讲义不存在 → 404，不调用 get_or_create_lesson。
+
+
+@router.post("/{course_id}/review-outline", response_model=GenerationReviewResponse)
+def review_outline(
+    course_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> GenerationReviewResponse:
+    """审查草稿大纲。仅 ``draft`` 可审；他人课程 404。未配置审查模型 → 503。"""
+    try:
+        result = generation_review_service.review_outline(db, user.id, course_id)
+    except GenerationReviewError as e:
+        _raise_review(e)
+    return GenerationReviewResponse(**result)
+
+
+@router.post(
+    "/{course_id}/lessons/{day}/review", response_model=GenerationReviewResponse
+)
+def review_lesson(
+    course_id: int,
+    day: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> GenerationReviewResponse:
+    """审查某天讲义与小测。讲义须已就绪；**只读**，不会触发生成。"""
+    try:
+        result = generation_review_service.review_lesson(db, user.id, course_id, day)
+    except GenerationReviewError as e:
+        _raise_review(e)
+    return GenerationReviewResponse(**result)
+
+
+@router.get("/{course_id}/lessons/{day}/ai-review", response_model=LessonAiReviewResponse)
+def get_lesson_ai_review(
+    course_id: int,
+    day: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> LessonAiReviewResponse:
+    """
+    只读某天讲义的审查结论（质检面板刷新用）。
+
+    ★ 刻意**不**并入 ``GET /lessons/{day}``：那条 GET 的契约是学习视图、
+    小测无答案（已有单测锁定），而审查意见可能直接点出答案。
+    """
+    try:
+        result = generation_review_service.get_lesson_review(db, user.id, course_id, day)
+    except GenerationReviewError as e:
+        _raise_review(e)
+    return LessonAiReviewResponse(**result)
+
+
+@router.post("/{course_id}/lessons/{day}/revise")
+def revise_lesson(
+    course_id: int,
+    day: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """按审查意见修订某天讲义（须已就绪且已审出问题）。同步重写，可能耗时 10–40s。"""
+    try:
+        return custom_course_service.revise_lesson(db, user.id, course_id, day)
+    except CustomCourseError as e:
+        _raise(e)
+
+
 # ==================== 小测 ====================
 
 @router.get("/{course_id}/quiz/{day}")
@@ -159,16 +266,27 @@ def submit_quiz(
     course_id: int,
     day: int,
     request: QuizSubmitRequest,
+    background_tasks: BackgroundTasks,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict:
-    """提交小测作答并判分（2/3 通过）。"""
+    """
+    提交小测作答并判分（2/3 通过）。
+
+    通过后**后台预生成**下一天讲义（CHG-030）：判分是明确的 POST 用户动作，
+    此刻顺带把 Day N+1 的讲义生成起来（讲义原本在 GET 时同步生成 10–40s，
+    预生成后进入下一天通常即时可读）。预生成复用 ``get_or_create_lesson``
+    的全部门控（越界 / 已就绪 / 生成中均零花费早退），失败只记日志。
+    """
     try:
-        return custom_course_service.submit_quiz(
+        result = custom_course_service.submit_quiz(
             db, user.id, course_id, day, [a.model_dump() for a in request.answers]
         )
     except CustomCourseError as e:
         _raise(e)
+    if result.get("passed") and result.get("current_day", 0) > day:
+        background_tasks.add_task(pregen_next_lesson, user.id, course_id, day + 1)
+    return result
 
 
 # ==================== 本课问答（SSE）====================

@@ -31,6 +31,86 @@ const PASS_THROUGH_HEADERS = [
   "retry-after",
 ];
 
+/**
+ * AI 审查（CHG-026）的超时上限（毫秒）。
+ *
+ * ★ 必须与后端 `generation_review_service.REVIEW_TIMEOUT_MS` 及前端
+ * `services/*.REVIEW_TIMEOUT_MS` **同值**：后端最多两次 LLM 调用
+ * （JSON 模式一次 + 条件降级一次，每次 read 120s），给出 300s 覆盖网络与解析余量。
+ * 该值经 2026-09-16 实测标定（GLM-5.3-Flash 单次 p100 ≈ 60.5s，原 150s 不够用）。
+ */
+const REVIEW_TIMEOUT_MS = 300_000;
+
+/**
+ * 按审查意见修订（主模型完整生成）的超时上限（毫秒）。
+ * 与前端 services 的 REVISE_TIMEOUT_MS / 生成级超时同值（300s）。
+ */
+const REVISE_TIMEOUT_MS = 300_000;
+
+/**
+ * 判断是否为「生成内容 AI 审查」的三个 POST。
+ *
+ * ★ 必须**精确**匹配，禁止 `segments.includes("review")` / `startsWith("review")`：
+ * 错题 `POST /review/analyze`、间隔复习 `ai-learning/review/{id}/complete`
+ * 都不是本功能，误命中会把它们也塞进 150s 超时（甚至掩盖住真正的卡死）。
+ * 写法对齐既有的 `isLessonGet`。
+ */
+function isGenerationReviewPost(method: string, segments: string[]): boolean {
+  if (method !== "POST") return false;
+  // /custom-courses/{id}/review-outline
+  if (segments[0] === "custom-courses" && segments[2] === "review-outline") {
+    return true;
+  }
+  // /custom-courses/{id}/lessons/{day}/review
+  if (
+    segments[0] === "custom-courses" &&
+    segments[2] === "lessons" &&
+    segments[4] === "review"
+  ) {
+    return true;
+  }
+  // /ai-learning/day-content/{day}/review
+  if (
+    segments[0] === "ai-learning" &&
+    segments[1] === "day-content" &&
+    segments[3] === "review"
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * 判断是否为「按审查意见修订」的三个 POST。
+ *
+ * 修订是主模型的完整生成调用（同「重新生成」量级），走生成级超时。
+ * ★ 必须**精确**匹配三条路径（segments 逐位判断），理由同 isGenerationReviewPost。
+ */
+function isGenerationRevisePost(method: string, segments: string[]): boolean {
+  if (method !== "POST") return false;
+  // /custom-courses/{id}/revise-outline
+  if (segments[0] === "custom-courses" && segments[2] === "revise-outline") {
+    return true;
+  }
+  // /custom-courses/{id}/lessons/{day}/revise
+  if (
+    segments[0] === "custom-courses" &&
+    segments[2] === "lessons" &&
+    segments[4] === "revise"
+  ) {
+    return true;
+  }
+  // /ai-learning/day-content/{day}/revise
+  if (
+    segments[0] === "ai-learning" &&
+    segments[1] === "day-content" &&
+    segments[3] === "revise"
+  ) {
+    return true;
+  }
+  return false;
+}
+
 async function handle(request: NextRequest, segments: string[]): Promise<Response> {
   if (!isAllowedPath(segments)) {
     return jsonError(404, "不支持的代理路径");
@@ -54,11 +134,20 @@ async function handle(request: NextRequest, segments: string[]): Promise<Respons
 
   // 自定义课程「取讲义」是同步生成，可能耗时 10–40s，单独放宽到 90s。
   // 路径形如 /api/proxy/custom-courses/{id}/lessons/{day} → segments[2] === "lessons"。
+  // ★ 必须同时限定段数恰为 4：`.../lessons/{day}/ai-review` 是**廉价的只读查询**
+  // （CHG-026），不该被套上 90s 的 Abort——那和本文件的「精确白名单」原则相悖。
   // ⚠️ 其余请求**保持原样不设超时**（SSE 等长连接不能被全局 Abort 掐断）。
   const isLessonGet =
     method === "GET" &&
+    segments.length === 4 &&
     segments[0] === "custom-courses" &&
     segments[2] === "lessons";
+
+  // 生成内容 AI 审查（CHG-026）：同步阻塞到审查模型返回，同样需要放宽超时
+  const isReviewPost = isGenerationReviewPost(method, segments);
+
+  // 按审查意见修订：主模型的完整生成调用（同「重新生成」量级），同样需要放宽超时
+  const isRevisePost = isGenerationRevisePost(method, segments);
 
   let upstreamResponse: Response;
   try {
@@ -69,7 +158,13 @@ async function handle(request: NextRequest, segments: string[]): Promise<Respons
       cache: "no-store",
       // SSE 场景需要流式读取
       redirect: "manual",
-      signal: isLessonGet ? AbortSignal.timeout(90_000) : undefined,
+      signal: isRevisePost
+        ? AbortSignal.timeout(REVISE_TIMEOUT_MS)
+        : isReviewPost
+          ? AbortSignal.timeout(REVIEW_TIMEOUT_MS)
+          : isLessonGet
+            ? AbortSignal.timeout(90_000)
+            : undefined,
     });
   } catch (error) {
     // ★ 只记录错误本身，不记录请求头（其中含 Bearer 令牌）

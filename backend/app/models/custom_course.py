@@ -89,6 +89,22 @@ class CustomCourse(Base):
     # 大纲原始 JSON，便于追溯
     raw_outline_llm: Mapped[str] = mapped_column(Text, nullable=False, default="")
 
+    # ==================== AI 审查结论（CHG-026） ====================
+    # 列名一律带 `ai_` 前缀：本表已有「人工审核」语义的字段（如 confirmed_at），
+    # 且仓库里 `review` 已被错题复盘 / 间隔复习占用，裸 `review` 会撞名。
+    #
+    # ⚠️ ``default=dict`` 是 Python 侧默认值，``sync_schema`` 补出的列**实际可空**，
+    # 老行为 NULL；所有读取点必须写 ``row.outline_ai_review or {}``。
+
+    # 最近一次 AI 审查结论（结构见 services/generation_review_validation.normalize_review）
+    outline_ai_review: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+
+    # 审查时刻；None 表示从未审查
+    outline_ai_reviewed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+    # 执行审查的模型名（展示用，便于区分换了审查厂商）
+    outline_ai_review_model: Mapped[str] = mapped_column(String(100), nullable=False, default="")
+
     # 确认开课时间
     confirmed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
@@ -187,6 +203,14 @@ class CustomCourseLesson(Base):
 
     raw_llm_output: Mapped[str] = mapped_column(Text, nullable=False, default="")
     error_message: Mapped[str] = mapped_column(Text, nullable=False, default="")
+
+    # ==================== AI 审查结论（CHG-026） ====================
+    # 讲义表刻意不用裸 `review`：与错题 `/api/review`、间隔复习 `/ai-learning/review/*` 撞名。
+    # ⚠️ 内容一被重写（进入 generating / 写成 ready）必须清空这三列，
+    # 否则「上一版的审查意见配新讲义」比没有审查更误导（见 service 的清空规则）。
+    ai_review: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    ai_reviewed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    ai_review_model: Mapped[str] = mapped_column(String(100), nullable=False, default="")
 
     # 崩溃后超时回收依据
     generating_started_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

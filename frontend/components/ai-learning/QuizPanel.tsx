@@ -11,6 +11,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import DayGenerationPanel from "@/components/ai-learning/DayGenerationPanel";
 import { buildDayOptions } from "@/components/ai-learning/dayOptions";
+import ConfirmModal from "@/components/ConfirmModal";
+import { QuizGateLocked } from "@/components/learning/ReadingGate";
+import type { ReadingGateState } from "@/hooks/useReadingGate";
 import { getQuiz, submitQuiz } from "@/services/aiLearningService";
 import { QuizGradeItem, QuizResponse, QuizSubmitResponse } from "@/types/aiLearning";
 
@@ -25,11 +28,20 @@ const JUDGEMENT_STYLE: Record<string, string> = {
 export default function QuizPanel({
   onSubmitted,
   maxUnlockedDay,
+  gateMap,
+  onEnterNextDay,
 }: {
   /** 提交判分成功后的回调，用于让看板刷新进度与小测成绩 */
   onSubmitted?: () => void;
   /** 门控上限，用于生成可切换的 Day 选项（不传则不显示切换器） */
   maxUnlockedDay?: number;
+  /**
+   * 阅读门禁状态表（CHG-030，按 Day 索引，由学习内容面板上报）。
+   * 未通过的天在「读满时长 + 滑到底部」前不显示题目。
+   */
+  gateMap?: Record<number, ReadingGateState>;
+  /** 在确认弹框中点「进入下一天」后的回调（让看板把讲义也切过去） */
+  onEnterNextDay?: (day: number) => void;
 }) {
   const [quiz, setQuiz] = useState<QuizResponse | null>(null);
   const [answers, setAnswers] = useState<Record<number, string>>({});
@@ -37,6 +49,8 @@ export default function QuizPanel({
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** 「进入下一天」确认弹框的目标天；null = 未打开（CHG-030） */
+  const [confirmNextDay, setConfirmNextDay] = useState<number | null>(null);
 
   /** 取题。不传 day 时由后端按「当前应练习的 Day」决定 */
   const loadQuiz = useCallback(async (day?: number) => {
@@ -70,6 +84,22 @@ export default function QuizPanel({
   const allAnswered =
     !!quiz && quiz.questions.length > 0 && answeredCount === quiz.questions.length;
 
+  // ==================== 阅读门禁（CHG-030）====================
+  // 只有「尚未通过的当前学习天」受门禁约束；回看已通过的天直接可练。
+  // 门禁状态由学习内容面板上报；未上报（讲义还没加载）视为未解锁。
+  const quizGated = !!quiz && quiz.day > (maxUnlockedDay ?? 0);
+  const quizGate = quiz ? gateMap?.[quiz.day] : undefined;
+  const quizLocked = quizGated && !quizGate?.unlocked && !result;
+
+  /** 弹框确认后进入下一天：取新一天的题，并通知看板把讲义也切过去 */
+  const handleConfirmNextDay = () => {
+    if (confirmNextDay === null) return;
+    const target = confirmNextDay;
+    setConfirmNextDay(null);
+    void loadQuiz(target);
+    onEnterNextDay?.(target);
+  };
+
   /** 可切换的 Day：与学习面板共用同一规则，便于回头重练旧 Day */
   const dayOptions = useMemo(
     () => buildDayOptions(maxUnlockedDay, quiz?.day),
@@ -96,34 +126,39 @@ export default function QuizPanel({
 
   return (
     <section className="bg-white rounded-xl border border-gray-200 p-5">
-      <div className="flex items-baseline justify-between mb-3">
+      {/* 头部：标题 + 唯一的功能控件（Day 切换）；静态信息收敛为标题下一行 meta 文本 */}
+      <div className="flex items-baseline justify-between">
         <h2 className="text-lg font-semibold text-gray-800">📝 小测</h2>
+        {quiz && dayOptions.length > 1 && (
+          <select
+            value={quiz.day}
+            disabled={loading}
+            onChange={(e) => loadQuiz(Number(e.target.value))}
+            className="text-xs border border-gray-300 rounded px-1.5 py-0.5 text-gray-600 bg-white disabled:opacity-50"
+            title="切换要练习的 Day"
+          >
+            {dayOptions.map((d) => (
+              <option key={d} value={d}>
+                Day {d}
+              </option>
+            ))}
+          </select>
+        )}
+      </div>
+      <p className="mt-0.5 mb-3 flex items-center gap-2 text-xs text-gray-400">
         {quiz && (
-          <span className="flex items-center gap-2 text-sm text-gray-500">
-            {dayOptions.length > 1 && (
-              <select
-                value={quiz.day}
-                disabled={loading}
-                onChange={(e) => loadQuiz(Number(e.target.value))}
-                className="text-xs border border-gray-300 rounded px-1.5 py-0.5 text-gray-600 bg-white disabled:opacity-50"
-                title="切换要练习的 Day"
-              >
-                {dayOptions.map((d) => (
-                  <option key={d} value={d}>
-                    Day {d}
-                  </option>
-                ))}
-              </select>
-            )}
-            <span>{quiz.questions.length} 题</span>
+          <>
+            <span>
+              Day {quiz.day} · {quiz.questions.length} 题
+            </span>
             {!quiz.all_done && (
-              <span className="text-xs px-1.5 py-0.5 rounded bg-blue-50 text-blue-600 border border-blue-200">
+              <span className="text-[11px] px-1.5 py-0.5 rounded bg-blue-50 text-blue-600 border border-blue-200">
                 当前学习日
               </span>
             )}
-          </span>
+          </>
         )}
-      </div>
+      </p>
 
       {error && (
         <div className="mb-3 flex items-start justify-between gap-2 text-sm bg-red-50 border border-red-200 text-red-600 rounded-lg px-3 py-2">
@@ -174,7 +209,12 @@ export default function QuizPanel({
         </div>
       )}
 
-      {!loading && quiz && quiz.questions.length > 0 && (
+      {/* 阅读门禁未满足：题目区整体替换为锁定占位（CHG-030） */}
+      {!loading && quiz && quiz.questions.length > 0 && quizLocked && (
+        <QuizGateLocked day={quiz.day} gate={quizGate} />
+      )}
+
+      {!loading && quiz && quiz.questions.length > 0 && !quizLocked && (
         <>
           {!quiz.all_done && (
             <p className="text-xs text-gray-500 mb-4">{quiz.note}</p>
@@ -192,21 +232,21 @@ export default function QuizPanel({
                       第 {q.index} 题
                     </span>
                   </div>
-                  <p className="text-sm text-gray-800 whitespace-pre-wrap mb-3">
+                  <p className="text-[15px] leading-7 text-gray-900 whitespace-pre-wrap mb-3">
                     {q.content}
                   </p>
 
                   {q.has_options ? (
-                    <div className="space-y-1.5">
+                    <div className="space-y-2">
                       {q.options.map((opt) => {
                         const chosen = answers[q.index] === opt.key;
                         return (
                           <label
                             key={opt.key}
-                            className={`flex items-start gap-2 text-sm rounded-lg px-3 py-2 cursor-pointer border transition-colors ${
+                            className={`flex items-start gap-2 text-sm rounded-lg px-3 py-2.5 cursor-pointer border-2 transition-colors ${
                               chosen
-                                ? "bg-blue-50 border-blue-300"
-                                : "bg-white border-gray-200 hover:bg-gray-50"
+                                ? "border-blue-600 bg-blue-50/60"
+                                : "border-gray-200 bg-white hover:bg-gray-50"
                             }`}
                           >
                             <input
@@ -220,7 +260,7 @@ export default function QuizPanel({
                                   [q.index]: opt.key,
                                 }))
                               }
-                              className="mt-0.5"
+                              className="mt-0.5 h-4 w-4 accent-blue-600"
                             />
                             <span className="text-gray-800">
                               <strong>{opt.key}.</strong> {opt.text}
@@ -298,9 +338,15 @@ export default function QuizPanel({
                 </p>
               )}
               <div className="mt-3 flex items-center gap-2">
-                {result.next_day ? (
+                {result.score >= result.total && result.day < 25 && (
+                <p className="text-xs text-blue-600 mb-2">
+                  ⏳ 系统已在后台预生成 Day {result.day + 1} 的课程内容，进入后通常无需等待；
+                  若仍在生成，页面会实时显示进度。
+                </p>
+              )}
+              {result.next_day ? (
                   <button
-                    onClick={() => loadQuiz(result.next_day as number)}
+                    onClick={() => setConfirmNextDay(result.next_day as number)}
                     className="text-sm px-4 py-1.5 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors"
                   >
                     满分通过 · 进入 Day {result.next_day} →
@@ -340,7 +386,7 @@ export default function QuizPanel({
               <button
                 onClick={handleSubmit}
                 disabled={submitting || !allAnswered}
-                className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                className="px-5 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 title={allAnswered ? "" : "请先作答全部题目"}
               >
                 {submitting ? "判分中…" : "提交判分"}
@@ -352,6 +398,21 @@ export default function QuizPanel({
           )}
         </>
       )}
+
+      {/* 「进入下一天」确认弹框（CHG-030）：满分通过后须经确认才推进 */}
+      <ConfirmModal
+        open={confirmNextDay !== null}
+        title={`🎉 恭喜满分通过 Day ${quiz?.day ?? ""}！`}
+        confirmText={confirmNextDay !== null ? `进入 Day ${confirmNextDay}` : "确认"}
+        cancelText="再看看今天的内容"
+        onConfirm={handleConfirmNextDay}
+        onCancel={() => setConfirmNextDay(null)}
+      >
+        <p>
+          今天的课程已完成。Day {confirmNextDay} 的课程内容
+          {result?.next_day ? "已就绪" : "正在后台生成"}，确认后将为你切换到新的一天。
+        </p>
+      </ConfirmModal>
     </section>
   );
 }

@@ -193,6 +193,21 @@ class AiLearningGeneratedDay(Base):
         DateTime, nullable=True, comment="审核时刻"
     )
 
+    # ==================== AI 审查结论（CHG-026） ====================
+    # ⚠️ 与上面的 ``reviewed_at`` 是**两件事**：
+    #   - ``reviewed_at`` / ``status``  = **人工**审核（approve / reject）的轨迹；
+    #   - ``ai_review*``                = **第二家模型**的语义质量审查结论（仅建议，不门控）。
+    # ``restart_generated`` 只清 ``ai_*``，**禁止**动 ``reviewed_at``。
+    ai_review: Mapped[dict] = mapped_column(
+        JSON, nullable=False, default=dict, comment="AI 审查结论（仅建议）"
+    )
+    ai_reviewed_at: Mapped[datetime | None] = mapped_column(
+        DateTime, nullable=True, comment="AI 审查时刻"
+    )
+    ai_review_model: Mapped[str] = mapped_column(
+        String(100), nullable=False, default="", comment="执行审查的模型名"
+    )
+
     created_at: Mapped[datetime] = mapped_column(
         DateTime, server_default=func.now(), comment="创建时间"
     )

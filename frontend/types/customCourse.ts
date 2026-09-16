@@ -3,6 +3,8 @@
  * 字段名与后端 FastAPI 响应保持一致（snake_case）。
  */
 
+import type { StoredReview } from "@/types/generationReview";
+
 /** 课程状态 */
 export type CourseStatus = "draft" | "active" | "completed";
 
@@ -66,6 +68,14 @@ export interface CustomCourseDetail {
   materials_count: number;
   created_at: string;
   confirmed_at: string;
+  /** 大纲的 AI 审查结论（CHG-026）。从未审查时后端返回 `{}` */
+  outline_ai_review: StoredReview;
+  outline_ai_reviewed_at: string;
+  outline_ai_review_model: string;
+  /** 是否已配置独立审查模型（读后端 settings）。false 时不渲染审查按钮 */
+  ai_review_available: boolean;
+  /** 审查模型名，用于「内容会发给谁」的知情提示 */
+  ai_review_model_name: string;
   /** 推导字段 */
   max_unlocked_day: number;
   current_day: number;
@@ -81,7 +91,13 @@ export interface CourseQuizQuestion {
   options: { key: string; text: string }[];
 }
 
-/** 讲义（quiz 无答案） */
+/**
+ * 讲义（quiz 无答案）。
+ *
+ * ★ 这里**不含** `ai_review`：学习视图的契约是「quiz 无答案」，
+ * 而审查意见可能直接点出答案。审查结论走独立的
+ * `GET .../lessons/{day}/ai-review`（质检面板专用）。
+ */
 export interface CourseLesson {
   course_id: number;
   day: number;
@@ -90,6 +106,9 @@ export interface CourseLesson {
   lesson_markdown: string;
   knowledge_points: string[];
   quiz: CourseQuizQuestion[];
+  /** 只带配置投影：本部署能不能审 */
+  ai_review_available: boolean;
+  ai_review_model_name: string;
 }
 
 /** 取题响应 */

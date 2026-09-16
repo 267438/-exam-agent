@@ -60,6 +60,8 @@ from app.services.custom_course_validate import (
     normalize_outline,
     validate_create_payload,
 )
+from app.services.generation_revision_prompt import render_revision_instruction
+from app.services.generation_review_service import review_config_projection
 
 logger = logging.getLogger(__name__)
 
@@ -126,8 +128,14 @@ class CustomCourseService:
         learner_identity: str,
         source_mode: str,
         material_blocks: list[str],
+        user_prompt: str | None = None,
     ) -> tuple[dict, dict]:
-        """调用 LLM 生成并归一化大纲，返回 ``(原始 JSON, 归一化大纲)``。"""
+        """
+        调用 LLM 生成并归一化大纲，返回 ``(原始 JSON, 归一化大纲)``。
+
+        Args:
+            user_prompt: 自定义 user prompt（缺省用 topic；修订时传修订指令）。
+        """
         excerpts = self._join_blocks(material_blocks, OUTLINE_MATERIAL_BUDGET) or "（无资料）"
         system = render(
             OUTLINE_PROMPT,
@@ -142,7 +150,7 @@ class CustomCourseService:
                 "material_excerpts": excerpts,
             },
         )
-        raw = self._complete_outline_json(system, topic)
+        raw = self._complete_outline_json(system, user_prompt or topic)
         outline = normalize_outline(raw, target_days)
         return raw, outline
 
@@ -201,7 +209,14 @@ class CustomCourseService:
         return row
 
     def _lesson_view(self, course: CustomCourse, row: CustomCourseLesson) -> dict:
-        """讲义视图：剥离 quiz 的 answer / explanation。"""
+        """
+        讲义视图：剥离 quiz 的 answer / explanation。
+
+        ★ **不返回** ``ai_review``（CHG-026）：本接口的契约是「学习视图、quiz 无答案」，
+        而被审查结论引用的问题描述可能直接点出答案。审查结论只走独立的
+        ``GET /lessons/{day}/ai-review``（质检面板专用）。
+        这里只带**配置投影**，让前端知道「本部署能不能审」。
+        """
         day_title = ""
         for item in (course.outline or {}).get("days") or []:
             if item.get("day") == row.day:
@@ -218,7 +233,20 @@ class CustomCourseService:
                 {"index": i, "question": q.get("question", ""), "options": q.get("options", [])}
                 for i, q in enumerate(row.quiz or [], start=1)
             ],
+            **review_config_projection(),
         }
+
+    @staticmethod
+    def _clear_lesson_ai_review(row: CustomCourseLesson) -> None:
+        """清空讲义 AI 审查三列（CHG-026）。
+
+        内容一被重写，旧结论必须失效——「上一版的审查意见配新讲义」
+        比没有审查更误导。调用点见 ``get_or_create_lesson``
+        （进入 ``generating`` 时，以及写成 ``ready`` 时各清一次，后者是防御）。
+        """
+        row.ai_review = {}
+        row.ai_reviewed_at = None
+        row.ai_review_model = ""
 
     # ==================== 课程生命周期 ====================
 
@@ -337,6 +365,57 @@ class CustomCourseService:
         course.assumptions = outline.get("assumptions") or []
         course.follow_up_question = outline.get("follow_up_question") or ""
         course.raw_outline_llm = json.dumps(raw, ensure_ascii=False)
+        # 大纲被整体重写 → 旧审查结论立即失效（CHG-026），清完前端清单会消失
+        course.outline_ai_review = {}
+        course.outline_ai_reviewed_at = None
+        course.outline_ai_review_model = ""
+        repo.save_course(course)
+        return course
+
+    def revise_outline(self, db: Session, user_id: str, course_id: int) -> CustomCourse:
+        """
+        按审查意见修订草稿大纲（仅 draft，且必须已审查出问题）。
+
+        与 ``regenerate_outline``（从零重写）的区别：把当前大纲原文与审查
+        ``issues`` 一起回喂主模型，让它**只改被指出的点**。
+
+        Raises:
+            CustomCourseError: 404 非本人；409 非 draft；400 未审查或无 issues。
+        """
+        course = self._require_course(db, user_id, course_id)
+        if course.status != STATUS_DRAFT:
+            raise conflict("课程已确认，不能修订大纲")
+
+        # 审查结论为空或未指出任何问题 → 无从修订（400）
+        review = course.outline_ai_review or {}
+        if not review.get("issues"):
+            raise CustomCourseError("请先审查大纲，再按审查意见修订", status_code=400)
+
+        repo = CustomCourseRepository(db)
+        materials = repo.list_materials(user_id, course_id)
+        raw, outline = self._generate_outline(
+            topic=course.topic,
+            level=course.level,
+            target_days=course.target_days,
+            daily_minutes=course.daily_minutes,
+            # 回放已存的选填文本，与 regenerate_outline 保持一致
+            description=course.description or "",
+            learner_identity=course.learner_identity or "",
+            source_mode=course.source_mode,
+            material_blocks=self._material_blocks(materials),
+            # 修订指令：当前大纲原文 + 审查 issues 回喂主模型，只改被指出的点
+            user_prompt=render_revision_instruction(course.outline or {}, review),
+        )
+
+        course.title = outline["title"]
+        course.outline = outline
+        course.assumptions = outline.get("assumptions") or []
+        course.follow_up_question = outline.get("follow_up_question") or ""
+        course.raw_outline_llm = json.dumps(raw, ensure_ascii=False)
+        # 大纲被修订重写 → 旧审查结论立即失效（CHG-026），清完前端清单会消失
+        course.outline_ai_review = {}
+        course.outline_ai_reviewed_at = None
+        course.outline_ai_review_model = ""
         repo.save_course(course)
         return course
 
@@ -377,6 +456,16 @@ class CustomCourseService:
             "materials_count": len(repo.list_materials(user_id, course_id)),
             "created_at": course.created_at.isoformat() if course.created_at else "",
             "confirmed_at": course.confirmed_at.isoformat() if course.confirmed_at else "",
+            # AI 审查结论（CHG-026）。大纲不含小测答案，可跟详情一起返回。
+            # or {} / or "" 兜底：sync_schema 补出的列可空，老行可能为 NULL。
+            "outline_ai_review": course.outline_ai_review or {},
+            "outline_ai_reviewed_at": (
+                course.outline_ai_reviewed_at.isoformat()
+                if course.outline_ai_reviewed_at
+                else ""
+            ),
+            "outline_ai_review_model": course.outline_ai_review_model or "",
+            **review_config_projection(),
             **derived,
         }
 
@@ -409,6 +498,47 @@ class CustomCourseService:
         custom_course_retriever.invalidate(user_id, course_id)
 
     # ==================== 按天讲义 ====================
+
+    def _render_lesson_prompt(self, db: Session, course: CustomCourse, day: int) -> str:
+        """
+        构造讲义生成的系统 prompt（当日大纲定位 + 检索资料节选）。
+
+        供 ``get_or_create_lesson``（正常生成）与 ``revise_lesson``（按意见修订）共用，
+        两者只是 user_prompt 不同。
+        """
+        lessons = (course.outline or {}).get("days") or []
+        item = next((d for d in lessons if d.get("day") == day), {})
+        day_title = item.get("title", "")
+        objectives = item.get("objectives") or []
+        prev_title = next(
+            (d.get("title", "") for d in lessons if d.get("day") == day - 1), ""
+        )
+        next_title = next(
+            (d.get("title", "") for d in lessons if d.get("day") == day + 1), ""
+        )
+
+        query = f"{day_title} {' '.join(str(o) for o in objectives)}".strip()
+        hits = custom_course_retriever.search(
+            db, query, course.user_id, course.id, top_k=5, sections=("material",)
+        )
+        excerpts = self._join_blocks([h["content"] for h in hits], LESSON_MATERIAL_BUDGET) or "（无资料）"
+
+        return render(
+            LESSON_PROMPT,
+            {
+                "day": day,
+                "day_title": day_title,
+                "objectives": "；".join(str(o) for o in objectives) or "（无）",
+                "prev_title": prev_title or "（无）",
+                "next_title": next_title or "（无）",
+                # 课程级背景：只影响讲解方式，不放松「只讲今天」的门控（见 prompt 硬约束 4）
+                "course_topic": course.topic or "（无）",
+                "course_description": course.description or "（未提供）",
+                "learner_identity": course.learner_identity or "（未提供）",
+                "source_mode": course.source_mode,
+                "material_excerpts": excerpts,
+            },
+        )
 
     def get_or_create_lesson(
         self, db: Session, user_id: str, course_id: int, day: int
@@ -446,6 +576,8 @@ class CustomCourseService:
             row.status = LESSON_GENERATING
             row.generating_started_at = datetime.utcnow()
             row.error_message = ""
+            # 内容即将被重写 → 旧审查结论立即失效（不等生成成功）
+            self._clear_lesson_ai_review(row)
             repo.save_lesson(row)
 
         if row is None:
@@ -478,47 +610,17 @@ class CustomCourseService:
                 row.status = LESSON_GENERATING
                 row.generating_started_at = datetime.utcnow()
                 row.error_message = ""
+                self._clear_lesson_ai_review(row)
                 repo.save_lesson(row)
         elif row.status == LESSON_FAILED:
             row.status = LESSON_GENERATING
             row.generating_started_at = datetime.utcnow()
             row.error_message = ""
+            self._clear_lesson_ai_review(row)
             repo.save_lesson(row)
 
-        # 生成讲义
-        lessons = (course.outline or {}).get("days") or []
-        item = next((d for d in lessons if d.get("day") == day), {})
-        day_title = item.get("title", "")
-        objectives = item.get("objectives") or []
-        prev_title = next(
-            (d.get("title", "") for d in lessons if d.get("day") == day - 1), ""
-        )
-        next_title = next(
-            (d.get("title", "") for d in lessons if d.get("day") == day + 1), ""
-        )
-
-        query = f"{day_title} {' '.join(str(o) for o in objectives)}".strip()
-        hits = custom_course_retriever.search(
-            db, query, user_id, course_id, top_k=5, sections=("material",)
-        )
-        excerpts = self._join_blocks([h["content"] for h in hits], LESSON_MATERIAL_BUDGET) or "（无资料）"
-
-        system = render(
-            LESSON_PROMPT,
-            {
-                "day": day,
-                "day_title": day_title,
-                "objectives": "；".join(str(o) for o in objectives) or "（无）",
-                "prev_title": prev_title or "（无）",
-                "next_title": next_title or "（无）",
-                # 课程级背景：只影响讲解方式，不放松「只讲今天」的门控（见 prompt 硬约束 4）
-                "course_topic": course.topic or "（无）",
-                "course_description": course.description or "（未提供）",
-                "learner_identity": course.learner_identity or "（未提供）",
-                "source_mode": course.source_mode,
-                "material_excerpts": excerpts,
-            },
-        )
+        # 生成讲义（system prompt 构造已抽为 _render_lesson_prompt，与「按意见修订」共用）
+        system = self._render_lesson_prompt(db, course, day)
 
         try:
             raw = custom_course_llm.complete_json(
@@ -540,6 +642,9 @@ class CustomCourseService:
         row.raw_llm_output = json.dumps(raw, ensure_ascii=False)
         row.error_message = ""
         row.generating_started_at = None
+        # 防御性再清一次：正常路径在「进入 generating」处已清过，
+        # 但这里是「新正文落库」的最后一道关口，漏清即出现「旧意见配新讲义」。
+        self._clear_lesson_ai_review(row)
         repo.save_lesson(row)
 
         # 切块入库并失效检索桶
@@ -571,6 +676,114 @@ class CustomCourseService:
         if started is None:
             return True
         return (datetime.utcnow() - started).total_seconds() > GENERATING_TIMEOUT_SECONDS
+
+    def revise_lesson(self, db: Session, user_id: str, course_id: int, day: int) -> dict:
+        """
+        按审查意见修订某天已就绪的讲义（同步重写，含小测）。
+
+        与 ``get_or_create_lesson`` 的区别：``ready`` 不直接返回，而是把当前
+        讲义原文与审查 ``issues`` 回喂主模型强制重写。
+
+        修订成功后：
+        - 清空 ``ai_review`` 三列（内容重写 → 旧结论失效）；
+        - **重置该天小测进度**（quiz_taken/passed/score/answers 清空、studied_at 保留）：
+          题目已变，旧成绩对新题无意义；
+        - 重建讲义 chunk 并失效检索桶。
+
+        修订失败（LLM / 校验）**不落库**，旧稿原样保留。
+
+        Raises:
+            CustomCourseError: 404 非本人/越界/无讲义行；409 非 ready；400 未审查；502 LLM 失败。
+        """
+        course = self._require_course(db, user_id, course_id)
+        if course.status == STATUS_DRAFT:
+            raise conflict("请先确认大纲")
+
+        total = int((course.outline or {}).get("total_days") or 0)
+        if not (1 <= day <= total):
+            raise not_found()
+
+        repo = CustomCourseRepository(db)
+        derived = derive_progress(course.outline or {}, repo.list_progress(user_id, course_id), course.status)
+        if day > derived["current_day"]:
+            raise not_found()
+
+        row = repo.get_lesson(user_id, course_id, day)
+        if row is None:
+            raise not_found()
+        if row.status != LESSON_READY:
+            raise conflict(f"讲义当前状态为 {row.status}，只有已就绪的讲义可以修订", code="not_ready")
+
+        # 审查结论为空或未指出任何问题 → 无从修订（400），与 revise_outline 口径一致
+        review = row.ai_review or {}
+        if not review.get("issues"):
+            raise CustomCourseError("请先审查讲义，再按审查意见修订", status_code=400)
+
+        # 修订指令 payload：与审查指纹覆盖范围一致（讲义 + 知识点 + 小测含答案）
+        payload = {
+            "lesson_markdown": row.lesson_markdown or "",
+            "knowledge_points": list(row.knowledge_points or []),
+            "quiz": list(row.quiz or []),
+        }
+        system = self._render_lesson_prompt(db, course, day)
+        user_prompt = render_revision_instruction(payload, review)
+
+        try:
+            raw = custom_course_llm.complete_json(system, user_prompt, temperature=0.3)
+            normalized = normalize_lesson(raw)
+        except Exception as e:  # noqa: BLE001
+            # 失败不落库：旧稿保留，用户可重试
+            if isinstance(e, CustomCourseError):
+                raise
+            logger.exception("讲义按审查意见修订失败: %s", e)
+            raise llm_failed(str(e))
+
+        row.lesson_markdown = normalized["lesson_markdown"]
+        row.knowledge_points = normalized["knowledge_points"]
+        row.quiz = normalized["quiz"]
+        row.raw_llm_output = json.dumps(raw, ensure_ascii=False)
+        row.error_message = ""
+        # 内容被重写 → 旧审查结论立即失效（CHG-026），清完前端质检面板清单会消失
+        self._clear_lesson_ai_review(row)
+        repo.save_lesson(row)
+
+        # 重置该天小测进度：题目已变，旧成绩对新题无意义。
+        # upsert_progress 为部分字段更新（只 setattr 传入的 key），studied_at 自动保留。
+        prev = repo.get_progress_day(user_id, course_id, day)
+        if prev is not None:
+            repo.upsert_progress(
+                {
+                    "user_id": user_id,
+                    "course_id": course_id,
+                    "day": day,
+                    "quiz_score": None,
+                    "quiz_total": QUIZ_TOTAL,
+                    "quiz_taken": False,
+                    "passed": False,
+                    "answers": [],
+                }
+            )
+
+        # 切块入库并失效检索桶（与 get_or_create_lesson 生成成功后的写回段一致）
+        chunk_rows = [
+            CustomCourseChunk(
+                course_id=course_id,
+                user_id=user_id,
+                origin=b["origin"],
+                day=b["day"],
+                section_type=b["section_type"],
+                seq=b["seq"],
+                title=b["title"],
+                content=b["content"],
+                anchor=b["anchor"],
+                char_count=len(b["content"]),
+            )
+            for b in chunk_lesson(day, row.lesson_markdown, row.quiz)
+        ]
+        repo.upsert_chunks(user_id, course_id, chunk_rows)
+        custom_course_retriever.invalidate(user_id, course_id)
+
+        return self._lesson_view(course, row)
 
     # ==================== 小测 ====================
 

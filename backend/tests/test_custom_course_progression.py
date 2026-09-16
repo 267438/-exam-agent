@@ -11,10 +11,11 @@ LLM 调用被 monkeypatch 成固定输出，无需 API Key、结果确定。
     4. GET Day1 讲义 → ready 且 quiz 无 answer
     5. submit 1/3 → 未通过、仍在 Day1
     6. submit 2/3 → 通过、current_day=2
-    7. GET Day2 讲义成功
+    7. 并发 GET Day2 讲义成功（模拟前端双发，不得 UNIQUE 500）
     8. 再 GET Day1 不二次调用 LLM
     9. Day2、Day3 均 2/3 → completed、current_day=3
     10. completed 后再交全错：passed=False 但 status 仍 completed
+    11. upsert_progress 撞 ``(user_id, course_id, day)`` 唯一键时回滚重读，不 500
 
 运行：
     cd backend && python tests/test_custom_course_progression.py
@@ -22,11 +23,11 @@ LLM 调用被 monkeypatch 成固定输出，无需 API Key、结果确定。
 
 from __future__ import annotations
 
-import json
 import os
 import re
 import sys
 import tempfile
+import threading
 
 BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, BACKEND_DIR)
@@ -197,9 +198,50 @@ def main() -> int:
         check("2/3 passed", r["passed"], True)
         check("2/3 current_day", r["current_day"], 2)
 
-        # 7. GET Day2 讲义成功
-        lesson2 = custom_course_service.get_or_create_lesson(db, USER, course_id, 2)
-        check("Day2 讲义 ready", lesson2["status"], "ready")
+        # 7. 并发 GET Day2：模拟前端 Strict Mode / 409 轮询双发，不得 500
+        boxes: list = [None, None]
+        barrier = threading.Barrier(2)
+
+        def _worker(i: int) -> None:
+            dbn = SessionLocal()
+            try:
+                barrier.wait(timeout=5)
+                boxes[i] = custom_course_service.get_or_create_lesson(
+                    dbn, USER, course_id, 2
+                )
+            except Exception as e:  # noqa: BLE001
+                boxes[i] = e
+            finally:
+                dbn.close()
+
+        threads = [threading.Thread(target=_worker, args=(i,)) for i in range(2)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(timeout=60)
+
+        unique_hits = [
+            r for r in boxes if isinstance(r, BaseException) and "UNIQUE constraint" in str(r)
+        ]
+        check("并发 GET Day2 无 UNIQUE 500", unique_hits, [])
+        other_err = [
+            r
+            for r in boxes
+            if isinstance(r, Exception)
+            and "UNIQUE constraint" not in str(r)
+            and not (
+                isinstance(r, CustomCourseError) and r.code == "generating"
+            )
+        ]
+        check("并发 GET Day2 无其它异常", other_err, [])
+        successes = [r for r in boxes if isinstance(r, dict)]
+        check("并发 GET Day2 至少一次成功", len(successes) >= 1, True)
+        if successes:
+            check("Day2 讲义 ready", successes[0]["status"], "ready")
+        else:
+            # 两边都 409 时补一次串行 GET，避免后续步骤缺讲义行
+            lesson2 = custom_course_service.get_or_create_lesson(db, USER, course_id, 2)
+            check("Day2 讲义 ready", lesson2["status"], "ready")
 
         # 8. 再 GET Day1 不二次调用 LLM
         before = CALLS["lesson"]
@@ -222,6 +264,48 @@ def main() -> int:
         detail = custom_course_service.get_detail(db, USER, course_id)
         check("重测后 status 仍 completed", detail["status"], "completed")
         check("重测后 max_unlocked=3", detail["max_unlocked_day"], TOTAL_DAYS)
+
+        # 11. upsert 先读后写的竞态：get_progress_day 假装看不到已有行，
+        # 迫使走 INSERT，必须吞掉 UNIQUE 并落到更新分支（CHG-028）。
+        db.expire_all()
+        orig_get = CustomCourseRepository.get_progress_day
+        remaining = {"n": 1}
+
+        def once_none(self, user_id, course_id, day):
+            if remaining["n"] > 0:
+                remaining["n"] -= 1
+                return None
+            return orig_get(self, user_id, course_id, day)
+
+        CustomCourseRepository.get_progress_day = once_none  # type: ignore[method-assign]
+        try:
+            CustomCourseRepository(db).upsert_progress(
+                {
+                    "user_id": USER,
+                    "course_id": course_id,
+                    "day": 2,
+                    "quiz_score": None,
+                    "quiz_total": 3,
+                    "quiz_taken": False,
+                    "passed": False,
+                    "answers": [],
+                    "studied_at": None,
+                }
+            )
+            row = orig_get(CustomCourseRepository(db), USER, course_id, 2)
+            check("撞唯一键后进度行仍在", row is not None, True)
+            day2_count = len(
+                [
+                    r
+                    for r in CustomCourseRepository(db).list_progress(USER, course_id)
+                    if r.day == 2
+                ]
+            )
+            check("撞唯一键后 Day2 仍一行", day2_count, 1)
+        except Exception as e:  # noqa: BLE001
+            check("撞唯一键后不抛异常", type(e).__name__, "无异常")
+        finally:
+            CustomCourseRepository.get_progress_day = orig_get  # type: ignore[method-assign]
     finally:
         db.close()
 

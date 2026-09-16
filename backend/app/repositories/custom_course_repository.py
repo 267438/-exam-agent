@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models.custom_course import (
@@ -228,6 +229,11 @@ class CustomCourseRepository:
         按 ``(user_id, course_id, day)`` upsert 进度行。
 
         ``row_fields`` 必须含 user_id / course_id / day，其余为待写入字段。
+
+        并发 GET 讲义（前端 Strict Mode 双发、409 轮询撞上生成收尾）时，
+        两个请求可能同时判定「无进度行」再插入，后提交者会撞
+        ``uq_custom_course_progress_day``。撞唯一键时回滚、按唯一键重读，
+        再走更新分支——与 ``add_lesson`` 的兜底同构。
         """
         user_id = row_fields["user_id"]
         course_id = row_fields["course_id"]
@@ -236,9 +242,23 @@ class CustomCourseRepository:
         if row is None:
             row = CustomCourseProgress(**row_fields)
             self.db.add(row)
+            try:
+                self.db.commit()
+            except IntegrityError:
+                self.db.rollback()
+                row = self.get_progress_day(user_id, course_id, day)
+                if row is None:
+                    raise
+                self._apply_progress_fields(row, row_fields)
+                self.db.commit()
         else:
-            for key, value in row_fields.items():
-                setattr(row, key, value)
-        self.db.commit()
+            self._apply_progress_fields(row, row_fields)
+            self.db.commit()
         self.db.refresh(row)
         return row
+
+    @staticmethod
+    def _apply_progress_fields(row: CustomCourseProgress, row_fields: dict) -> None:
+        """把 upsert 载荷写到已有进度行（部分字段更新）。"""
+        for key, value in row_fields.items():
+            setattr(row, key, value)

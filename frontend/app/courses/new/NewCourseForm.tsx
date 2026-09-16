@@ -13,6 +13,7 @@ import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 
+import HomeLink from "@/components/HomeLink";
 import LogoutButton from "@/components/LogoutButton";
 
 import { createCourse } from "@/services/customCourseService";
@@ -116,6 +117,7 @@ export default function NewCourseForm() {
       <aside className="w-60 shrink-0 bg-white border-r border-gray-200 flex flex-col p-4 gap-3">
         <h1 className="text-lg font-bold text-gray-800">📚 自定义课程</h1>
         <nav className="flex flex-col gap-1.5">
+          <HomeLink />
           <Link
             href="/courses"
             className="px-3 py-1.5 text-sm text-gray-600 rounded-lg hover:bg-gray-100 transition-colors"

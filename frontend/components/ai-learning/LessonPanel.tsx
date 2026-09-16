@@ -13,6 +13,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import MarkdownView from "@/components/ai-learning/MarkdownView";
 import DayGenerationPanel from "@/components/ai-learning/DayGenerationPanel";
 import { buildDayOptions } from "@/components/ai-learning/dayOptions";
+import { ReadingGateBadge } from "@/components/learning/ReadingGate";
+import { useReadingGate } from "@/hooks/useReadingGate";
+import type { ReadingGateState } from "@/hooks/useReadingGate";
 import { getLesson } from "@/services/aiLearningService";
 import { LearningLesson, LessonSection } from "@/types/aiLearning";
 
@@ -55,10 +58,19 @@ function defaultOpenIds(sections: LessonSection[]): number[] {
 export default function LessonPanel({
   maxUnlockedDay,
   reloadToken,
+  focusDay,
+  onGateUpdate,
 }: {
   maxUnlockedDay?: number;
   /** 外部刷新令牌：变化时重新取课（用于「按需生成的内容刚生效」） */
   reloadToken?: number;
+  /**
+   * 外部指定的跳转目标天（CHG-030）：小测满分通过并在弹框中确认
+   * 「进入下一天」后由看板设置，本面板随之切到该天。
+   */
+  focusDay?: number;
+  /** 阅读门禁状态上报（CHG-030）：看板据此决定小测面板是否解锁 */
+  onGateUpdate?: (day: number, gate: ReadingGateState) => void;
 }) {
   const [lesson, setLesson] = useState<LearningLesson | null>(null);
   const [openIds, setOpenIds] = useState<number[]>([]);
@@ -90,6 +102,49 @@ export default function LessonPanel({
     loadLesson();
     // reloadToken 变化表示「生成的内容刚生效」，需要重新取课
   }, [loadLesson, reloadToken]);
+
+  // 小测满分通过并确认「进入下一天」后，讲义同步切到该天
+  useEffect(() => {
+    if (focusDay && focusDay !== lesson?.day) {
+      void loadLesson(focusDay);
+    }
+    // 只在 focusDay 变化时触发；lesson?.day 仅用于避免重复加载
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusDay]);
+
+  // ==================== 阅读门禁（CHG-030）====================
+  // 只门禁「尚未通过的当前学习天」：回看已通过的天（day <= maxUnlockedDay）
+  // 是复习行为，不设障碍。门禁状态上报给看板，由小测面板决定是否显示题目。
+  const gated =
+    !!lesson && lesson.sections.length > 0 && lesson.day > (maxUnlockedDay ?? 0);
+  const gate = useReadingGate(
+    lesson ? lesson.day : "none",
+    gated ? lesson.total_chars : 0,
+    !gated,
+  );
+  const { unlocked, dwellSeconds, dwellDone, scrollProgress, reachedBottom } = gate;
+  const requiredSeconds = gate.requiredSeconds;
+  useEffect(() => {
+    if (!gated || !lesson) return;
+    onGateUpdate?.(lesson.day, {
+      requiredSeconds,
+      dwellSeconds,
+      dwellDone,
+      scrollProgress,
+      reachedBottom,
+      unlocked,
+    });
+  }, [
+    gated,
+    lesson,
+    onGateUpdate,
+    requiredSeconds,
+    dwellSeconds,
+    dwellDone,
+    scrollProgress,
+    reachedBottom,
+    unlocked,
+  ]);
 
   /** 生成内容生效后重新取课：此时新 Day 的内容才真正可读 */
   const handleGeneratedActivated = useCallback(async () => {
@@ -222,8 +277,8 @@ export default function LessonPanel({
             <p className="text-sm text-gray-400 py-4">该天暂无学习内容。</p>
           )}
 
-          {/* 内容块 */}
-          <div className="space-y-2">
+          {/* 内容块（门禁容器：滚动进度按本元素底部是否进入视口测算） */}
+          <div className="space-y-2" ref={gate.contentRef}>
             {lesson.sections.map((section, index) => {
               const open = openIds.includes(section.chunk_id);
               return (
@@ -276,9 +331,13 @@ export default function LessonPanel({
             })}
           </div>
 
-          <p className="mt-3 text-xs text-gray-400">
-            读完后请在下方「📝 小测」完成本日练习 — 3 题全对即进入下一 Day。
-          </p>
+          {gated ? (
+            <ReadingGateBadge gate={gate} />
+          ) : (
+            <p className="mt-3 text-xs text-gray-400">
+              读完后请在下方「📝 小测」完成本日练习 — 3 题全对即进入下一 Day。
+            </p>
+          )}
         </>
       )}
     </section>

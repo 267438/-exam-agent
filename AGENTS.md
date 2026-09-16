@@ -40,6 +40,7 @@ python tests/test_user_isolation.py                      # ★ 多用户数据�
 python tests/test_generated_day_isolation.py             # ★ 按需生成 Day 的跨用户隔离回归（数据库副本）
 python tests/test_generated_day_flow.py                  # 按需生成状态机与并发保护回归（数据库副本）
 python tests/test_generated_day_validate.py              # 生成内容强校验单测（纯函数，无需数据库）
+python tests/test_pregen_on_pass.py                      # ★ 小测通过后后台预生成回归（数据库副本，LLM 打桩）
 python tests/verify_generated_day_api.py                 # ★ 按需生成 HTTP 端到端（数据库副本，不调 LLM）
 python tests/verify_ai_learning_api.py                   # 大模型学习接口端到端验证（会自动注册临时账号）
 python tests/verify_auth_e2e.py                          # ★ BFF 鉴权端到端（需前后端均已启动）
@@ -113,10 +114,14 @@ python -m scripts.set_password --username huxiaodong      # 修改密码（交�
     `ai_learning_generated_day`，**审核通过才物化为 chunk**。
     不要把待审内容写进 `ai_learning_chunk`——那样每个查询点都得记得加状态过滤，
     漏一处即泄漏；独立表让「未审不可学」成为结构性保证。
-15. **只有 `POST /ai-learning/day-content/{day}/generate` 会调用 LLM**（CHG-023）：
-    取课（`GET /lesson`）与取题（`GET /quiz`）必须**只读**，只如实返回
-    `generation_status`。不要让 GET 触发付费生成——否则「切到 Day N+1」这种
-    浏览动作会静默烧钱，且前端 GET 没有对应的长超时。
+15. **GET 接口只读；会调 LLM 的 POST 只有两处**（CHG-023 / CHG-030）：
+ 取课（`GET /lesson`）与取题（`GET /quiz`）必须**只读**，只如实返回
+ `generation_status`。不要让 GET 触发付费生成——否则「切到 Day N+1」这种
+ 浏览动作会静默烧钱，且前端 GET 没有对应的长超时。
+ 付费生成只发生在：① 显式的 `POST /day-content/{day}/generate`（含 `/revise`）；
+ ② **小测提交判分通过后的后台预生成**（CHG-030，`BackgroundTasks` + 独立 DB 会话，
+ 复用 `generate_day_content` / `get_or_create_lesson` 的全部门控与状态机，
+ 失败只记日志）。除此之外不得新增任何隐式生成入口。
 16. **生成状态机的两条硬前置**（CHG-023，改动前务必确认）：
     - `approve` **只接受 `pending_review`**；`restart_generated` / `set_generated_failed`
       必须**清空** `content_json` / `quiz`，否则「重新生成失败」之后会把上一版旧稿再物化一遍；
@@ -125,6 +130,26 @@ python -m scripts.set_password --username huxiaodong      # 修改密码（交�
       否则「还在正常跑」的生成会被当成崩溃残留接管，同一天双开、两次写入互相覆盖。
       改 LLM 超时或重试次数时**必须同步复核**该值，以及前端的轮询与 POST 超时。
       ⚠️ 自定义课程（CHG-015）的同类常量仍是 120，尚不符合这条。
+    - `custom_course_llm.JSON_MAX_TOKENS`（CHG-024）是**单次生成耗时的上界**——输出越多耗时越长，
+      因此它和第 16 条上面的三个时钟是同一套约束，**抬它必须一并复核那些值**。
+      实测锚点：11223 token ≈ 55 秒（含思考模式的 reasoning token），故 16384 对应上界约 80 秒。
+
+17. **审查不是门控，且与人工审核分名**（CHG-026）：
+    - `ai_review*`（**第二家模型**的语义审查结论）与 `reviewed_at`（**人工** approve/reject 时刻）
+      是两件事——`restart_generated` 清 `ai_*` 时**禁止**动 `reviewed_at`；
+      讲义与自定义课程的详情视图同理。
+    - `GeneratedDayResponse.review` / 前端 `GeneratedDay.review` **永远是复习衔接块数组**，
+      审查结论只走 `ai_review`。组件里写 `review={data.review}` 就是 bug。
+    - 审查**不得**触发任何生成（讲义不存在 → 404，不调 `get_or_create_lesson`），
+      也**禁止**走 `custom_course_llm.complete_json` 或主模型单例（那是「自评」）。
+    - 改 `REVIEW_JSON_MAX_TOKENS` / `REVIEW_REQUEST_TIMEOUT` / 最多调用次数 /
+      `REVIEW_TIMEOUT_MS`（含前端与 BFF 的同值常量）时，**四者必须同时改**——
+      这是与 ADR D23 **同构但独立**的另一套时钟。现行值经真实厂商网线实测标定
+      （16384 / read 120s / `max_retries=0` / 300_000），见 CHG-026。
+    - ★ **审查客户端必须保持 `max_retries=0`**：openai SDK 默认 2 次自动重试，
+      会把「读超时」变成**静默重发整次请求**（实测一次审查发 2 次网线请求、双倍计费、
+      耗时从 60s 变 108s），届时上面那张时钟表全部失效。重试策略只由
+      `_call_review_llm` 决定（JSON 一次 + 条件降级一次）。
 
 ## 配置注意（部署前必查）
 
@@ -133,6 +158,12 @@ python -m scripts.set_password --username huxiaodong      # 修改密码（交�
 - 内网 http 部署必须设 `SESSION_COOKIE_SECURE=false`；否则 `NODE_ENV=production`
   会让 Cookie 带 `Secure`，浏览器**不会回传**，表现为「登录成功但仍未登录」且日志无报错。
 - 密钥生成：`python -c "import secrets;print(secrets.token_urlsafe(48))"`。
+- **生成内容 AI 审查（CHG-026）的 `REVIEW_LLM_*` 三项是可选的**（`BASE_URL` / `API_KEY` /
+  `MODEL_NAME`，须填**另一家厂商**，不要复用 `LLM_*`）：缺失时审查接口返回 **503**、
+  前端三处都**不渲染**「AI 审查」按钮（详情 GET 的 `ai_review_available=false`），
+  **不阻断后端启动**。留空即可关闭该功能，无需回退代码。
+- 拉取含 CHG-026 的代码后**必须执行 `python -m scripts.sync_schema`**（3 张表新增 9 个 `ai_*` 列，
+  `create_all()` 不给已存在的表补列）。
 
 ## 注意事项
 

@@ -14,6 +14,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 
+import HomeLink from "@/components/HomeLink";
 import LogoutButton from "@/components/LogoutButton";
 import AskPanel from "@/components/ai-learning/AskPanel";
 import LessonPanel from "@/components/ai-learning/LessonPanel";
@@ -21,6 +22,7 @@ import OutlineTable from "@/components/ai-learning/OutlineTable";
 import ProgressCard from "@/components/ai-learning/ProgressCard";
 import QuizPanel from "@/components/ai-learning/QuizPanel";
 import ReviewDueList from "@/components/ai-learning/ReviewDueList";
+import type { ReadingGateState } from "@/hooks/useReadingGate";
 import { completeReview, getDueReviews, getLearningProgress } from "@/services/aiLearningService";
 import { DueReviewResponse, LearningProgress } from "@/types/aiLearning";
 
@@ -40,6 +42,32 @@ export default function AiLearningBoard() {
    * 用于让常驻的 LessonPanel 重新取课（它自身不订阅 progress）。
    */
   const [contentToken, setContentToken] = useState(0);
+  /**
+   * 阅读门禁状态表（CHG-030，按 Day 索引）：由 LessonPanel 上报，
+   * QuizPanel 据此在「读满时长 + 滑到底部」前隐藏题目。
+   */
+  const [gateMap, setGateMap] = useState<Record<number, ReadingGateState>>({});
+  /** 讲义面板的跳转目标天：小测满分通过并在弹框确认「进入下一天」后设置 */
+  const [focusDay, setFocusDay] = useState<number | undefined>(undefined);
+
+  /** LessonPanel 上报门禁状态；字段全同时跳过，避免每秒一次的无效扩散渲染 */
+  const handleGateUpdate = useCallback((day: number, gate: ReadingGateState) => {
+    setGateMap((prev) => {
+      const cur = prev[day];
+      if (
+        cur &&
+        cur.requiredSeconds === gate.requiredSeconds &&
+        cur.dwellSeconds === gate.dwellSeconds &&
+        cur.dwellDone === gate.dwellDone &&
+        cur.scrollProgress === gate.scrollProgress &&
+        cur.reachedBottom === gate.reachedBottom &&
+        cur.unlocked === gate.unlocked
+      ) {
+        return prev;
+      }
+      return { ...prev, [day]: gate };
+    });
+  }, []);
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -123,6 +151,7 @@ export default function AiLearningBoard() {
               <p className="text-[11px] text-gray-500">25 天 Agent 进阶路线</p>
 
               <nav className="mt-3 space-y-1">
+                <HomeLink />
                 <a
                   href="/chat"
                   className="block px-3 py-1.5 text-sm rounded-lg text-gray-600 hover:bg-gray-100 transition-colors"
@@ -190,6 +219,7 @@ export default function AiLearningBoard() {
               »
             </button>
             <div className="w-6 border-t border-gray-200 my-1" />
+            <HomeLink variant="icon" />
             <a
               href="/chat"
               title="返回对话"
@@ -243,10 +273,14 @@ export default function AiLearningBoard() {
               <LessonPanel
                 maxUnlockedDay={progress.max_unlocked_day}
                 reloadToken={contentToken}
+                focusDay={focusDay}
+                onGateUpdate={handleGateUpdate}
               />
               <QuizPanel
                 onSubmitted={handleContentChanged}
                 maxUnlockedDay={progress.max_unlocked_day}
+                gateMap={gateMap}
+                onEnterNextDay={setFocusDay}
               />
               <ReviewDueList
                 items={due?.items ?? []}

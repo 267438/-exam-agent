@@ -62,7 +62,7 @@ async function toError(response: Response, fallback: string): Promise<Error> {
   if (response.status === 401) {
     if (typeof window !== "undefined" && !window.location.pathname.startsWith("/login")) {
       const next = window.location.pathname + window.location.search;
-      window.location.href = `/login?next=${encodeURIComponent(next || "/ai-learning")}`;
+      window.location.href = `/login?next=${encodeURIComponent(next || "/")}`;
     }
     return new UnauthorizedError(message || "登录已失效，请重新登录");
   }

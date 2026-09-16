@@ -7,6 +7,7 @@ import {
   WrongQuestionCreate,
   WrongQuestionListResponse,
 } from "@/types/review";
+import HomeLink from "@/components/HomeLink";
 import LogoutButton from "@/components/LogoutButton";
 import {
   getWrongQuestions,
@@ -125,6 +126,7 @@ export default function ReviewPage() {
         <h1 className="text-xl font-bold text-gray-800">📚 考公 Agent</h1>
         <hr className="border-gray-200" />
         <nav className="flex flex-col gap-2">
+          <HomeLink className="block px-4 py-2 text-sm text-gray-600 rounded-lg hover:bg-gray-100 transition-colors" />
           <Link
             href="/chat"
             className="px-4 py-2 text-sm text-gray-600 rounded-lg hover:bg-gray-100 transition-colors"

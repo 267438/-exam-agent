@@ -154,6 +154,12 @@ export default function ReviewDetailPage() {
             >
               ← 返回列表
             </Link>
+            <Link
+              href="/"
+              className="text-gray-500 hover:text-gray-700 text-sm"
+            >
+              🏠 首页
+            </Link>
             <div className="flex-1" />
             {/* 掌握状态切换 */}
             <div className="flex gap-1">

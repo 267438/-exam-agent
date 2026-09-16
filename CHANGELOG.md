@@ -13,7 +13,7 @@
 > | 必填字段 | 日期、范围、动机、改动、验证证据、遗留/风险 |
 > | 验证要求 | 每条改动必须写出**可复现的验证命令与实际输出**，不接受「应该没问题」 |
 
-**最近更新：** 2026-09-14　|　**当前阶段：** 用户登录与多用户数据隔离**已落地实现并全量验证通过**（CHG-010）；本地开发环境已可正常起前后端（CHG-014），并新增根目录 `start.bat` 一键启动（CHG-016）；新增独立「自定义课程」模块（CHG-015）；新增跨库并入账号的 `scripts/import_user.py`（CHG-018）。CHG-021 已把平台课门控对齐到服务端、修好对话 SSE 错误被吞。密钥以 `backend/.env` 为准（CHG-019）；历史提交泄露问题见 CHG-013，须在控制台确认旧 Key 已吊销。CHG-022 修好了 `start.bat` 被改回 LF 后一跑即炸的问题，并加 `.gitattributes` 从机制上锁死 CRLF。
+**最近更新：** 2026-09-16　|　**当前阶段：** 用户登录与多用户数据隔离**已落地实现并全量验证通过**（CHG-010）；本地开发环境已可正常起前后端（CHG-014），并新增根目录 `start.bat` 一键启动（CHG-016）；新增独立「自定义课程」模块（CHG-015）；新增跨库并入账号的 `scripts/import_user.py`（CHG-018）。CHG-021 已把平台课门控对齐到服务端、修好对话 SSE 错误被吞。密钥以 `backend/.env` 为准（CHG-019）；历史提交泄露问题见 CHG-013，须在控制台确认旧 Key 已吊销。CHG-022 修好了 `start.bat` 被改回 LF 后一跑即炸的问题，并加 `.gitattributes` 从机制上锁死 CRLF。CHG-026 新增「生成内容 AI 审查」：由第二家模型审查大纲 / 讲义 / Day N+1，结论仅建议、不门控（3 张表新增 9 个 `ai_*` 列，部署需 `sync_schema`；`REVIEW_LLM_*` 未配置时按钮不渲染、接口 503）。CHG-028 修好了自定义课并发 GET 讲义时 `custom_course_progress` 唯一约束 500。CHG-029 修好了自定义课看板 `LessonPanel` / `QuizPanel` 兄弟 key 撞 `0` 的控制台警告。CHG-030 学习体验优化包：`/` 改为真正的首页仪表盘（各页加「返回首页」）；小测须「读满预计时长 + 滑到讲义底部」才显示题目；通过后弹框确认才进入下一天；通过小测后**后台预生成**下一课（复用既有生成入口与门控，GET 仍只读）。
 
 ---
 
@@ -93,8 +93,9 @@ exam-agent/
 | 学习计划 | ⚠️ 后端可用、无独立页 | `POST /api/plan/generate` 可落库；聊天里的「学习计划」只走 PlanningAgent，**不写** `study_plans`。暂不新增页面（CHG-021） |
 | 错题复盘 | ✅ 可用 | ReviewAgent + LLM 分析 + 落库；错题本筛选含「大模型学习」（CHG-021） |
 | 资料总结 | ❌ 空壳 | API 与对话入口均返回「功能开发中」，不再调 LLM（CHG-021） |
-| **大模型学习** | ✅ 可用 | P0-P3 完成 + 学习内容阅读入口：检索增强问答 / 学习内容 / 小测判分与通过推进 / 间隔复习 / 前端看板（CHG-007、CHG-008）；**门控只认小测满分，锁定天 404**（CHG-021）；**新增按需生成下一日课程**：满分通过 Day N 后可生成 Day N+1（私有 + 待审 + 人工确认生效，CHG-023） |
-| **自定义课程** | ✅ 可用 | 独立模块（新五表 + `/api/custom-courses` + `/courses`）：主题出大纲 / 按天生成讲义与小测 / **2/3 过关解锁** / 本课检索问答（CHG-015）；创建时可选填**课程描述 + 自我身份**并注入大纲与每天讲义（CHG-020） |
+| **大模型学习** | ✅ 可用 | P0-P3 完成 + 学习内容阅读入口：检索增强问答 / 学习内容 / 小测判分与通过推进 / 间隔复习 / 前端看板（CHG-007、CHG-008）；**门控只认小测满分，锁定天 404**（CHG-021）；**新增按需生成下一日课程**：满分通过 Day N 后可生成 Day N+1（私有 + 待审 + 人工确认生效，CHG-023）；**生成链路改走上游 JSON Output + 显式 `max_tokens`**，并修掉「剥围栏误吃代码块」，不再因单次 JSON 不可解析而整单失败（CHG-024）；**阅读门禁 + 通过确认弹框 + 通过后后台预生成 Day N+1**（CHG-030）；小测作答区视觉层级整顿，「重新生成」降权并加二次确认（CHG-031） |
+| **自定义课程** | ✅ 可用 | 独立模块（新五表 + `/api/custom-courses` + `/courses`）：主题出大纲 / 按天生成讲义与小测 / **2/3 过关解锁** / 本课检索问答（CHG-015）；创建时可选填**课程描述 + 自我身份**并注入大纲与每天讲义（CHG-020）；**并发 GET 讲义插入进度不再 500**（CHG-028）；修订后重挂讲义/小测面板的兄弟 `key` 已拆开，不再撞 `0`（CHG-029）；**阅读门禁 + 通过确认弹框 + 通过后后台预生成下一讲**（CHG-030）；小测作答区视觉层级整顿（CHG-031） |
+| **生成内容 AI 审查** | ⚙️ 可用（需配置） | 由**第二家模型**审查大纲 / 讲义 / Day N+1 的语义质量，结论**仅建议、不门控、不自动重生成**（CHG-026）；支持**按审查意见修订**：原文 + issues 回喂主模型定向改稿，修订成功即清旧结论，形成「审 → 改 → 再审」手动循环（CHG-027）。★ 需在 `backend/.env` 填 `REVIEW_LLM_*`；**未配置时三处都不渲染按钮**（详情 GET 的 `ai_review_available=false`），接口直接调用会 503 |
 
 ### 2.2 数据表
 
@@ -106,12 +107,14 @@ exam-agent/
 | `ai_learning_chunk` | 大模型学习知识卡（37 条） | CHG-001 |
 | `ai_learning_progress` | 学习进度（4 天） | CHG-001 |
 | `ai_learning_review` | 间隔复习调度（16 条） | CHG-001 |
-| `ai_learning_generated_day` | 按需生成的 Day 课程与审核状态（`(user_id, day)` 唯一，不参与检索） | CHG-023 |
-| `custom_course` | 自定义课程主表 | CHG-015 |
+| `ai_learning_generated_day` | 按需生成的 Day 课程与审核状态（`(user_id, day)` 唯一，不参与检索）；含 **`ai_review` / `ai_reviewed_at` / `ai_review_model`**（第二家模型的审查结论） | CHG-023 / CHG-026 |
+| `custom_course` | 自定义课程主表；含 **`outline_ai_review` / `outline_ai_reviewed_at` / `outline_ai_review_model`** | CHG-015 / CHG-026 |
 | `custom_course_material` | 自定义课程资料原文 | CHG-015 |
 | `custom_course_chunk` | 自定义课程检索单元 | CHG-015 |
-| `custom_course_lesson` | 自定义课程按天讲义与小测 | CHG-015 |
+| `custom_course_lesson` | 自定义课程按天讲义与小测；含 **`ai_review` / `ai_reviewed_at` / `ai_review_model`** | CHG-015 / CHG-026 |
 | `custom_course_progress` | 自定义课程进度与成绩 | CHG-015 |
+
+> ⚠️ CHG-026 新增的 9 个列**必须**跑 `python -m scripts.sync_schema` 补齐（`create_all()` 不给已存在的表补列）。
 
 ### 2.3 待办与阶段规划
 
@@ -127,6 +130,7 @@ exam-agent/
 | **P4.5** | **Day N+1 按需生成**：满分通过后生成下一日课程（私有 → 待审 → 确认生效）；公共课晋升 CLI 留待二期 | ✅ 一期完成（CHG-023）；二期 CLI 未开工 |
 | **P5** | **用户登录与多用户数据隔离**（13 个隔离风险点 L1-L13 全部修复） | ✅ **已落地实现并验证通过**（CHG-010） |
 | **P6** | **自定义课程**：主题出大纲 → 确认 → 按天生成讲义与小测 → 2/3 解锁 → 本课问答 | ✅ **已落地实现并验证通过**（CHG-015） |
+| **P7** | **生成内容 AI 审查**：第二家模型审查大纲 / 讲义 / Day N+1（仅建议，不门控） | ✅ 一期完成（CHG-026）；**按意见修订**手动闭环已落地（CHG-027）；自动/批量审查、讲义整单重生成留待二期 |
 
 > ✅ **系统现已支持多用户**：每个账号拥有独立的学习进度、小测成绩、错题、复习调度与私有资料。
 > CHG-010 审计并修复了 13 个风险点（含错题本按 ID 越权、检索索引跨用户泄漏、`ingest --rebuild` 抹数据等）。
@@ -136,6 +140,11 @@ exam-agent/
 >    前端 `frontend/.env.local` 必须有**同值**的 `AUTH_SECRET_KEY`（用于 Cookie 乐观验签）。
 > 2. 内网 http 部署需设 `SESSION_COOKIE_SECURE=false`，否则浏览器不回传 Cookie
 >    （表现为「登录成功但仍未登录」，且日志无报错）。
+> 3. **拉取本版代码后必须执行 `python -m scripts.sync_schema`**：CHG-026 给 3 张表加了
+>    9 个 `ai_*` 列，而 `create_all()` 不给已存在的表补列（漏跑的症状是读取详情时报
+>    `no column named outline_ai_review`）。
+> 4. **生成内容 AI 审查需要 `REVIEW_LLM_*` 三项**（独立厂商，见 CHG-026）。缺省留空即可：
+>    审查接口返回 503、前端**不渲染**「AI 审查」按钮，**不阻断后端启动**，也无需回退代码。
 >
 > ⚠️ 历史数据已迁移：原 `default` 用户的数据归属到账号 **`huxiaodong`**（密码需重新设置/已由迁移脚本设置）。
 >
@@ -144,6 +153,539 @@ exam-agent/
 ---
 
 ## 三、改动日志（倒序）
+
+### CHG-031 — 小测作答区视觉层级整顿：主 CTA 强化、门禁横幅弱化、「重新生成」降权并加二次确认
+
+| 项 | 内容 |
+|---|---|
+| **日期** | 2026-09-16 |
+| **范围** | 前端改 4 个文件：`components/learning/ReadingGate.tsx`、`components/ai-learning/QuizPanel.tsx`、`components/custom-course/QuizPanel.tsx`、`components/ai-learning/DayGenerationPanel.tsx`。**无数据模型 / API / 配置 / 后端变更** |
+| **动机** | 小测作答区视觉问题：① 破坏性付费动作「重新生成 Day N」是实心深色最重按钮，视觉重心落在错误动作上；② 阅读门禁是两块蓝色大 banner + 双进度条，用户只能干等却最抢眼；③ 头部信息行与标题抢层级；④ 提示类横幅用主色蓝，色彩语义混乱；⑤ 选项选中态仅浅蓝底细边框，扫读时分不清选中/未选 |
+| **改动** | ① 提交按钮升权：`px-4`→`px-5` + `font-medium`（两个 QuizPanel）；`DayGenerationPanel` 待审状态下的「重新生成」降为 ghost 按钮（`border-gray-300 text-gray-500`，hover 才显色）并新增 `ConfirmModal` 二次确认——`missing/failed/rejected` 时它是唯一入口，仍保持实心主按钮。② `ReadingGateBadge` 改为 ~32px 单行 slim 条：中性灰容器（`border-gray-200 bg-gray-50`），主色只给 `mm:ss` 倒计时（`font-mono tabular-nums text-blue-600`）与 4px 进度条（`bg-blue-500`，取时长/滚动两条件较小值）；解锁后折叠为绿色一行「✓ 已解锁」。③ 头部收敛：静态信息（Day N · N 题 / 答对 2 题即可进入下一天）移到标题下一行 `text-xs text-gray-400` meta 文本，标题右侧只留功能控件（Day 切换器）与状态 badge。④ 色彩纪律：提示类横幅（门禁）改中性灰，蓝只留主 CTA 与选中态，绿/红/琥珀限定判分反馈。⑤ 选项卡片：统一 `border-2`（避免选中时 1px 位移），选中 `border-blue-600 bg-blue-50/60`、未选 `border-gray-200 hover:bg-gray-50`、判分后 `border-green-500 / border-red-400`；radio `h-4 w-4 accent-blue-600`；选项 `py-2`→`py-2.5`、`space-y-1.5`→`space-y-2`；题干 `text-sm`→`text-[15px] leading-7 text-gray-900` |
+
+**关键设计/取舍：**
+
+- **「重新生成」只在待审状态降权**：`pending_review` 时点它会丢弃当前待审内容（破坏性）且重新付费，因此 ghost + 确认弹框；`missing/failed/rejected` 时页面上它是唯一动作，保持实心主按钮，弹框文案同时提示「只是想微调可先用按审查意见修订」。
+- **门禁进度条取两条件较小值**：时长与滚动都要达标才解锁，短板即真实进度；完整明细收进 `title` 悬浮提示，单行内不再堆两组数字。
+- **选项全状态统一 `border-2`**：选中/判分态边框加重不产生 1px 布局位移，代价是未选态边框略粗于之前。
+
+**验证证据：**
+
+```text
+$ cd frontend
+$ node ./node_modules/typescript/bin/tsc --noEmit   → 退出码 0，无错误
+$ node ./node_modules/next/dist/bin/next build      → ✓ Compiled successfully in 12.3s，14 页全部生成
+```
+
+**遗留/风险：** 纯 class 级样式与一处交互（确认弹框）变更，未做像素级截图回归；倒计时 `mm:ss` 为新增展示（由既有 `requiredSeconds - dwellSeconds` 派生），门禁语义未变。
+
+### CHG-030 — 学习体验优化包：首页仪表盘、阅读门禁、下一天确认弹框、小测通过后后台预生成
+
+| 项 | 内容 |
+|---|---|
+| **日期** | 2026-09-16 |
+| **范围** | 后端新增 1 个文件（`app/services/pre_generation.py`）、改 3 个（`api/ai_learning.py`、`api/custom_courses.py`、`tests/test_quiz_progression.py`）、新增 1 个测试（`tests/test_pregen_on_pass.py`）；前端新增 5 个文件（`components/HomeDashboard.tsx`、`components/HomeLink.tsx`、`components/ConfirmModal.tsx`、`components/learning/ReadingGate.tsx`、`hooks/useReadingGate.ts`）、改 12 个（`app/page.tsx`、`app/login/page.tsx`、`app/register/page.tsx`、`proxy.ts`、`services/http.ts`、`AiLearningBoard`、`ai-learning/LessonPanel`、`ai-learning/QuizPanel`、`CourseBoard`、`custom-course/LessonPanel`、`custom-course/QuizPanel`、`ChatWindow`、错题列表/详情、课程列表/新建页）。**无数据模型变更、无新配置项、无新 LLM 链路（预生成复用既有生成入口）** |
+| **动机** | 五项体验诉求：① 各页面没有回首页的入口，且 `/` 只是重定向没有真首页；② 用户可以不读讲义直接蒙小测题；③ 通过后立即跳天缺少缓冲确认；④ 进入下一天才触发生成，干等数十秒；⑤ 整体展示偏朴素 |
+
+**四项能力**
+
+1. **首页仪表盘**：`/` 由重定向改为真正的首页（Server Component 鉴权 + `HomeDashboard` 客户端组件）——欢迎语、大模型学习进度条（已过 N/25 天、待复习、薄弱点）、自定义课程/错题本/智能对话模块卡片；各功能页（chat / review / review/[id] / courses / courses/new / courses/[id] / ai-learning，含收起态侧栏）统一加「🏠 返回首页」；登录/注册成功与已登录访问登录页的默认落点从 `/ai-learning` 改为 `/`。
+2. **阅读门禁**（纯前端体验约束，真正的门控仍是服务端小测成绩）：`useReadingGate` 按讲义字数估算所需停留时长（300 字/分钟，钳制 30s~300s，页面隐藏时暂停计时）+ 滚动到底部（document 捕获阶段监听 scroll，兼容看板的 `main` 页面级滚动轴），双条件满足才显示小测题目；未满足时题目区替换为 `QuizGateLocked` 占位（含实时进度）。**只门禁「未通过的当前学习天」**，已通过的天复习重练不设障碍。讲义底部渲染 `ReadingGateBadge` 双进度条（时长 + 已读百分比）。大模型学习与自定义课程两个看板同构接入（门禁状态由 LessonPanel 上报、看板持有、QuizPanel 消费）。
+3. **下一天确认弹框**：满分通过（自定义课 2/3）后不再直接跳天，弹出 `ConfirmModal`「恭喜通过 Day N，是否进入 Day N+1」；确认后大模型学习侧同时切换讲义与小测（新增 `focusDay` 联动），取消则留在当天。
+4. **后台预生成**（替代「流式生成」方案）：小测提交判分是明确的 POST 用户动作，通过后由 FastAPI `BackgroundTasks` 在 threadpool 里用**独立 DB 会话**复用既有生成入口预生成下一课——大模型学习走 `generate_day_content`（结果仍是私有 + 待审，需人工确认生效），自定义课程走 `get_or_create_lesson`（原本 GET 时同步生成 10–40s，预生成后进入下一天通常即时可读）。
+
+**关键设计/取舍**
+
+- **预生成不新开任何生成路径**：门控（非当前待学天/平台课已覆盖/已在生成/已待审 → 零花费早退）、`generating` 占位、超时接管、并发 IntegrityError 兜底全部沿用既有实现；预生成失败只记日志绝不抛出，用户仍可在生成面板手动重试。规则 15 的口径随之修订为「**GET 接口只读**；POST 中只有 `/generate`（显式）与小测提交（通过后顺带预生成）会调 LLM」。
+- **预生成不改任何时钟**：它与「手动点生成」共用 ADR D23 那一套（`JSON_MAX_TOKENS` / read 120s / `GENERATING_TIMEOUT_SECONDS` 300s），BackgroundTasks 在响应返回后执行，不占用前端请求超时；BFF 白名单与超时常量均未动。
+- **门禁是体验约束不是安全边界**：`GET /quiz` 依然只读且可直接调用——防止「不读就蒙题」靠 UI 隐藏即可，无须服务端拦截（否则会误伤复习重练与 API 调用方）。
+- **滚动进度测算**：scroll 事件不冒泡，hook 在 `document` 上以捕获阶段监听，因此不需要知道页面级滚动容器是哪一个（两个看板的 `main` 轴都覆盖）；「到底」判定为内容底部进入视口底部上方 80px。
+- **test_quiz_progression 数据口径修正**：该测试断言真实账号「Day 5 无题目」，但今天已真实生成并生效 Day 5——属数据漂移导致的存量失败（与本次改动无关）。场景 6 改写为「Day 5 已有题 → next_day=5」，all_done 场景顺延到 Day 6（新增 6b）；`pass_through` 清成绩范围从 1–4 扩到 1–25。
+
+**验证证据**
+
+```text
+$ cd backend
+$ python tests/test_pregen_on_pass.py
+  → [OK] 16 项全部通过：
+    满分通过 Day4 → 调度预生成 Day5 一次；未满分（2.0）不调度；
+    自定义课 2/3 通过 → 调度预生成下一讲，未通过不调度；
+    wrapper 非当前待学天零花费早退（不调 LLM、不落记录）；
+    wrapper 当前待学天真预生成 → pending_review 且含 3 题；
+    wrapper 底层异常只记日志不抛出；越界天数直接返回
+$ python tests/test_generated_day_flow.py   → 12 组场景 [OK]
+$ python tests/test_quiz_progression.py     → 全部通过（含新口径 6/6b）
+$ python tests/test_custom_course_progression.py → 29 项 [OK]
+$ python tests/verify_generated_day_api.py  → 47 项断言 [OK]（含「GET 不触发生成」回归）
+$ python -c "import app.main"               → import OK
+$ cd frontend
+$ node ./node_modules/typescript/bin/tsc --noEmit   → 无错误
+$ node ./node_modules/next/dist/bin/next build      → Compiled successfully，14 页生成（/ 为动态页）
+```
+
+**遗留/风险：**
+
+- 门禁状态只存于浏览器会话（不按天持久化）：刷新页面后当前学习天需重新读满时长——刻意为之，重读符合「先复习再测」的意图。
+- 停留时长按 300 字/分钟估算且不打点回传，无法按个人速度校准；若普遍偏长可调 `CHARS_PER_MINUTE`。
+- 预生成与「手动点生成」并发时靠 `generating` 占位互斥（已含超时接管），不会双开付费生成；但自定义课 `GENERATING_TIMEOUT_SECONDS=120` 仍不符合规则 16（CHG-028 已记），与本次无关、未动。
+- 首页指标是四处接口并行拉取、各自失败互不影响；未做聚合接口，量级小暂不需要。
+
+### CHG-029 — 修复自定义课看板兄弟节点共用 `key={contentRev}` 导致控制台 “same key, `0`”
+
+| 项 | 内容 |
+|---|---|
+| **日期** | 2026-09-16 |
+| **范围** | `frontend/components/custom-course/CourseBoard.tsx`。**无数据模型 / API / 配置变更** |
+| **动机** | 进入已开课的自定义课程时，页面控制台报 `Encountered two children with the same key, \`0\``，堆栈落在 `CourseBoard.tsx` 的 `QuizPanel` |
+| **改动** | `LessonPanel` / `QuizPanel` 的 key 改为 `lesson-${contentRev}` / `quiz-${contentRev}`：修订后仍靠自增 `contentRev` 强制重挂，但兄弟节点身份不再碰撞 |
+
+**关键设计/取舍**
+
+- **不是 QuizPanel 内部 list key 重复。** 堆栈指向 `QuizPanel` 是因为它是 fragment 里第二个带 `key={contentRev}` 的兄弟。CHG-027 为了修订后重拉讲义与小测，给两个面板都加了 `key={contentRev}`，初始值为 `0`，React 的 key 作用域是同一父节点下的兄弟，两个 `0` 非法。
+- **不把 `selectedDay` 编进 key。** 切天走 props 更新即可；`contentRev` 只服务于「修订成功必须整挂重拉」。
+
+**验证证据：**
+```text
+$ cd frontend
+$ node ./node_modules/typescript/bin/tsc --noEmit
+  → 无错误
+```
+本机无浏览器自动化，未能在页面上点进课程消掉控制台警告；请刷新 `/courses/1` 后确认 Console 不再出现 same key。
+
+**遗留/风险：** 无。`contentRev` 自增后两个 key 仍成对变化，修订重挂语义不变。
+
+### CHG-028 — 修复自定义课 GET 讲义并发插入进度时的 UNIQUE 500
+
+| 项 | 内容 |
+|---|---|
+| **日期** | 2026-09-16 |
+| **范围** | `backend/app/repositories/custom_course_repository.py`（`upsert_progress`）；`backend/tests/test_custom_course_progression.py` 增补断言。**无数据模型 / API 契约 / 配置变更** |
+| **动机** | 用户通过 Day1 后打开 Day2，`GET /api/custom-courses/1/lessons/2` 报 500：`UNIQUE constraint failed: custom_course_progress.user_id, custom_course_progress.course_id, custom_course_progress.day`。真实库里 Day2 讲义已 `ready`、进度行已写入（`studied_at=2026-09-16 06:06:18` UTC），紧接着 14:06:19 本地时间另一次提交 ROLLBACK——是并发双发，不是数据损坏 |
+| **改动** | `upsert_progress` 在「先查后插」撞上 `uq_custom_course_progress_day` 时回滚、按唯一键重读，再走更新分支（与 `add_lesson` 的并发兜底同构）。调用方 `_ensure_progress_row` / `submit_quiz` / 讲义修订重置进度无需改签名 |
+
+**关键设计/取舍**
+
+- **根因是 check-then-insert 竞态，不是缺唯一约束。** 进度表约束完好；`GET /lessons/{day}` 生成成功后调用 `_ensure_progress_row`。前端 `LessonPanel` 的 `useEffect`（React Strict Mode 开发态双挂）加上 `getLesson` 对 409 `generating` 的轮询，会在「讲义已 READY、进度行尚未提交」的窗口里再发一次 GET。两个会话都判定「无进度行」再 INSERT，后提交者 500。胜出的那次其实已经写成功，所以库里能看到 Day2 进度。
+- **修在 repository 而不是 API。** `add_lesson` 已对讲义唯一键做了同样兜底；进度插入是第二个未加保护的唯一键。`IntegrityError` 后重读再更新，与既有 upsert 语义一致（部分字段 `setattr`）。
+- **不改前端双发。** Strict Mode 双挂与 409 轮询是合法行为；后端应对并发幂等。取消轮询会让「正在生成」变成用户可见死等。
+
+**验证证据：**
+```text
+$ cd backend
+$ python tests/test_custom_course_progression.py
+  → [OK] 全部通过
+    PASS | 并发 GET Day2 无 UNIQUE 500: [] (期望 [])
+    PASS | 并发 GET Day2 无其它异常: [] (期望 [])
+    PASS | 并发 GET Day2 至少一次成功: True (期望 True)
+    PASS | Day2 讲义 ready: 'ready' (期望 'ready')
+    PASS | 撞唯一键后进度行仍在: True (期望 True)
+    PASS | 撞唯一键后 Day2 仍一行: 1 (期望 1)
+$ python tests/test_generation_revision.py
+  → 全部通过（含 revise_lesson 重置小测进度，覆盖 upsert 更新分支）
+```
+
+**遗留/风险：** 自定义课 `GENERATING_TIMEOUT_SECONDS` 仍是 120（AGENTS 规则 16 已标明不符合「必须大于一次生成最长耗时」）。超时接管会让两个请求都走完整生成，进度插入的竞态窗口更大；本次 IntegrityError 兜底覆盖该路径，但时钟本身未抬。
+
+### CHG-027 — 新增「按审查意见修订」：审查 issues + 原文回喂主模型定向改稿，手动闭环「审 → 改 → 再审」
+
+| 项 | 内容 |
+|---|---|
+| **日期** | 2026-09-16 |
+| **范围** | 后端新增 2 个文件（`app/services/generation_revision_prompt.py`、`tests/verify_generation_revision_api.py`）、改 4 个（`api/custom_courses.py`、`api/ai_learning.py`、`custom_course_service.py`、`ai_learning_service.py`）；前端改 7 个（`GenerationReviewPanel`、`customCourseService`、`aiLearningService`、BFF `proxy/[...path]/route.ts`、`DraftOutline`、`CourseBoard`、`DayGenerationPanel`）；扩充 `tests/test_generation_revision.py`（16 项）。**无数据模型变更、无新配置项、无新时钟** |
+| **动机** | CHG-026 的审查结论「仅建议」，但用户看完问题清单后**没有任何工具化的下一步**：大纲只能「重新生成」整单从零重写（未被点名的好部分也被随机化）；讲义与 Day N+1 连重生成入口都没有（CHG-026 遗留明确记了「讲义仍不能重生成」）。而审查意见本身是结构化的（`target` / `problem` / `severity` / `suggestion`），天然适合作为定向修订的输入 |
+| **改动** | 新增三个手动触发的修订 POST：把当前生成物原文 + 审查 issues 回喂**主生成模型**，输出针对性修订后的**完整新稿**；修订成功即清空旧审查结论，形成「审 → 改 → 再审」的手动循环 |
+
+**新增能力**
+
+| 接口 | 说明 |
+|---|---|
+| `POST /api/custom-courses/{id}/revise-outline` | 修订草稿大纲（仅 `draft`，否则 409）；LLM 失败 502 **不落库**，旧大纲原样保留 |
+| `POST /api/custom-courses/{id}/lessons/{day}/revise` | 修订某天讲义（仅 `ready`，同步重写含小测）；成功后**重置该天小测进度**并重建 chunk |
+| `POST /api/ai-learning/day-content/{day}/revise` | 修订按需 Day 内容（仅 `pending_review` / `active` 且 day==current_day）；复用 `/generate` 的门控与状态机 |
+
+三条链的共同前置：审查结论已存在且 `issues` 非空，否则 **400「请先审查…再按审查意见修订」**——先审是修订的硬前置，也堵住「拿修订当免费重生成」的口子。
+
+**关键设计/取舍**
+
+- **手动触发，不自动重生成。** 审查 `fail` 不会自动改稿——自动重生成 = 每次审出问题就静默烧一次生成费，且破坏 CHG-026「仅建议、人工在环」的边界。用户看完清单自己点按钮；修订入口只渲染在「已审查且（`fail` 或存在 `high` 问题）」时（前端 `canRevise`）。
+- **修订走主模型，不用审查模型改稿。** 改稿必须满足生成侧全部硬约束（JSON 结构 / 天数 / 知识点数 / 题数预算 / 资料节选注入），它们只存在于生成 system prompt 与 `normalize_*` 校验里；审查模型既没有生成 prompt 也没有这些约束，让它改稿等于质检员越权上岗，产出还会被硬校验整单打回。因此三条修订链分别复用 `_generate_outline` / `_render_lesson_prompt` / `_render_day_prompt` 的 system prompt，仅替换 user_prompt——新增纯函数 `render_revision_instruction`（独立文件，与审查 prompt 刻意分居：审查产出「意见」，修订把「意见」回喂主模型，方向相反）渲染「原文 + issues + 修订纪律」。
+- **不新增第四套时钟。** 修订与首生成同链路（主模型 `complete_json` + 同一套 `normalize_*`），复用 ADR D23 生成时钟；前端 `customCourseService` 大纲/讲义用 `REVISE_TIMEOUT_MS = 300_000`、BFF 同名同值（`isGenerationRevisePost` **精确白名单**命中三个修订 POST，对齐 CHG-026 白名单原则），`aiLearningService.reviseDayContent` 直接复用既有 `GENERATE_TIMEOUT_MS`（同为 300_000）。与 REVIEW 四件套（16384 / 120s / `max_retries=0` / 300s）彼此独立、互不约束。
+- **Day 修订复用生成状态机，失败用内存原稿恢复。** `revise_day_content` 走 `generate_day_content` 同一条路：`active` 先撤物化 chunk（`delete_generated_chunks` + 检索桶失效）→ `restart_generated`（清旧稿与 `ai_*` 审查列，**不动人工 `reviewed_at`**）→ `_call_llm_and_store`（新增 `revision` 参数，命中时 user_prompt 换成修订指令，其余流程不变）。因为 `restart_generated` 会清空旧稿，修订前先把原稿**留存内存**，LLM 失败时用它恢复回 `pending_review`——「修订失败把待审稿弄丢」不发生；`active` 修订失败后物化卡已撤下，需重新「确认生效」。
+- **讲义修订成功重置该天小测进度。** 题目已变，旧成绩对新题无意义：`quiz_taken` / `passed` / `quiz_score` / `answers` 清空、`studied_at` 保留（`upsert_progress` 是部分字段更新，天然只动传入键）；随后按新稿重建 chunk 并失效检索桶。修订失败（LLM / 校验）**不落库**，旧稿与旧成绩原样保留。
+- **`_render_lesson_prompt` 是零行为变化重构。** 讲义 system prompt 从 `get_or_create_lesson` 的内联段抽成方法，供「正常生成」与「修订」共用（两者只差 user_prompt）；`test_lesson_service.py` 24 项全绿锁定无行为漂移。
+- **大纲修订回放选填背景。** `revise_outline` 回放已存的 `description` / `learner_identity` 与资料块，与 `regenerate_outline` 一致；`_generate_outline` 加可选 `user_prompt` 参数，缺省行为不变。
+- **前端强制重挂内容面板。** 讲义修订成功后 `CourseBoard` 用 `contentRev` 强制重挂 Lesson/Quiz 面板——讲义被重写、该天小测被重置，两个面板本地都没有可合并的副本，必须整体拉新。
+
+**验证证据**
+
+```text
+$ cd backend
+$ python tests/test_generation_revision.py
+  → 全部通过（16 项：4 纯函数 + 12 数据库副本）
+  # 纯函数：原文注入 / issues 渲染 / suggestion 为空不编造 / 缺 target 跳过 /
+  #         非 dict 条目跳过 / issues 全空占位 / 含 "JSON" 字样 / severity 缺省 medium /
+  #         review 非 dict 防御
+  # 数据库副本：
+  #   revise_outline：修订成功清审查三列 / 未审查 400 / 非 draft 409 / 失败 502 不落库
+  #   revise_lesson：清审查三列 + 重置小测进度（studied_at 保留）+ 重建 chunk /
+  #                  非 ready 409 / 未审查 400 / 失败 502 不落库
+  #   revise_day_content：pending_review 成功（reviewed_at 不变）/ active 撤下已物化 chunk /
+  #                       失败恢复原稿 / day 锁定 409 / 无记录 404 / 未审查 400
+$ python tests/verify_generation_revision_api.py → 28 项断言全部通过
+$ python tests/test_generated_day_flow.py        → 12 组场景 [OK]
+$ python tests/test_lesson_service.py            → 24 项 [OK]
+$ cd frontend
+$ node ./node_modules/typescript/bin/tsc --noEmit → 无错误
+$ node ./node_modules/next/dist/bin/next build    → Compiled successfully，14 页生成
+```
+
+**遗留/风险：**
+
+- 「只改被指出的点」靠 prompt 纪律约束（修订指令明写「未被提及的部分一律保持原样、原文照搬」），主模型仍可能顺带改动未点名部分——修订成功即清旧结论，**新稿需重新审查确认**，这正是「审 → 改 → 再审」循环的用法。
+- 讲义与大纲修订是**同步阻塞且全程不切状态**（讲义保持 `ready`、课程保持 `draft`，LLM 跑完才写库）：与首次生成用 `generating` 占位互斥不同，同一账号并发双开会各调一次 LLM、后写者胜——沿用 `regenerate_outline` 既有形态的取舍，前端按钮 `revising` disabled 挡住单页连点；Day 修订无此窗口（`restart_generated` 落 `generating` + 接管阈值互斥）。
+- `REVISE_TIMEOUT_MS` 是前端 services 与 BFF 的**两处同值常量**（`aiLearningService` 复用 `GENERATE_TIMEOUT_MS`，三处同为 300_000）；将来调整必须同步，且与 REVIEW 四件套无关、互不联动。
+
+### CHG-026 — 新增「生成内容 AI 审查」：由第二家模型审查大纲 / 讲义 / Day N+1（仅建议，不门控）
+
+| 项 | 内容 |
+|---|---|
+| **日期** | 2026-09-16 |
+| **范围** | 后端新增 4 个文件、改 9 个；前端新增 2 个、改 8 个；新增 2 个测试脚本；`backend/.env.example`、`AGENTS.md`；**3 张表各加 3 列**（共 9 列，须部署时 `sync_schema`） |
+| **动机** | 现有 LLM 生成物**只有结构性校验，没有语义质量把关**：`normalize_outline` 只验天数/连续性/objectives 条数，`normalize_lesson` / `normalize_generated_day` 只验「3 题 / A-B-C-D / 正文不含『正确答案』」。**答案写错时结构校验完全无感**，而自定义课的「2/3 过关」与大模型学习的「满分推进」都建立在答案正确的前提上——一次错误答案会让门控误判并写进错题本 |
+| **改动** | 为三类生成物各加一个按需触发的审查 POST，由**独立厂商**的模型给出 `pass/warn/fail` + 问题清单；结论只建议，不门控、不自动重生成 |
+
+**新增能力**
+
+| 接口 | 说明 |
+|---|---|
+| `POST /api/custom-courses/{id}/review-outline` | 审查草稿大纲（仅 `draft`） |
+| `POST /api/custom-courses/{id}/lessons/{day}/review` | 审查某天讲义与小测（讲义须 `ready`） |
+| `GET  /api/custom-courses/{id}/lessons/{day}/ai-review` | 只读回结论（质检面板刷新专用） |
+| `POST /api/ai-learning/day-content/{day}/review` | 审查 Day N+1 内容（`pending_review` 或 `active`） |
+
+**关键设计/取舍**
+
+- **审查模型独立厂商，且绝不回落主模型。** 新增 `REVIEW_LLM_BASE_URL` / `REVIEW_LLM_API_KEY` / `REVIEW_LLM_MODEL_NAME`，三项任一为空 → 审查接口 **503**、前端**不渲染按钮**（详情 GET 带 `ai_review_available` / `ai_review_model_name` 投影，读 settings 与行无关）。`LLMService.__init__` 改为可选覆盖参数，判断一律用 `is None`——**空串是 falsy，写成 `or` 会静默回落主密钥**，正好破坏「异源交叉验证」这件事本身（已有单测锁定该写法）。
+- **禁止调用 `custom_course_llm.complete_json`。** 它写死模块级 `llm_service` 单例，审查会打到**生成用的主模型**上，变成「自己审自己」还多花一次钱。审查走自己的 `chat_completion` 策略：首次 `json_mode=True` + `max_tokens=8192` + `temperature=0.2`；**仅当**「HTTP 400 且明确不支持 `response_format`」或「返回空内容/解析失败」才降级文本重试一次；401/403/429/5xx/超时**立即 502、不再试**（降级只会加倍等待或重复撞限流）。单测对模块源码做 `complete_json(` 扫描 + 毒化该函数后跑全流程，双重锁定。
+- **落库前校验内容指纹。** 审查是「先调 LLM、后落库」的长事务（最坏 120 秒），期间用户完全可能点「重新生成」。因此开始时对**实际送进模型的待审内容**算 sha256，落库前 `expire_all()` 重读并重算，不一致或状态已变 → **409 且不写库**（保留上一次成功结论）。前端按钮的 loading 只能防同一按钮连点，防不住这条路径。
+- **内容一被重写即清空结论。** 大纲 `regenerate_outline`、讲义进入 `generating`（首次占位/失败重试/超时接管）与写成 `ready`、Day 的 `restart_generated` / `save_generated_content` / `set_generated_failed` 全部清 `ai_*`；`approve` / `confirm` **不清**（内容没变）。★ `restart_generated` **只清 `ai_*`，禁止动 `reviewed_at`**——后者是**人工**审核（approve/reject）的轨迹，两者语义无关（已有断言）。
+- **讲义审查不并入 `GET lessons`，另开独立只读接口。** 该 GET 的契约是「学习视图、quiz 无答案」（既有单测锁定），而审查意见（尤其 `correctness`）可能直接点出答案，塞进去即破坏契约。日内容同理：`ai_review` 与 `GeneratedDay.review`（**复习衔接块数组**）严格分名，混用会让复习衔接块被审查结论覆盖。
+- **审查时钟是独立四件套**（8192 token / read 60s / 最多 2 次 LLM / 前后端与 BFF 150s），与 ADR D23 的生成时钟**同构但不是同一套**：复用生成的 read=120s 会让两次尝试到 240s、直接超过 BFF 熔断。**未触碰** `GENERATING_TIMEOUT_SECONDS` / `JSON_MAX_TOKENS` / `REQUEST_TIMEOUT`。
+- **审查不参与生成状态机**：不把行打成 `generating`、不读不写接管逻辑；只用只读入口取生成物（讲义不存在 → 404，**不**调用 `get_or_create_lesson`），避免「审查顺手生成一整天讲义」这种静默烧钱。
+- **能力边界写进 UI**：审查模型同样是 LLM，**不执行代码**、也看不到用户上传的资料原文（不注入资料正文）。因此「第 2 题答案应为 C」只是另一家模型的判断，**不是标准答案**；结论仅建议、绝不门控。讲义与 Day 审阅区把 `correctness` 类问题**默认折叠**，避免一展开就看到答案而让「自己先作答」的门控失效。
+- **数据落点用生成物表的 `ai_*` 列**（不新建审查表）：随记录天然受属主约束，且只需保留「最新一次结论」。列名一律带 `ai_` 前缀，与 `reviewed_at`（人工审核）和 `review`（复习衔接/错题复盘）彻底分开。
+- **前端 BFF 用精确白名单**（对齐既有 `isLessonGet`），禁止 `startsWith("review")`：错题 `POST /review/analyze`、间隔复习 `ai-learning/review/{id}/complete` 都不是本功能，误命中会把它们也塞进 150s 超时。
+
+**验证证据**
+
+```text
+# ① 数据模型：3 张表 9 个新列（无迁移工具，必须 sync_schema）
+$ cd backend && python -m scripts.sync_schema --dry-run
+发现缺失列：
+  - ai_learning_generated_day: ai_review, ai_reviewed_at, ai_review_model
+  - custom_course: outline_ai_review, outline_ai_reviewed_at, outline_ai_review_model
+  - custom_course_lesson: ai_review, ai_reviewed_at, ai_review_model
+[DRY-RUN] 未修改数据库。
+
+$ python -m scripts.sync_schema
+  + ALTER TABLE "ai_learning_generated_day" ADD COLUMN "ai_review" JSON
+  + ALTER TABLE "ai_learning_generated_day" ADD COLUMN "ai_reviewed_at" DATETIME
+  + ALTER TABLE "ai_learning_generated_day" ADD COLUMN "ai_review_model" VARCHAR(100) DEFAULT ''
+  + ALTER TABLE "custom_course" ADD COLUMN "outline_ai_review" JSON
+  + ALTER TABLE "custom_course" ADD COLUMN "outline_ai_reviewed_at" DATETIME
+  + ALTER TABLE "custom_course" ADD COLUMN "outline_ai_review_model" VARCHAR(100) DEFAULT ''
+  + ALTER TABLE "custom_course_lesson" ADD COLUMN "ai_review" JSON
+  + ALTER TABLE "custom_course_lesson" ADD COLUMN "ai_reviewed_at" DATETIME
+  + ALTER TABLE "custom_course_lesson" ADD COLUMN "ai_review_model" VARCHAR(100) DEFAULT ''
+[OK] 已补齐 9 个列。
+
+# ② 新增回归测试（纯函数 + 客户端契约 + 数据库副本），105 项断言
+$ python tests/test_generation_review.py
+  [PASS] ×105 → 全部通过
+  # 摘几条关键断言：
+  [PASS] 审查客户端不是主模型单例
+  [PASS] base_url 用 REVIEW_LLM_BASE_URL / model 用 REVIEW_LLM_MODEL_NAME
+  [PASS] 审计 read 超时为 60s（不是生成的 120s）
+  [PASS] 空串 model_name 不回落主模型名
+  [PASS] __init__ 用 `is None` 而非 `or` 判断覆盖参数
+  [PASS] 空串 REVIEW_LLM_API_KEY → 503（不回落主密钥）
+  [PASS] 源码中不存在 complete_json( 调用 / 毒化 complete_json 后审查仍可完成
+  [PASS] services/aiLearningService.ts、customCourseService.ts、proxy/[...path]/route.ts 超时常量与后端同值（150_000）
+  [PASS] 未配置 → 503 / 他人课程 → 404 / 非 draft 大纲 → 409（code=not_draft）
+  [PASS] 审查期间大纲被重写 → 409（code=content_changed）+ 指纹冲突时不落库
+  [PASS] 重新生成大纲后结论被清空
+  [PASS] 讲义被重写后结论被清空 / 学习视图仍不含 ai_review / 学习视图的 quiz 仍无 answer
+  [PASS] restart 后 ai_review 被清空 / restart **不动**人工 reviewed_at
+  [PASS] 写入新稿后 ai_review 被清空 / 标记失败后 ai_review 被清空
+  [PASS] 审阅视图的 review 仍是复习衔接块数组（未被审查结论覆盖）
+
+# ③ 新增 HTTP 端到端（真实路由 + 鉴权 + Pydantic 序列化；审查模型用桩，不烧钱），59 项断言
+$ python tests/verify_generation_review_api.py
+  [PASS] ×59 → 全部通过
+  # 第 0 节专测「从未审查时的空结论契约」（见下方「交付前审查修复」①）：
+  [PASS] ★ 未审过时 review 必须是 {}（不得被补齐成 verdict=warn）
+  # 只在这一层才暴露的三件事：
+  [PASS] ★ Pydantic 未吃掉 ai_review（GeneratedDayResponse 已扩展）
+  [PASS] 讲义 GET quiz 仍无 answer / 响应体无 ai_review / 无 outline_ai_review
+  [PASS] 未配置时大纲/讲义/Day 审查 → 503（×3）
+  [PASS] 未配置时详情 available=false（前端隐藏按钮）
+  [PASS] 内容被重写 → 409 + 冲突时不写库（仍为空结论）
+  [PASS] 刷新详情后结论仍在（outline_ai_review）
+
+# ④ 既有回归（16 个脚本）
+$ for t in test_quiz_progression test_lesson_service test_ai_learning_parser test_retriever \
+    test_llm_json_mode test_llm_json_parse test_generated_day_flow test_generated_day_validate \
+    test_generated_day_isolation test_custom_course_progression test_custom_course_isolation \
+    test_custom_course_personalization test_custom_course_validate test_custom_course_chunker \
+    test_security test_generation_review; do python tests/$t.py; done
+全部通过（除 test_quiz_progression 的 3 项既有失败，见「遗留」）
+$ python tests/test_user_isolation.py     → 仅 L11 既有失败（与 CHG-024 记录一致）
+$ python tests/verify_generated_day_api.py → [OK] 全部通过
+
+# ⑤ 前端
+$ cd frontend && node ./node_modules/typescript/bin/tsc --noEmit   → TSC OK（无输出）
+$ node ./node_modules/next/dist/bin/next build                     → ✓ Compiled / Finished TypeScript / 14/14 静态页
+```
+
+**⚠️ 交付前审查修复（同日，仍属本条目）**
+
+外部模型审查指出 4 条测试没盖到的**真实用户路径**问题，均已复现并修复
+（第 ① 条是 Critical：界面会给用户看一份**凭空的审查结论**）：
+
+| # | 问题 | 根因 | 修复 |
+|---|---|---|---|
+| ① | **从未审查的讲义被显示成「有可疑点 / 评分 0」** | `LessonAiReviewResponse.review` 声明为**带默认值**的 `GenerationReview`（`verdict` 默认 `"warn"`），服务层返回的 `{}` 被 Pydantic **补齐成完整结论**；前端又用「`verdict` 是否存在」判断审过没有 | schema 改回**裸 `dict`**（与规格「无结论时 `review` 为 `{}`」及 `GeneratedDayResponse.ai_review` 口径一致）；前端改用 `Boolean(reviewedAt)` 作**唯一判据**，`verdict` 只用于渲染且做防御 |
+| ② | **首次打开某一天，质检区停在「暂无内容可质检」且永不恢复** | 质检区与 `LessonPanel` 并行挂载，而 `GET lessons` 会**同步生成**讲义（10–40s）：讲义行尚未落库 → 404 | 404 时按 3s × 40（≈120s）**静默轮询**，讲义行一出现即停止；文案改为「讲义尚未就绪——上方正在生成时这里会自动刷新」+「立即刷新」 |
+| ③ | **所有 409 都被说成「内容已更新」** | 前端只按 `status === 409` 分支，丢掉了后端已给的业务 `code` | 按 `err.code` 分支：`content_changed` →「内容已更新，请重新审查」；`not_ready` / `not_draft` **透传后端中文文案**（形如「讲义当前状态为 generating，只有已就绪的讲义可以审查」） |
+| ④ | HTTP 层漏测「空结论序列化」 | 只测了「POST 之后能读回结论」，没测**从未审查**时的 body | 新增第 0 节断言（讲义只读接口 / generating 讲义 / Day 内容 的空对象契约）+ `not_ready` 的 code 断言，并做了**修复前后对比** |
+| ⑤ | 切 Day 后正确性折叠状态残留（Minor） | `showCorrectness` 是面板内部状态，换天未重建 | `LessonReviewSection` 给面板加 `key={`${courseId}-${day}`}` |
+| ⑥ | BFF 的 `isLessonGet` 过宽（Minor） | `segments[2] === "lessons"` 会把廉价的 `GET .../ai-review` 也套上 90s Abort，与本文件「精确白名单」原则相悖 | 补上 `segments.length === 4` |
+
+**两条经核实不采纳（附理由）：**
+
+- 「指纹校验与写入不是同一拍」：`set_generated_review` 内部的 `get_generated_day` 拿到的是**同一个 identity-map 实例**（SQLAlchemy 不会用库里的值覆盖已加载对象的属性），所以赋值落在刚校验过的那份快照上；真正长的窗口（LLM 40–120s）已被指纹覆盖，剩余窗口是微秒级，加 `UPDATE ... WHERE fingerprint` 属过度设计。
+- 「`reviewed_at` 是无时区 ISO，前端 `new Date` 会偏几小时」：确认属实（`datetime.utcnow().isoformat()` 无 tz，JS 按**本地**解析，东八区会早 8 小时）。本次只在审查面板内补 `Z` 按 UTC 解析；错题本等其它时间戳仍是既有写法——项目尚无统一时区约定，不在本次范围。
+
+**修复验证证据：**
+
+```text
+# ① 修复前后对比（临时把 schema 改回带默认值的模型，跑同一份断言）
+$ python tests/verify_generation_review_api.py
+  [FAIL] ★ 未审过时 review 必须是 {}  期望={} 实际={'verdict': 'warn', 'score': 0, 'summary': '', 'issues': []}
+  [FAIL] generating 讲义不得伪装成有结论  期望={} 实际={'verdict': 'warn', 'score': 0, ...}
+# 恢复修复后
+$ python tests/verify_generation_review_api.py
+  [PASS] 未审过的讲义只读接口 → 200 / ★ 未审过时 review 必须是 {} / reviewed_at 为空串 / model 为空串
+  [PASS] generating 讲义只读接口 → 200 / generating 讲义不得伪装成有结论
+  [PASS] ★ 未审过的 Day 内容 ai_review 必须是 {}
+  [PASS] 无讲义行 → 404（day 3） / 讲义生成中 → 409（code=not_ready，day 2） / Day 生成中 → 409（code=not_ready，day 7）
+  全部通过（59 项）
+
+$ python tests/test_generation_review.py
+  [PASS] 未审查时只读接口 review 为 {} / reviewed_at 为空 / model 为空
+  全部通过（105 项）
+
+$ cd frontend && node ./node_modules/typescript/bin/tsc --noEmit   → TSC OK
+$ node ./node_modules/next/dist/bin/next build                     → ✓ 构建成功（14/14 静态页）
+```
+
+**⚠️ 实测标定后的时钟修正（同日，仍属本条目）**
+
+接上条：规格 §9.2 的四个值是**按估算**定的（「两次 read 60s ≈ 120s」）。接入真实厂商
+（智谱 **GLM-5.3-Flash**）后做冒烟测试，实测数据推翻了该前提，因此按实测重定四个值。
+
+实测发现的**两个**问题（网线层抓包证实，非推测）：
+
+1. **`read=60s` 正好踩线。** 该模型**强制思考、关不掉**（官方文档：`thinking.type` 仅支持 `enabled`），
+   reasoning token 计入 `max_tokens`。三次标定：**50.3s / 57.0s / 60.5s**（输出 5.5k token ≈ 92 token/s），
+   上界已越过 60s。
+2. **openai SDK 的隐藏重试让一次审查变成两次真实调用。** SDK 默认 `max_retries=2`，
+   会静默重发读超时/5xx 的请求。网线层实测一次大纲审查发了 **2** 次请求
+   （第 1 次 60.1s 读超时 → 第 2 次 47.0s 成功），**总耗时 108.3s 且双倍计费**。
+   这使「最多 2 次 LLM 调用」的时钟口径失效——真实次数是 `我们控制的次数 × (1 + SDK 重试)`。
+
+| 常量 | 原值 | 新值 | 依据 |
+|---|---|---|---|
+| `REVIEW_JSON_MAX_TOKENS` | 8192 | **16384** | 实测 reasoning 占 8192 的 60%（输出 5.4k token 时 reasoning 4.9k）；给约 3 倍余量 |
+| `REVIEW_REQUEST_TIMEOUT.read` | 60s | **120s** | 实测单次 p100 = 60.5s，原值刚好踩线 |
+| 单次审查最多 LLM 次数 | 2（+ SDK 隐藏 2） | **2（`max_retries=0`）** | 关掉隐藏重试，次数完全由 `_call_review_llm` 策略决定，时钟才可算 |
+| BFF / 前端 `REVIEW_TIMEOUT_MS` | 150_000 | **300_000** | 覆盖 2×120s + 余量，与「生成 Day」同值；三个文件必须同值（有断言） |
+
+**改法**：`LLMService.__init__` 新增可选 `max_retries`，**None 时不传该参数**（既有调用链行为零变化，
+单测断言主模型单例仍是 SDK 默认 2）；审查客户端显式传 `REVIEW_MAX_RETRIES = 0`。
+
+**修复验证证据：**
+
+```text
+# ① 标定（临时客户端：read=120s 且 max_retries=0，只读不写库）
+$ python <timing-probe>
+第 1 次：总  50.3s  网线请求 1 次  finish=stop  completion_tokens=4607  reasoning=4003  JSON 可解析=True
+第 2 次：总  57.0s  网线请求 1 次  finish=stop  completion_tokens=5380  reasoning=4771  JSON 可解析=True
+第 3 次：总  60.5s  网线请求 1 次  finish=stop  completion_tokens=5544  reasoning=4879  JSON 可解析=True
+成功 3/3 次：耗时 min=50.3s max=60.5s avg=55.9s
+reasoning_tokens：min=4003 max=4879（占 max_tokens=8192 的 60%）
+
+# ② 网线层抓包（修复前）
+审查客户端 max_retries : 2
+service 总耗时 = 108.3s
+网线层 HTTP 请求次数 = 2
+  第 1 次：60.1s  status=None  url=https://open.bigmodel.cn/api/paas/v4/chat/completions   ← 读超时
+  第 2 次：47.0s  status=200                                                              ← SDK 静默重试
+
+# ③ 修复后复测（真实调用 × 3，副本库、合成内容）
+  max_retries = 0 / read = 120.0s / REVIEW_JSON_MAX_TOKENS = 16384 / 超时 = 300000 ms
+  [大纲审查]     耗时 57.6s  网线请求 1 次  verdict=warn  score=70  issues=4
+  [讲义审查]     耗时 37.2s  网线请求 1 次  verdict=warn  score=78  issues=4
+  [Day 内容审查] 耗时 44.1s  网线请求 1 次  verdict=fail  score=30  issues=4
+  [PASS] 三个目标 × {网线只发 1 次请求 / 耗时 < 120s} / 结论都已落库 / Day 的人工 reviewed_at 未被改动
+  汇总：最坏 2×120s = 240s < 300s ✓
+
+$ python tests/test_generation_review.py      → 全部通过（新增 max_retries=0 / read=120s / 16384 / 300_000 / 三文件同值断言）
+$ python tests/verify_generation_review_api.py → 全部通过
+$ 既有 15 个脚本 + verify_generated_day_api  → 与基线一致
+$ cd frontend && tsc --noEmit → TSC OK；next build → ✓ 14/14
+```
+
+**遗留/风险（本次新增）：**
+
+- ★ **审查质量实测可用但不可尽信**：GLM-5.3-Flash 的审查意见具体且抓得住真问题
+  （实测抓到「Day 3 超每日预算 33%」「正文漏讲 1.5 倍扩容却被小测考查」「小测与当日主题脱节」等），
+  但它同样会**误报/漏报**，且不执行代码——结论仍然只是建议。
+- `16384` 的理论单次上界（≈178s，按 92 token/s 推算）**大于** `read=120s`：即若某次真的把
+  16384 token 用满，会读超时 → 502（可重试，**且不再有隐藏重试放大**）。这是刻意取舍——
+  在 120s 就失败，而不是让用户干等 3 分钟。实测最大仅用到 5.5k token（34%），该场景极不可能。
+- **`max_retries=0` 只作用于审查客户端**：主模型链路仍是 SDK 默认 2 次（既有行为未变，有断言）。
+  如果哪天想让生成链路也关掉隐藏重试，需要单独评估 ADR D23 的三个生成时钟。
+- 实测数据锚点（换厂商/换模型时应重新标定）：GLM-5.3-Flash ≈ 92 token/s，reasoning 占输出约 88%。
+
+**遗留/风险：**
+
+- ⚠️ **部署必做：`python -m scripts.sync_schema`。** `create_all()` 不给已存在的表补列，漏跑会在首次读取详情时报 `table custom_course has no column named outline_ai_review`。`sync_schema` 补出的列**实际可空**（`default=dict` 是 callable，脚本不生成 SQL default），老行为 `NULL`——所有读取点已写 `or {}` / `or ""`。
+- `test_quiz_progression.py` 的 3 项失败（`无下一日 next_day` / `当前天回退到最后有题的天` / `取题带 all_done`）是**数据前置**问题，与本次改动无关：该测试断言「Day 5 无题目」，而真实库中 `huxiaodong` 已有 **CHG-023/024 生成的 Day 5 已生效内容**（`ai_learning_chunk` 3 条 question + `ai_learning_generated_day` 1 行 `active`）。用探针把副本里的 Day≥5 行删掉后，同一份代码该测试 **全部通过**（含这 3 项）。
+- **未配置审查模型是「正常关闭态」而非故障**：三处按钮都不渲染，直接用 curl 打接口会得到 503。若用户报告「看不到 AI 审查」，先查 `backend/.env` 的 `REVIEW_LLM_*` 三项是否齐全（后端未配置时 `GET` 详情已返回 `ai_review_available=false`）。
+- 审查是**同步阻塞**调用（最坏 ~120s）。前端与 BFF 都设了 150s 超时；若真实厂商更慢，症状是前端超时而后端仍在跑并最终落库——刷新后能看到结论。改这四个值必须同步改（已有跨端同值断言）。
+- **审查模型自身的误报/漏报不可避免**（异源只能降低、不能消灭），且它**不执行代码**、看不到 materials 课的原始资料，因此审不了「讲义是否忠于资料」。UI 已明写这一点，prompt 也禁止模型声称能验证代码可运行。
+- **讲义仍不能重生成**（本期无 `regenerate-lesson`），所以讲义审查 `fail` 的文案是「仅供参考，请人工核对后再作答」，而不是「建议重生成」——二期再做时必须处理「已考过小测」的取舍。
+- `REVIEW_LLM_*` 目前**只写进 `backend/.env.example`**，真实 `backend/.env` 保持为空（功能默认关闭）。启用时只需填三项，无需改代码。
+
+### CHG-025 — 登录令牌有效期 7 天 → 24 小时
+
+| 项 | 内容 |
+|---|---|
+| **日期** | 2026-09-15 |
+| **范围** | `backend/.env`（`AUTH_TOKEN_TTL_HOURS`）+ `frontend/app/lib/session.ts`（`SESSION_MAX_AGE`）两处常量，校验逻辑零改动 |
+| **动机** | 用户起初报告「令牌永不过期」，经全链路排查为误判：签发带 `exp`（`security.py:140`）、双端均校验（`verify_token` / `verifySessionToken`）、Cookie 带 `maxAge`、且无任何续期路径，登录满 7 天必然失效。但复查确认 7 天对「内网 http 明文传输 + JWT 无吊销机制」的现状偏长——令牌一旦被窃，可用窗口长达一周；个人自用场景下缩短到 24 小时是安全与便利的合理折中 |
+| **改动** | ① `AUTH_TOKEN_TTL_HOURS=168 → 24`；② `SESSION_MAX_AGE = 60*60*24*7 → 60*60*24`，注释同步说明两处必须同值（否则出现「Cookie 未过期但令牌已失效」的错位） |
+
+**关键设计/取舍：** 不引入令牌刷新/滑动续期机制（保持 CHG-010 最小实现），每天登录一次可接受；已登录的旧 7 天令牌自然过渡到各自 `exp`，无需强制下线。
+
+**验证证据：**
+```text
+$ cd backend && python -c "（签发并解码 JWT）
+TTL(hours) = 24
+exp - iat = 86400 seconds
+expired rejected = True        # 过期令牌仍被拒绝，校验逻辑未受影响
+$ cd frontend && node ./node_modules/typescript/bin/tsc --noEmit
+TSC OK
+```
+
+**遗留/风险：** ① 重启前后端后新 TTL 才生效（进程启动时读 `.env`）；② `SESSION_MAX_AGE` 与后端 TTL 仍是两处硬编码，将来调整时必须同步改（已在注释标注）；③ CHG-010 遗留的「无令牌吊销」问题不变，缩短 TTL 只是缩小暴露窗口。
+
+### CHG-024 — 修复「生成 Day N+1」失败：走上游 JSON Output + 显式 `max_tokens` + 修正「剥围栏误吃代码块」
+
+| 项 | 内容 |
+|---|---|
+| **日期** | 2026-09-15 |
+| **范围** | 后端 3 个服务文件（`llm_service` / `custom_course_llm` / `llm_plan_helper`）+ 2 个新单测；`AGENTS.md` 规则 16 补一句耦合说明 |
+| **动机** | 用户在前端点「生成 Day 5」失败，前端提示 `JSON 解析失败: Expecting ',' delimiter: line 9 column 62 (char 245)`，该天被置 `failed`。日志显示同一次请求的两次尝试**各因不同缺陷失败**，实测探测后又暴露出第三个此前被掩盖的缺陷——三者叠加，使「能否生成成功」沦为概率事件 |
+| **改动** | 见下 |
+
+**三个根因（均已在本地复现 / 实测确认）**
+
+| # | 症状 | 根因 |
+|---|---|---|
+| ① | `Expecting ',' delimiter: line 9 column 62 (char 245)` | 模型在 JSON **字符串内部**写了未转义的英文双引号（把「语义坐标系」加引号强调），字符串提前闭合。`parse_llm_json` 是裸 `json.loads`，对此无能为力 |
+| ② | `Unterminated string starting at: line 31 column 27 (char 4299)` | 输出被**中途截断**。`llm_service.chat_completion` 从不传 `max_tokens`，全凭上游默认值；而一天课程（review + 3 个知识点含 Java 代码 + 练习 + 策略 + 3 题解析）远超该默认值。DeepSeek 官方 JSON Output 文档亦把「合理设置 `max_tokens`」列为使用前提 |
+| ③ | `Expecting value: line 1 column 1 (char 0)`，且日志「原始内容」**以 `java` 开头** | **剥 Markdown 围栏的正则误吃 JSON 字符串内部的代码块**。旧代码 `re.search(r"```(?:json)?\s*\n?([\s\S]*?)\n?```")` 非贪婪匹配后**无条件替换**整段文本；`content_markdown` 里必然含 ```java 示例，一旦被当成外层包裹，整份 JSON 就被替换成那段 Java 代码。①修好、输出变长、真的走到代码块后，这个既有缺陷才第一次暴露 |
+
+**改动**
+
+| 文件 | 改动 |
+|---|---|
+| `backend/app/services/llm_service.py` | `chat_completion` 新增**可选**参数 `max_tokens` / `json_mode`，默认 `openai.NOT_GIVEN`；`json_mode=True` → `response_format={"type":"json_object"}` |
+| `backend/app/services/custom_course_llm.py` | 新增常量 `JSON_MAX_TOKENS = 16384`；`complete_json` 改为 `max_tokens=JSON_MAX_TOKENS, json_mode=True`；模块 docstring 补「为什么走上游 JSON Output」 |
+| `backend/app/services/llm_plan_helper.py` | `parse_llm_json` 改为**先按原文解析**，失败后才剥「包裹整份 JSON」的围栏，且改用贪婪匹配（回溯到**最后一个**围栏） |
+| `backend/tests/test_llm_json_mode.py`（新增） | 请求体契约单测：用 `httpx.MockTransport` 接管 HTTP 层，断言**真实报文**里 `complete_json` 带 `response_format`/`max_tokens`，而普通 `chat_completion` **不带** |
+| `backend/tests/test_llm_json_parse.py`（新增） | 解析契约单测：含 ```java 的 JSON（裸/被围栏包裹/围栏前后带说明文字）必须解析成功；**真非法 JSON 必须继续报错** |
+| `AGENTS.md` | 规则 16 补一句：`JSON_MAX_TOKENS` 与三个超时时钟同属一套约束，调整时一并复核 |
+
+**关键设计/取舍**
+
+- **走上游 JSON Output，而不是在解析层自研 JSON 修复**：① 项目 ADR 明确零第三方依赖（D15）、不引重型框架（D1），`json-repair` 一类库与此相悖；② 自研「未转义引号 / 截断补全」是启发式，误修风险落在**唯一的产物**上；③ JSON Output 是上游对转义正确性的**保证**（官方支持 `deepseek-flash`，且本 prompt 已含 "json" 字样与格式示例，满足其使用前提）。故源头治理优先，解析层只修**确定是 bug** 的围栏匹配。
+- **`parse_llm_json` 必须先裸解析再剥围栏**：这是「谁优先」的问题。先剥围栏 = 用正则去猜哪个 ``` 是外层包裹，猜错的代价是整份内容被替换；先裸解析则对「模型直接输出裸 JSON」这一最常见形态零风险，剥围栏退化为纯兜底。
+- **剥围栏由非贪婪改贪婪**：贪婪会回溯到**最后一个**围栏，取到的才是真正包裹整份文档的那一对；非贪婪会与 JSON 串内的 ```java 片段提前配对、截出半截 JSON。改用贪婪后仍保留旧代码「容忍围栏前后有说明文字」的能力（不能用 `re.match` 锚定行首，否则「好的，以下是…」这类前缀会导致解析失败）。
+- **`max_tokens` 取 16384（而不是 384K 上限）**：该值同时是**单次生成耗时的上界**。实测单次生成用 11223 token / 55 秒（见验证证据），16384 给出约 46% 余量，并把单次上界压在约 80 秒 < `REQUEST_TIMEOUT.read` 的 120 秒之内，因此**本次无需改动三个超时时钟**。
+- **只覆盖 `complete_json` 这条链路**：小测判分（`ai_learning_service.py:518`）与学习计划（`llm_plan_helper.py:88`）同样是「要 JSON + 裸解析」，本次刻意不动（见「遗留」）。`chat_completion` 的新参数默认 `NOT_GIVEN`，故对其余 10+ 个调用点零影响。
+
+**验证证据**
+
+复现根因①（用日志原文重建的最小 JSON）：
+
+```text
+ASCII-双引号 -> line 9 col 62 char 245 | Expecting ',' delimiter     ← 与报错位置完全一致
+中文弯引号   -> 解析成功
+```
+
+单测（新增 2 个，全部通过）：
+
+```text
+$ cd backend && python tests/test_llm_json_mode.py
+1) complete_json 必须带上游 JSON Output 与显式 max_tokens
+  [PASS] response_format=json_object / max_tokens=JSON_MAX_TOKENS / temperature 仍然透传 / 仍为非流式
+2) 普通 chat_completion 不得被 JSON 模式/输出上限污染
+  [PASS] 请求体不含 response_format / 请求体不含 max_tokens
+3) 显式传参时可单独启用（回退路径可用）  [PASS] ×2
+全部通过
+
+$ python tests/test_llm_json_parse.py
+  [PASS] 纯 JSON / JSON 内含 ```java（无外层围栏）/ 被 ```json 包裹 + 内含代码块
+  [PASS] 被 ``` 包裹 + 内含代码块 / 围栏前后带说明文字 + 内含代码块
+  [PASS] 真非法的 JSON 必须继续报错（不能被容错成成功）+ raw 保留原始文本
+全部通过
+```
+
+★ **真实端到端探测**（1 次真实 LLM 调用，只读渲染真实 Day 5 prompt，**不写数据库**）：
+
+```text
+耗时: 55.2s | finish_reason=stop | 输出字符=10760
+usage: completion_tokens=11223（其中 reasoning_tokens=5813）, prompt_tokens=1113
+content 前 40 字: '{\n  "day": 5,\n  "topic": "RAG 基础：从检索到回答的'
+JSON 解析: 成功
+硬校验: 通过；knowledge=3 quiz=3 review=2
+代码块: 已完整保留（含 ```java 的知识点均解析正常）
+```
+
+> 对比：修复前同一条链路两次尝试分别报根因①与根因②；只修①②后第三次探测报根因③（`finish_reason=stop`、输出 10627 字、日志「原始内容」以 `java` 开头），据此定位并修掉围栏匹配缺陷后全链路通过。
+
+回归（13 个既有测试脚本，全部 OK）：
+
+```text
+test_quiz_progression / test_lesson_service / test_ai_learning_parser / test_retriever
+test_generated_day_flow / test_generated_day_validate / test_generated_day_isolation
+test_custom_course_progression / test_custom_course_isolation / test_custom_course_personalization
+test_custom_course_validate + 本次新增 2 个 → 全部 OK
+```
+
+**遗留/风险：**
+
+- `tests/test_user_isolation.py` 的 L11（`重复公共卡被唯一约束拒绝`）**既有失败**，与本次改动无关：
+  本地 dev 库缺 `ai_learning_chunk` 的两条部分唯一索引（`rebuild_chunk_table --dry-run` 显示
+  `当前索引` 只有 3 条普通索引）。已用 `git stash` 回退本次改动复现同一失败。
+  修复需 `python -m scripts.rebuild_chunk_table`（敏感操作，按 AGENTS.md 需先备份），**未在本次处理**。
+- JSON Output 官方已知「偶发返回空内容」→ 由既有 `complete_json` 重试 + `failed` 状态兜底，无需新增代码。
+- **小测判分与学习计划两条 JSON 路径未纳入本次修复**，它们仍可能因未转义引号失败（症状是判分失败提示 / 计划生成失败，非本次报障点）。
+- 若未来某天的内容量超过 16384 token，症状会是 `finish_reason=length` + 解析失败（`Unterminated string`）；
+  届时**必须**按 ADR D23 同时调整三个时钟，不能只抬 `JSON_MAX_TOKENS`。
 
 ### CHG-023 — 「大模型学习」新增按需生成下一日课程：满分通过 Day N 后可生成 Day N+1（私有 + 待审 + 人工确认生效）
 
@@ -2497,6 +3039,7 @@ app.main 导入回归        → 18 routes，OK
 | D21 | 生成内容走 **JSON + 硬校验**，不复用「LLM 生成 Markdown → `ai_learning_parser`」 | 解析器**对格式不符是静默跳过、不报错**（笔记的标题结构是它的输入契约），LLM 产出极易变成空 chunk 且无失败信号；JSON 校验是硬失败，可重试、可标记 `failed`，且答案与正文结构化分离 | 复用解析器：省一套校验，但失败不可观测、答案易混进正文 |
 | D22 | Day N+1 的生成**只由 `POST /generate` 触发**，`GET /lesson`、`GET /quiz` 一律只读（初版曾让 GET 惰性生成，已按审核意见移除） | 满分通过 Day 4 后 Day 5 会出现在 Day 下拉里,「切过去看一眼」是纯浏览动作,不该发起最长数十秒的付费生成;GET 也没有对应的长超时,页面会卡在「加载中」;且与「点生成按钮」这条主路径的超时策略不一致 | 保留 GET 惰性触发:省一次点击,但把副作用、费用与超时不确定性都压在浏览路径上 |
 | D23 | 生成接管阈值（`GENERATING_TIMEOUT_SECONDS`）**必须大于一次生成的最长耗时**,前端轮询上限与 POST 超时与之对齐（300s vs ≈240s） | 阈值若小于最长耗时（初版 120 < 240）,「还在正常跑」的生成会被另一次请求当成崩溃残留接管,同一天被重复调用 LLM、两次写入互相覆盖;这三个时钟属于同一套约束,必须一起改 | 只调阈值不改前端:前端先放弃轮询,后端仍可能被接管,问题只是被推迟暴露 |
+| D24 | 「按审查意见修订」（CHG-027）**手动触发**,且改稿走**主生成模型**而非审查模型 | 审查仅建议、人工在环（CHG-026）——自动改稿等于「每次审出问题就静默烧一次生成费」;改稿必须满足生成侧全部硬约束（JSON 结构 / 天数 / 题数预算 / 资料节选注入）,这些只存在于生成 system prompt 与 `normalize_*` 里,审查模型既没有生成 prompt 也没有这些约束,让它改稿等于质检员越权上岗,产出还会被硬校验整单打回;修订与首生成同链路（`complete_json` + 同校验）,复用 D23 生成时钟即可 | ① 审查 fail 自动重生成:烧钱且破坏「仅建议」边界;② 用审查模型改稿:无生成约束与资料上下文,修订质量无保证;③ 新增「修订专用时钟」:与首生成同超时同链路,第四套时钟只会多一处失配点 |
 
 ---
 

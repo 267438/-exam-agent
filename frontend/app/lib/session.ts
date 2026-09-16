@@ -21,8 +21,8 @@ import { cookies } from "next/headers";
 
 export const SESSION_COOKIE = "session";
 
-/** Cookie 有效期（秒），与后端 AUTH_TOKEN_TTL_HOURS 默认值（168h = 7 天）对齐。 */
-export const SESSION_MAX_AGE = 60 * 60 * 24 * 7;
+/** Cookie 有效期（秒），与后端 AUTH_TOKEN_TTL_HOURS 保持同值（当前 24h）。两处必须同步改，否则会出现「Cookie 未过期但令牌已失效」的错位。 */
+export const SESSION_MAX_AGE = 60 * 60 * 24;
 
 /** 会话载荷（后端签发的最小信息集）。 */
 export interface SessionPayload {

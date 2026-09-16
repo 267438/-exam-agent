@@ -44,6 +44,8 @@ from app.services.ai_learning_generation_constants import (
 )
 from app.services.ai_learning_generation_validate import normalize_generated_day
 from app.services.custom_course_llm import complete_json, render
+from app.services.generation_review_service import review_config_projection
+from app.services.generation_revision_prompt import render_revision_instruction
 from app.services.llm_plan_helper import parse_llm_json
 from app.services.llm_service import llm_service
 from app.services.retriever import RetrievedChunk, retriever
@@ -915,7 +917,13 @@ class AiLearningService:
 
         return {"day": day, "status": self._call_llm_and_store(db, user_id, day)}
 
-    def _call_llm_and_store(self, db: Session, user_id: str, day: int) -> str:
+    def _call_llm_and_store(
+        self,
+        db: Session,
+        user_id: str,
+        day: int,
+        revision: dict | None = None,
+    ) -> str:
         """调用 LLM 生成当天内容、硬校验后落待审。
 
         ⚠️ 入参前置条件:该天的生成记录已处于 ``generating``（占位已落库）。
@@ -925,12 +933,19 @@ class AiLearningService:
             db: 数据库会话。
             user_id: 当前用户。
             day: 目标天数。
+            revision: 修订上下文 ``{"payload": 原文, "review": 审查结论}``;
+                非 None 时 user_prompt 换成「原文 + 审查意见」的修订指令
+                （按审查意见修订模式,其余生成流程与首生成完全一致）。
 
         Returns:
             ``pending_review``（成功）或 ``failed``（LLM 调用/校验失败）。
         """
         repo = AiLearningRepository(db)
-        user_prompt = f"请生成第 {day} 天的课程内容。"
+        if revision is not None:
+            # 按审查意见修订：user_prompt 换成「原文 + 意见」的修订指令
+            user_prompt = render_revision_instruction(revision["payload"], revision["review"])
+        else:
+            user_prompt = f"请生成第 {day} 天的课程内容。"
         try:
             raw = complete_json(
                 self._render_day_prompt(db, user_id, day),
@@ -953,6 +968,84 @@ class AiLearningService:
         )
         logger.info("已为用户 %s 生成 Day %s 待审内容", user_id, day)
         return STATUS_PENDING_REVIEW
+
+    def revise_day_content(self, db: Session, user_id: str, day: int) -> dict:
+        """
+        按审查意见修订某天的按需生成内容（``pending_review`` / ``active``）。
+
+        复用 ``generate_day_content`` 的门控与状态机（撤物化 → restart → 重新生成），
+        区别仅在 user_prompt 注入「原文 + 审查意见」，且必须已审出问题。
+
+        失败恢复：``restart_generated`` 已清空旧稿，修订失败时用**内存中留存的
+        原稿**恢复（状态回到 ``pending_review``），避免「修订失败把待审稿弄丢」。
+        已生效（active）的 Day 失败后需重新「确认生效」（物化卡已撤下）。
+
+        Args:
+            db: 数据库会话。
+            user_id: 当前用户。
+            day: 目标天数。
+
+        Returns:
+            ``{"day": int, "status": str}``。修订成功返回新稿状态
+            （``pending_review``）；修订失败返回恢复后的 ``pending_review``
+            （原稿内容，旧审查结论已清，需重新审查）。
+
+        Raises:
+            GenerationError: 404 无记录；409 状态不符 / 非当前待学天；400 未审查。
+        """
+        repo = AiLearningRepository(db)
+        row = repo.get_generated_day(user_id, day)
+        if row is None:
+            raise GenerationError("该 Day 没有生成记录", status_code=404)
+        if row.status not in (STATUS_PENDING_REVIEW, STATUS_ACTIVE):
+            raise GenerationError(
+                f"该 Day 当前状态为 {row.status}，只有待审或已生效的内容可以修订",
+                status_code=409,
+                code="not_ready",
+            )
+        # 审查结论必须已存在且审出了问题，否则修订没有针对性
+        review = row.ai_review or {}
+        if not review.get("issues"):
+            raise GenerationError("请先审查该 Day 内容，再按审查意见修订", status_code=400)
+
+        # 门控同 generate_day_content：只允许修订「当前待学的那一天」
+        max_unlocked, current_day = self.derive_unlock(db, user_id)
+        if max_unlocked < 1 or day != current_day or day > TOTAL_DAYS:
+            raise GenerationError("只能修订当前待学的 Day", status_code=409, code="day_locked")
+
+        # ★ 先在内存留存原稿：restart_generated 会清空 content_json/quiz/raw_llm_output,
+        #   修订失败时靠这份内存副本恢复，避免「修订失败把待审稿弄丢」
+        saved_payload = {
+            "content_json": row.content_json or {},
+            "quiz": list(row.quiz or []),
+        }
+        saved_raw = row.raw_llm_output or ""
+
+        # 撤下已物化的旧内容（active 时存在），避免「旧内容仍可学」与「新稿待审」并存
+        if repo.delete_generated_chunks(user_id, day):
+            retriever.invalidate(user_id)
+
+        # 重置为 generating 并清空旧稿与 ai_* 审查列（不动人工 reviewed_at）——先落库再调 LLM
+        repo.restart_generated(user_id, day)
+
+        # 调用修订版生成：user_prompt 注入「原文 + 审查意见」，由主模型重写完整新稿
+        status = self._call_llm_and_store(
+            db, user_id, day, revision={"payload": saved_payload, "review": review}
+        )
+
+        if status == STATUS_FAILED:
+            # 修订失败：恢复原稿到待审（内容未变，但旧结论已清，需重新审查）
+            repo.save_generated_content(
+                user_id,
+                day,
+                content_json=saved_payload["content_json"],
+                quiz=saved_payload["quiz"],
+                raw_llm_output=saved_raw,
+            )
+            logger.info("用户 %s 修订 Day %s 失败，已恢复原稿待审", user_id, day)
+            return {"day": day, "status": STATUS_PENDING_REVIEW}
+        # 响应模型 GenerationActionResponse 无 revised 字段，丢弃该标记，返回形状与 generate 一致
+        return {"day": day, "status": status}
 
     def get_generation_status(self, db: Session, user_id: str, day: int) -> str:
         """**只读**地取某天的生成状态（绝不触发生成,GET 接口专用）。
@@ -1224,7 +1317,12 @@ class AiLearningService:
 
     @staticmethod
     def _generated_view(row) -> dict:
-        """把生成记录转成审阅视图（含答案与解析,仅服务端/审阅界面使用）。"""
+        """把生成记录转成审阅视图（含答案与解析,仅服务端/审阅界面使用）。
+
+        ★ ``review`` 是**复习衔接块数组**，``ai_review`` 才是**另一家模型的审查结论**
+        （CHG-026）。两者字段名相似但语义无关，切勿互相覆盖：
+        组件里写 ``review={data.review}`` 传给审查面板就是 bug。
+        """
         content = row.content_json or {}
         return {
             "day": row.day,
@@ -1239,6 +1337,13 @@ class AiLearningService:
             "exercise": content.get("exercise") or [],
             "strategy": content.get("strategy") or [],
             "quiz": row.quiz or [],
+            # or {} / or "" 兜底：sync_schema 补出的列可空，老行可能为 NULL
+            "ai_review": row.ai_review or {},
+            "ai_reviewed_at": (
+                row.ai_reviewed_at.isoformat() if row.ai_reviewed_at else ""
+            ),
+            "ai_review_model": row.ai_review_model or "",
+            **review_config_projection(),
         }
 
     # ==================== 间隔复习 ====================

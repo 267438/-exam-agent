@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 
+import HomeLink from "@/components/HomeLink";
 import LogoutButton from "@/components/LogoutButton";
 import { deleteCourse, listCourses } from "@/services/customCourseService";
 import { CustomCourseSummary } from "@/types/customCourse";
@@ -69,6 +70,7 @@ export default function CourseList() {
           给一个主题，生成大纲并按天学习；小测答对 2 题解锁下一天。
         </p>
         <nav className="flex flex-col gap-1.5 mt-1">
+          <HomeLink />
           <Link
             href="/chat"
             className="px-3 py-1.5 text-sm text-gray-600 rounded-lg hover:bg-gray-100 transition-colors"

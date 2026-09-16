@@ -16,7 +16,7 @@
 import json
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Path, Query
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
@@ -41,12 +41,19 @@ from app.schemas.ai_learning_schema import (
     QuizSubmitResponse,
     SourceItem,
 )
+from app.schemas.generation_review_schema import GenerationReviewResponse
 from app.services.ai_learning_service import (
+    TOTAL_DAYS,
     DayLockedError,
     GenerationError,
     ai_learning_service,
 )
+from app.services.generation_review_service import (
+    GenerationReviewError,
+    generation_review_service,
+)
 from app.services.llm_service import llm_service
+from app.services.pre_generation import pregen_next_day
 
 logger = logging.getLogger(__name__)
 
@@ -269,6 +276,7 @@ async def get_quiz(
 @router.post("/quiz/submit", response_model=QuizSubmitResponse)
 async def submit_quiz(
     request: QuizSubmitRequest,
+    background_tasks: BackgroundTasks,
     user: User = Depends(ensure_seeded),
     db: Session = Depends(get_db),
 ) -> QuizSubmitResponse:
@@ -278,6 +286,10 @@ async def submit_quiz(
     - 判错/部分正确的题目写入**当前用户**的错题本（module="大模型学习"）
     - 按得分调整该 Day 知识卡的复习间隔
     - 满分通过时在响应的 next_day 里给出可推进的下一日
+    - 满分通过后**后台预生成**下一日内容（CHG-030）：判分是明确的 POST
+      用户动作，此刻顺带把 Day N+1 生成起来，用户进入下一天时通常已就绪。
+      预生成复用 ``generate_day_content`` 的全部门控（非当前待学天、平台课
+      已覆盖、已在生成等情况零花费早退），失败只记日志不影响本响应。
     - 资料不足以判定时 judgement="无法判定"，且不写错题本（避免脏数据）
     """
     try:
@@ -287,6 +299,14 @@ async def submit_quiz(
             day=request.day,
             answers=[a.model_dump() for a in request.answers],
         )
+        if (
+            result.get("total")
+            and result.get("score", 0) >= result["total"]
+            and request.day < TOTAL_DAYS
+        ):
+            background_tasks.add_task(
+                pregen_next_day, user.id, request.day + 1, TOTAL_DAYS
+            )
         return QuizSubmitResponse(**result)
     except DayLockedError as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
@@ -495,4 +515,52 @@ async def generate_day_content(
     except Exception as e:  # noqa: BLE001
         logger.exception("生成课程内容失败: %s", e)
         raise HTTPException(status_code=500, detail="生成失败，请稍后重试")
+    return GenerationActionResponse(**result)
+
+
+@router.post("/day-content/{day}/review", response_model=GenerationReviewResponse)
+async def review_day_content(
+    day: int = Path(..., ge=1, le=25, description="目标 Day"),
+    user: User = Depends(ensure_seeded),
+    db: Session = Depends(get_db),
+) -> GenerationReviewResponse:
+    """
+    让**第二家模型**审查某天生成的内容与小测（CHG-026）。
+
+    - 仅 ``pending_review``（确认生效前）与 ``active``（已生效复查）可审；
+      生成中 / 失败 / 已弃用一律 409。
+    - 结论**仅建议**：不门控、不影响 `approve`、不自动重新生成。
+    - **只读生成物**：不会触发任何生成（生成入口仍只有 `/generate`）。
+    - 审查期间内容被重新生成 → 指纹不一致 → 409 且**不写库**。
+    """
+    try:
+        result = generation_review_service.review_day_content(db, user.id, day)
+    except GenerationReviewError as e:
+        detail: object = e.message
+        if e.code:
+            detail = {"code": e.code, "message": e.message}
+        raise HTTPException(status_code=e.status_code, detail=detail) from e
+    return GenerationReviewResponse(**result)
+
+
+@router.post("/day-content/{day}/revise", response_model=GenerationActionResponse)
+async def revise_day_content(
+    day: int = Path(..., ge=1, le=25, description="目标 Day"),
+    user: User = Depends(ensure_seeded),
+    db: Session = Depends(get_db),
+) -> GenerationActionResponse:
+    """
+    按审查意见修订某天的生成内容（主模型重写，生成级耗时）。
+
+    - 仅 ``pending_review`` / ``active`` 且已审出问题可修订；否则 409 / 400。
+    - 门控同 ``/generate``：只允许修订当前待学的 Day。
+    - 修订成功清空旧审查结论；失败恢复原稿到待审。
+    """
+    try:
+        result = ai_learning_service.revise_day_content(db, user.id, day)
+    except GenerationError as e:
+        raise _generation_http_error(e) from e
+    except Exception as e:  # noqa: BLE001
+        logger.exception("按审查意见修订生成内容失败: %s", e)
+        raise HTTPException(status_code=500, detail="修订失败，请稍后重试")
     return GenerationActionResponse(**result)

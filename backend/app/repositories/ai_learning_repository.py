@@ -53,6 +53,20 @@ SECTION_LABELS = {
 }
 
 
+def _clear_ai_review(row: AiLearningGeneratedDay) -> None:
+    """清空 AI 审查三列（CHG-026）。
+
+    内容一旦被重写（重新生成 / 写入新稿 / 标记失败），旧结论必须失效——
+    「上一版的审查意见配新内容」比没有审查更误导。
+
+    ★ 刻意**不碰** ``reviewed_at``：那是**人工**审核（approve / reject）的轨迹，
+    与 AI 审查是两件事，清掉会让「已审核时刻」丢失。
+    """
+    row.ai_review = {}
+    row.ai_reviewed_at = None
+    row.ai_review_model = ""
+
+
 def today_iso() -> str:
     """返回今天的 YYYY-MM-DD。"""
     return date.today().isoformat()
@@ -685,6 +699,10 @@ class AiLearningRepository:
         重新生成意味着旧稿作废。若不清空,「已生效 → 重新生成失败」之后
         旧稿仍留在库里,``approve`` 就可能把上一版内容再物化一遍。
 
+        ★ 同时清空 ``ai_review`` 三列（CHG-026）:内容一被重写,旧结论必须失效。
+        **不要动** ``reviewed_at``——那是**人工**审核（approve / reject）的轨迹,
+        与 AI 审查是两件事。
+
         Args:
             user_id: 归属用户。
             day: 课程天数。
@@ -701,6 +719,7 @@ class AiLearningRepository:
         row.content_json = {}
         row.quiz = []
         row.raw_llm_output = ""
+        _clear_ai_review(row)
         self.db.commit()
         self.db.refresh(row)
         return row
@@ -716,6 +735,9 @@ class AiLearningRepository:
         """写入生成结果并把状态推进到 ``pending_review``（待人工审核）。
 
         ★ 此步**不写 chunk 表**:在审核通过前,内容对取课/取题/门控完全不可见。
+
+        ★ 同时清空 ``ai_review`` 三列（CHG-026）:新稿尚未被审查过,
+        上一稿的结论写在新稿上比没有结论更误导。
 
         Args:
             user_id: 归属用户。
@@ -735,6 +757,7 @@ class AiLearningRepository:
         row.quiz = quiz
         row.raw_llm_output = raw_llm_output
         row.error_message = ""
+        _clear_ai_review(row)
         self.db.commit()
         self.db.refresh(row)
         return row
@@ -750,6 +773,8 @@ class AiLearningRepository:
         ★ 同时**清空** ``content_json`` / ``quiz`` / ``raw_llm_output``:
         失败意味着本次没有可用产物,必须杜绝「失败后把更早的旧稿当成这次的结果
         去 approve」。与 ``restart_generated`` 保持同一口径。
+
+        ★ 同时清空 ``ai_review`` 三列（CHG-026）:失败态不得展示上一版的审查结论。
 
         Args:
             user_id: 归属用户。
@@ -767,6 +792,7 @@ class AiLearningRepository:
         row.content_json = {}
         row.quiz = []
         row.raw_llm_output = ""
+        _clear_ai_review(row)
         self.db.commit()
         self.db.refresh(row)
         return row
@@ -817,6 +843,39 @@ class AiLearningRepository:
             return None
         row.status = STATUS_REJECTED
         row.reviewed_at = reviewed_at or datetime.utcnow()
+        self.db.commit()
+        self.db.refresh(row)
+        return row
+
+    def set_generated_review(
+        self,
+        user_id: str,
+        day: int,
+        review: dict,
+        model: str,
+        reviewed_at: datetime | None = None,
+    ) -> AiLearningGeneratedDay | None:
+        """写入 AI 审查结论（CHG-026）。
+
+        ★ 只写 ``ai_review`` 三列，**不改** ``status`` 与 ``reviewed_at``：
+        AI 审查只出建议，不门控、不影响人工审核轨迹。
+
+        Args:
+            user_id: 归属用户。
+            day: 课程天数。
+            review: 归一化后的审查结论（``normalize_review`` 的输出）。
+            model: 执行审查的模型名。
+            reviewed_at: 审查时刻；缺省取当前 UTC 时间。
+
+        Returns:
+            更新后的记录；不存在返回 ``None``。
+        """
+        row = self.get_generated_day(user_id, day)
+        if row is None:
+            return None
+        row.ai_review = review or {}
+        row.ai_reviewed_at = reviewed_at or datetime.utcnow()
+        row.ai_review_model = model or ""
         self.db.commit()
         self.db.refresh(row)
         return row

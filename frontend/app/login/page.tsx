@@ -19,11 +19,11 @@ export const metadata: Metadata = {
 function safeNextPath(raw: string | string[] | undefined): string {
   const value = Array.isArray(raw) ? raw[0] : raw;
   if (!value || !value.startsWith("/") || value.startsWith("//")) {
-    return "/ai-learning";
+    return "/";
   }
   // 不允许跳到登录/注册页本身
   if (value.startsWith("/login") || value.startsWith("/register")) {
-    return "/ai-learning";
+    return "/";
   }
   return value;
 }

@@ -1,0 +1,73 @@
+# Bug 修复记录
+
+> **维护规则：** 每次修复 Bug 后，必须在本文件追加一条记录（倒序，最新在最上）。
+> 记录必须包含：问题现象、排查过程（关键证据/日志）、根因、修复方案（具体文件与方法）、
+> 验证结果、遗留事项。目的是后续再遇到类似问题可快速复查与回溯。
+
+## 记录模板
+
+```markdown
+### YYYY-MM-DD <一句话标题>
+- **现象：**
+- **排查：**
+- **根因：**
+- **修复：**
+- **验证：**
+- **遗留：**
+```
+
+---
+
+### 2026-09-16 自定义课看板 LessonPanel / QuizPanel 兄弟 key 均为 0
+- **现象：** 进入自定义课程页，控制台 `Encountered two children with the same key, \`0\``，
+  堆栈 `CourseBoard.tsx:364` 的 `QuizPanel`。
+- **排查：** `QuizPanel` 题目 key 用的是 `q.index`（1/2/3），选项 key 是 `A/B/C/D`，
+  都不是 `0`。同一 fragment 里 `LessonPanel` 与 `QuizPanel` 都写了 `key={contentRev}`，
+  `contentRev` 初始为 `0`。
+- **根因：** CHG-027 用同一个 `contentRev` 当两个兄弟的 React key，作用域冲突。
+  React 报错点落在第二个同 key 节点（QuizPanel）。
+- **修复：** key 改为 `lesson-${contentRev}` / `quiz-${contentRev}`，修订后强制重挂保留。
+- **验证：** `node ./node_modules/typescript/bin/tsc --noEmit` 无错误。无浏览器自动化，
+  未能在页面上确认 Console 已消失。
+- **遗留：** 请刷新课程页目视确认控制台警告已消失。
+
+### 2026-09-16 自定义课 GET 新一天讲义并发插入进度撞 UNIQUE 500
+- **现象：** `GET /api/custom-courses/1/lessons/2` 返回 500，日志
+  `UNIQUE constraint failed: custom_course_progress.user_id, custom_course_progress.course_id, custom_course_progress.day`。
+- **排查：** 真实库 `exam_agent.db` 中 course 1 / day 2 讲义已 `ready`，进度行 `id=2` 的
+  `studied_at=2026-09-16 06:06:18.886983`（UTC，即本地 14:06:18），与报错时间
+  `2026-09-16 14:06:19,044 ROLLBACK` 相差约 1 秒。进度表 `uq_custom_course_progress_day`
+  存在且有效，不是缺约束或脏数据。`upsert_progress` 是先 `get_progress_day` 再 INSERT，
+  且 `SessionLocal(autoflush=False)`，两个并发 GET 都会判定「无行」再插入。
+- **根因：** `GET /lessons/{day}` 生成成功（或已 ready）后 `_ensure_progress_row` 非幂等。
+  前端 `LessonPanel` useEffect（开发态 Strict Mode 双挂）+ `getLesson` 对 409
+  `generating` 的轮询，会在「讲义已提交 READY、进度行尚未 commit」的窗口再发一次 GET，
+  后到的请求 INSERT 撞唯一键，ASGI 未捕获 → 裸 500。胜出的请求其实已经写成功。
+- **修复：** `CustomCourseRepository.upsert_progress` 捕获 `IntegrityError`，rollback 后
+  按 `(user_id, course_id, day)` 重读，走更新分支（与 `add_lesson` 同构）。
+- **验证：** `python tests/test_custom_course_progression.py` 全部通过（含并发 GET Day2
+  与「假装看不到已有行」的确定性撞键恢复）；`python tests/test_generation_revision.py`
+  16 项通过（更新分支未回归）。
+- **遗留：** 自定义课生成接管阈值仍是 120s，超时双开会放大本竞态窗口；本次兜底覆盖该路径，时钟未改。
+
+### 2026-09-16 真实库 ai_learning_chunk 缺失两条部分唯一索引，重复公共卡可被插入
+- **现象：** `backend/tests/test_user_isolation.py` L11「重复公共卡被唯一约束拒绝」失败——向
+  `ai_learning_chunk` 插入与既有公共卡同 `(day, anchor)` 的重复行，预期抛 `IntegrityError`，实际插入成功。
+- **排查：** 只读查询真实库 `exam_agent.db` 的 `sqlite_master`，该表仅有 3 个普通索引
+  （`ix_..._owner_user_id` / `ix_..._section_type` / `ix_..._day`），缺失 ORM 定义的两条部分唯一索引
+  `uq_chunk_public_day_anchor` / `uq_chunk_owner_day_anchor`。属库与 ORM 漂移（`create_all()` 只补表不补索引）。
+  建索引前先查重：公共卡（`owner_user_id='__public__'`）与私有卡按各自唯一键分组均无重复行（共 47 行），可安全补建。
+- **根因：** SQLite 库是在两条部分唯一索引进入 ORM 定义之前创建的，此后从未执行过会建索引的路径——
+  `python -m scripts.rebuild_chunk_table` 检测到 `owner_user_id` 列已存在时直接跳过（return 0），
+  不会走到建索引分支；`sync_schema` 只补列不补索引。
+- **修复：** 先备份（`backend/exam_agent.db.bak-20260916`），再对真实库执行两条 DDL：
+  ```sql
+  CREATE UNIQUE INDEX IF NOT EXISTS uq_chunk_public_day_anchor
+      ON ai_learning_chunk (day, anchor) WHERE owner_user_id = '__public__';
+  CREATE UNIQUE INDEX IF NOT EXISTS uq_chunk_owner_day_anchor
+      ON ai_learning_chunk (owner_user_id, day, anchor) WHERE owner_user_id != '__public__';
+  ```
+  与 AGENTS.md「数据库注意」中记录的约束定义一致（公共卡哨兵值 `'__public__'`）。
+- **验证：** `cd backend && python tests/test_user_isolation.py` → 34 项全部 PASS，L11 由 FAIL 转 PASS。
+- **遗留：** 无。注意：今后新建环境仍可能漂移——首次部署后建议跑
+  `python tests/test_user_isolation.py` 做环境体检；索引类漂移 `sync_schema` 与 `rebuild_chunk_table` 均覆盖不到，需按本条手工补建。

@@ -3,6 +3,8 @@
  * 字段名与后端 FastAPI/Pydantic 响应保持一致（snake_case）。
  */
 
+import type { StoredReview } from "@/types/generationReview";
+
 /** 路线中的一天 */
 export interface LearningDay {
   day: number;
@@ -246,7 +248,14 @@ export interface GeneratedQuizItem {
   explanation: string;
 }
 
-/** 某天生成内容的完整审阅视图（含答案与解析，仅本人可见） */
+/**
+ * 某天生成内容的完整审阅视图（含答案与解析，仅本人可见）。
+ *
+ * ⚠️ `review` 与 `ai_review` 是两件事：
+ * - `review`    —— **复习衔接块数组**（生成内容的一部分）；
+ * - `ai_review` —— **第二家模型**给出的审查结论（CHG-026，对象）。
+ * 把 `data.review` 传给审查面板就是 bug。
+ */
 export interface GeneratedDay {
   day: number;
   status: GenerationStatus;
@@ -260,6 +269,14 @@ export interface GeneratedDay {
   exercise: GeneratedBlock[];
   strategy: GeneratedBlock[];
   quiz: GeneratedQuizItem[];
+  /** AI 审查结论（仅建议）。从未审查时后端返回 `{}` */
+  ai_review: StoredReview;
+  ai_reviewed_at: string;
+  ai_review_model: string;
+  /** 是否已配置独立审查模型（读后端 settings） */
+  ai_review_available: boolean;
+  /** 审查模型名，用于「内容会发给谁」的知情提示 */
+  ai_review_model_name: string;
 }
 
 /** 生成 / 审核动作的响应（approve / reject / generate 共用） */

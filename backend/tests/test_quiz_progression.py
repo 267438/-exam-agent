@@ -103,8 +103,12 @@ def set_quiz_state(day: int, score: float | None, total: int | None, taken: bool
 
 
 def pass_through(last_passed: int) -> None:
-    """把 1..last_passed 标为满分通过，其余 1-4 清掉成绩。"""
-    for d in (1, 2, 3, 4):
+    """把 1..last_passed 标为满分通过，其余 1-25 清掉成绩。
+
+    （原先只清 1-4；该用户后来真实生成了 Day 5 并有成绩，
+    不清掉会让「新口径 max_unlocked=0」这类断言被残留数据带偏。）
+    """
+    for d in range(1, 26):
         if d <= last_passed:
             set_quiz_state(d, 3.0, 3, True)
         else:
@@ -175,7 +179,9 @@ def main() -> int:
         check("未满分 next_day", graded["next_day"], None)
         check("仍停留在 Day 4", ai_learning_service.get_quiz(db, TEST_USER)["day"], 4)
 
-        print("--- 6. Day 4 满分通过：Day 5 无题目 → all_done ---")
+        print("--- 6. Day 4 满分通过：Day 5 已有（用户生成的）题目 → next_day=5 ---")
+        # 数据口径更新（CHG-030）：该用户已真实生成并生效 Day 5 内容，
+        # 「Day 5 无题目 → all_done」的前提不再成立；all_done 场景顺延到 Day 6 验证。
         pass_through(3)
         set_quiz_state(4, None, None, False)
         llm_module.llm_service.chat_completion = lambda messages, temperature=0.1: all_correct_json(3)  # type: ignore[method-assign]
@@ -183,8 +189,19 @@ def main() -> int:
             db, user_id=TEST_USER, day=4, answers=[{"question_index": i, "answer": "A"} for i in (1, 2, 3)]
         )
         check("得分", graded["score"], 3.0)
+        check("下一日 next_day=5", graded["next_day"], 5)
+        check("当前应练习推进到 Day 5", ai_learning_service.get_current_quiz_day(db, TEST_USER), (5, False))
+        check("取题未 all_done", ai_learning_service.get_quiz(db, TEST_USER)["all_done"], False)
+
+        print("--- 6b. Day 5 满分通过：Day 6 无题目 → all_done ---")
+        pass_through(4)
+        set_quiz_state(5, None, None, False)
+        graded = ai_learning_service.grade_quiz(
+            db, user_id=TEST_USER, day=5, answers=[{"question_index": i, "answer": "A"} for i in (1, 2, 3)]
+        )
+        check("得分", graded["score"], 3.0)
         check("无下一日 next_day", graded["next_day"], None)
-        check("当前天回退到最后有题的天", ai_learning_service.get_current_quiz_day(db, TEST_USER), (4, True))
+        check("当前天回退到最后有题的天", ai_learning_service.get_current_quiz_day(db, TEST_USER), (5, True))
         check("取题带 all_done", ai_learning_service.get_quiz(db, TEST_USER)["all_done"], True)
 
         print("--- 7. 锁定天不可取题 / 不可判分 / 进度口径认小测 ---")

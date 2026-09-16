@@ -4,20 +4,33 @@
  * 讲义面板：按天读取（首次触发同步生成，可能 10–40s）。
  *
  * 复用平台课的 MarkdownView；不改其解析行为。
+ *
+ * CHG-030：接入阅读门禁——「未通过的当前学习天」须在读满预计时长
+ * 并滑动到底部后，小测面板才显示题目；门禁状态经 `onGateUpdate`
+ * 上报给看板。已通过的天（复习回看）不设门禁。
  */
 
 import { useEffect, useState } from "react";
 
 import MarkdownView from "@/components/ai-learning/MarkdownView";
+import { ReadingGateBadge } from "@/components/learning/ReadingGate";
+import { useReadingGate } from "@/hooks/useReadingGate";
+import type { ReadingGateState } from "@/hooks/useReadingGate";
 import { getLesson } from "@/services/customCourseService";
 import { CourseLesson } from "@/types/customCourse";
 
 export default function LessonPanel({
   courseId,
   day,
+  maxUnlockedDay,
+  onGateUpdate,
 }: {
   courseId: number;
   day: number;
+  /** 已通过的最大天数：day <= maxUnlockedDay 视为复习，不设门禁 */
+  maxUnlockedDay?: number;
+  /** 阅读门禁状态上报（CHG-030） */
+  onGateUpdate?: (day: number, gate: ReadingGateState) => void;
 }) {
   const [lesson, setLesson] = useState<CourseLesson | null>(null);
   const [loading, setLoading] = useState(false);
@@ -42,6 +55,41 @@ export default function LessonPanel({
       cancelled = true;
     };
   }, [courseId, day]);
+
+  // ==================== 阅读门禁（CHG-030）====================
+  const gated =
+    !!lesson &&
+    lesson.status === "ready" &&
+    lesson.lesson_markdown.length > 0 &&
+    day > (maxUnlockedDay ?? 0);
+  const gate = useReadingGate(
+    `${courseId}-${day}`,
+    gated ? lesson.lesson_markdown.length : 0,
+    !gated,
+  );
+  const { unlocked, dwellSeconds, dwellDone, scrollProgress, reachedBottom } = gate;
+  const requiredSeconds = gate.requiredSeconds;
+  useEffect(() => {
+    if (!gated) return;
+    onGateUpdate?.(day, {
+      requiredSeconds,
+      dwellSeconds,
+      dwellDone,
+      scrollProgress,
+      reachedBottom,
+      unlocked,
+    });
+  }, [
+    gated,
+    day,
+    onGateUpdate,
+    requiredSeconds,
+    dwellSeconds,
+    dwellDone,
+    scrollProgress,
+    reachedBottom,
+    unlocked,
+  ]);
 
   return (
     <section className="bg-white rounded-xl border border-gray-200 p-5">
@@ -75,10 +123,17 @@ export default function LessonPanel({
               ))}
             </div>
           )}
-          <MarkdownView content={lesson.lesson_markdown} />
-          <p className="mt-4 text-xs text-gray-400">
-            读完后请在下方「📝 小测」完成练习 — 答对 2 题即可进入下一天。
-          </p>
+          {/* 门禁容器：滚动进度按本元素底部是否进入视口测算 */}
+          <div ref={gate.contentRef}>
+            <MarkdownView content={lesson.lesson_markdown} />
+          </div>
+          {gated ? (
+            <ReadingGateBadge gate={gate} />
+          ) : (
+            <p className="mt-4 text-xs text-gray-400">
+              读完后请在下方「📝 小测」完成练习 — 答对 2 题即可进入下一天。
+            </p>
+          )}
         </>
       )}
     </section>

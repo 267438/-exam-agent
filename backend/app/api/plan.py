@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.deps import get_current_user
+from app.core.usage_context import QuotaExceededError, usage_scope
 from app.models.user import User
 from app.schemas.plan_schema import (
     PlanGenerateRequest,
@@ -39,15 +40,16 @@ async def generate_plan(
         # 将 wrong_questions 转为字典列表
         wrong_questions = [wq.model_dump() for wq in request.wrong_questions]
 
-        llm_result = plan_service.generate_plan(
-            db=db,
-            user_id=user.id,
-            user_request=request.user_request,
-            exam_goal=request.exam_goal,
-            recent_performance=request.recent_performance,
-            wrong_questions=wrong_questions,
-            current_date=request.current_date,
-        )
+        with usage_scope(user.id, "plan"):
+            llm_result = plan_service.generate_plan(
+                db=db,
+                user_id=user.id,
+                user_request=request.user_request,
+                exam_goal=request.exam_goal,
+                recent_performance=request.recent_performance,
+                wrong_questions=wrong_questions,
+                current_date=request.current_date,
+            )
 
         if "error" in llm_result:
             raise HTTPException(status_code=502, detail=llm_result["error"])
@@ -64,6 +66,8 @@ async def generate_plan(
 
     except HTTPException:
         raise
+    except QuotaExceededError as e:
+        raise HTTPException(status_code=429, detail=str(e)) from e
     except Exception as e:
         logger.exception("生成学习计划失败: %s", e)
         raise HTTPException(status_code=500, detail="生成计划失败，请稍后重试")

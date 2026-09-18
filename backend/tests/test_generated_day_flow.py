@@ -246,6 +246,28 @@ def main() -> int:
             repo.get_generated_day(USER, 5),
         )
 
+        # ==================== 2b. run_llm=False 只占位，continue 才调 LLM ====================
+        print("\n--- 2b. POST generate 异步占位 ---")
+        before = llm_calls["n"]
+        claimed = ai_learning_service.generate_day_content(db, USER, 5, run_llm=False)
+        check(
+            "占位返回 generating",
+            claimed["status"] == STATUS_GENERATING,
+            STATUS_GENERATING,
+            claimed["status"],
+        )
+        check("占位 accepted=True", claimed.get("accepted") is True, True, claimed.get("accepted"))
+        check("占位不调 LLM", llm_calls["n"] == before, before, llm_calls["n"])
+        continued = ai_learning_service.continue_day_generation(db, USER, 5)
+        check(
+            "后台续跑后待审",
+            continued == STATUS_PENDING_REVIEW,
+            STATUS_PENDING_REVIEW,
+            continued,
+        )
+        check("续跑调用 1 次 LLM", llm_calls["n"] - before == 1, 1, llm_calls["n"] - before)
+        reset_day(db, 5)
+
         # ==================== 3. 生成中（未超时）不重复生成 ====================
         print("\n--- 3. generating 未超时不重复生成 ---")
         ai_learning_service.generate_day_content(db, USER, 5)

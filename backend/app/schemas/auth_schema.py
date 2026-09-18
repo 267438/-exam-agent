@@ -50,6 +50,10 @@ class UserResponse(BaseModel):
     id: str
     display_name: str = ""
     is_platform_admin: bool = False
+    monthly_token_quota: int | None = None
+    token_used_month: int = 0
+    token_remaining: int | None = None
+    usage_month: str = ""
 
     class Config:
         from_attributes = True

@@ -6,7 +6,7 @@ import { verifySession } from "@/app/lib/dal";
 // metadata 只能由 Server Component 导出，故本页保持为 Server Component，
 // 交互部分下沉到客户端组件 AiLearningBoard。
 export const metadata: Metadata = {
-  title: "大模型学习 · 个人考公 Agent",
+  title: "大模型学习 · 学习小助手",
   description: "25 天大模型 Agent 进阶路线：检索增强问答、小测判分与间隔复习",
 };
 

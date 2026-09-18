@@ -140,6 +140,59 @@ def main() -> int:
             {"type": "json_object"},
             body.get("response_format"),
         )
+
+        print("4) 流式请求必须带 include_usage（CHG-033）")
+        bodies = []
+
+        def stream_handler(request: httpx.Request) -> httpx.Response:
+            bodies.append(json.loads(request.content.decode("utf-8")))
+            payload = json.dumps(
+                {
+                    "id": "chatcmpl-stream",
+                    "object": "chat.completion.chunk",
+                    "created": 0,
+                    "model": "deepseek-flash",
+                    "choices": [
+                        {"index": 0, "delta": {"content": "hi"}, "finish_reason": None}
+                    ],
+                }
+            )
+            usage_payload = json.dumps(
+                {
+                    "id": "chatcmpl-stream",
+                    "object": "chat.completion.chunk",
+                    "created": 0,
+                    "model": "deepseek-flash",
+                    "choices": [],
+                    "usage": {
+                        "prompt_tokens": 1,
+                        "completion_tokens": 1,
+                        "total_tokens": 2,
+                    },
+                }
+            )
+            body = f"data: {payload}\n\ndata: {usage_payload}\n\ndata: [DONE]\n\n"
+            return httpx.Response(
+                200,
+                headers={"content-type": "text/event-stream"},
+                content=body.encode("utf-8"),
+            )
+
+        llm_service._client = OpenAI(  # type: ignore[assignment]
+            api_key="test-key",
+            base_url="https://api.deepseek.com",
+            http_client=httpx.Client(transport=httpx.MockTransport(stream_handler)),
+        )
+        pieces = list(llm_service.chat_completion_stream([{"role": "user", "content": "hi"}]))
+        body = bodies[-1]
+        check("流式仍能吐出文本", pieces == ["hi"], ["hi"], pieces)
+        check("stream=True", body.get("stream") is True, True, body.get("stream"))
+        check(
+            "stream_options.include_usage",
+            body.get("stream_options") == {"include_usage": True},
+            {"include_usage": True},
+            body.get("stream_options"),
+        )
     finally:
         llm_service._client = original_client  # type: ignore[assignment]
 

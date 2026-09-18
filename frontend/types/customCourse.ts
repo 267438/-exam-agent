@@ -6,7 +6,7 @@
 import type { StoredReview } from "@/types/generationReview";
 
 /** 课程状态 */
-export type CourseStatus = "draft" | "active" | "completed";
+export type CourseStatus = "generating" | "failed" | "draft" | "active" | "completed";
 
 /** 单天状态（由后端推导，不落库） */
 export type DayStatus = "done" | "unlocked" | "locked";
@@ -72,6 +72,8 @@ export interface CustomCourseDetail {
   outline_ai_review: StoredReview;
   outline_ai_reviewed_at: string;
   outline_ai_review_model: string;
+  /** 大纲生成失败原因（status=failed 时有值） */
+  error_message: string;
   /** 是否已配置独立审查模型（读后端 settings）。false 时不渲染审查按钮 */
   ai_review_available: boolean;
   /** 审查模型名，用于「内容会发给谁」的知情提示 */
@@ -106,6 +108,8 @@ export interface CourseLesson {
   lesson_markdown: string;
   knowledge_points: string[];
   quiz: CourseQuizQuestion[];
+  /** 生成失败原因（status=failed 时有值） */
+  error_message: string;
   /** 只带配置投影：本部署能不能审 */
   ai_review_available: boolean;
   ai_review_model_name: string;

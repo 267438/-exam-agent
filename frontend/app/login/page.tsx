@@ -15,8 +15,8 @@ import LoginForm from "@/components/LoginForm";
 import Card from "@/components/ui/Card";
 
 export const metadata: Metadata = {
-  title: "登录 · 个人考公 Agent",
-  description: "登录后使用备考智能体与个人学习资料",
+  title: "登录 · 学习小助手",
+  description: "登录后用一个主题生成课程，按天学习",
 };
 
 /** `next` 参数只接受站内相对路径，避免开放重定向。 */
@@ -40,11 +40,12 @@ export default async function LoginPage({
   const params = await searchParams;
   const nextPath = safeNextPath(params?.next);
 
+  // 半透底让全局背景图透出
   return (
-    <main className="flex min-h-screen items-center justify-center bg-subtle px-4">
+    <main className="flex min-h-screen items-center justify-center bg-white/60 px-4">
       <Card className="w-full max-w-sm">
         <h1 className="text-2xl font-semibold text-ink">登录</h1>
-        <p className="mt-1 text-sm text-secondary">个人考公备考智能体</p>
+        <p className="mt-1 text-sm text-secondary">给一个主题，生成你的课程</p>
         <LoginForm nextPath={nextPath} />
       </Card>
     </main>

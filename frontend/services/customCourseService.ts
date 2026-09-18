@@ -18,9 +18,6 @@ import {
   LessonAiReviewResponse,
 } from "@/types/generationReview";
 
-/** 讲义生成可能耗时 10–40s，单独放宽超时到 90s。 */
-const LESSON_TIMEOUT_MS = 90_000;
-
 /**
  * AI 审查的超时上限（毫秒）。
  *
@@ -34,13 +31,15 @@ const LESSON_TIMEOUT_MS = 90_000;
  * 否则「超时后可重试」不会发生，界面会一直转圈到浏览器自己放弃。
  */
 export const REVIEW_TIMEOUT_MS = 300_000;
-/** 409「正在生成」时每 2s 轮询一次，最多 30 次（约 60s）。 */
-const GENERATING_POLL_INTERVAL_MS = 2_000;
-const GENERATING_MAX_POLLS = 30;
+/** 与后端 GENERATING_TIMEOUT_SECONDS=300 对齐：2.5s × 120 次 = 300s。 */
+const GENERATING_POLL_INTERVAL_MS = 2_500;
+const GENERATING_MAX_POLLS = 120;
+/** 占位 POST 应秒回；给网络余量，不再按 LLM 时长留 90s。 */
+const CLAIM_TIMEOUT_MS = 15_000;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** 创建课程并生成大纲 */
+/** 创建课程占位（大纲在后台生成，立刻返回 generating） */
 export async function createCourse(
   body: CourseCreateRequest,
 ): Promise<CustomCourseDetail> {
@@ -48,7 +47,7 @@ export async function createCourse(
     method: "POST",
     body,
     fallbackMessage: "创建课程失败",
-    timeoutMs: LESSON_TIMEOUT_MS,
+    timeoutMs: CLAIM_TIMEOUT_MS,
   });
 }
 
@@ -70,12 +69,12 @@ export async function getCourse(id: number): Promise<CustomCourseDetail> {
   });
 }
 
-/** 重新生成大纲（仅草稿） */
+/** 重新生成大纲（仅草稿 / 失败）：立刻返回 generating */
 export async function regenerateOutline(id: number): Promise<CustomCourseDetail> {
   return requestJson<CustomCourseDetail>(`custom-courses/${id}/regenerate-outline`, {
     method: "POST",
     fallbackMessage: "重新生成大纲失败",
-    timeoutMs: LESSON_TIMEOUT_MS,
+    timeoutMs: CLAIM_TIMEOUT_MS,
   });
 }
 
@@ -96,24 +95,48 @@ export async function deleteCourse(id: number): Promise<void> {
 }
 
 /**
- * 取某天讲义：同步生成可能 10–40s；
- * 后端返回 409 `code="generating"` 时轮询等待，最多约 60s。
+ * 显式触发某天讲义生成（占位后立刻返回）。
+ */
+export async function generateLesson(id: number, day: number): Promise<CourseLesson> {
+  return requestJson<CourseLesson>(`custom-courses/${id}/lessons/${day}/generate`, {
+    method: "POST",
+    fallbackMessage: "触发生成讲义失败",
+    timeoutMs: CLAIM_TIMEOUT_MS,
+  });
+}
+
+/**
+ * 取某天讲义（只读）。尚未生成则先 POST generate，再轮询 409 generating。
  */
 export async function getLesson(id: number, day: number): Promise<CourseLesson> {
   const path = `custom-courses/${id}/lessons/${day}`;
+  let kicked = false;
   for (let attempt = 0; attempt < GENERATING_MAX_POLLS; attempt += 1) {
     try {
       return await requestJson<CourseLesson>(path, {
         fallbackMessage: "获取讲义失败",
-        timeoutMs: LESSON_TIMEOUT_MS,
       });
     } catch (err) {
-      if (err instanceof ApiError && err.status === 409 && err.code === "generating") {
-        if (attempt === GENERATING_MAX_POLLS - 1) break;
-        await sleep(GENERATING_POLL_INTERVAL_MS);
-        continue;
+      const generating =
+        err instanceof ApiError && err.status === 409 && err.code === "generating";
+      const missing =
+        err instanceof ApiError && err.status === 404 && err.code === "not_generated";
+      if (!generating && !missing) throw err;
+      if (missing && !kicked) {
+        kicked = true;
+        try {
+          const view = await generateLesson(id, day);
+          if (view.status === "ready") return view;
+        } catch (kickErr) {
+          const stillBusy =
+            kickErr instanceof ApiError &&
+            kickErr.status === 409 &&
+            kickErr.code === "generating";
+          if (!stillBusy) throw kickErr;
+        }
       }
-      throw err;
+      if (attempt === GENERATING_MAX_POLLS - 1) break;
+      await sleep(GENERATING_POLL_INTERVAL_MS);
     }
   }
   throw new Error("讲义仍在生成，请稍后刷新");

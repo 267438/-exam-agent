@@ -15,7 +15,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "考公 Agent - 胡小冬的专属考公助手",
+  title: "学习小助手 - 胡小冬的专属学习助手",
   description: "智能考公备考辅导系统",
 };
 

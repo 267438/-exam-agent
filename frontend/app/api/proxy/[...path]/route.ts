@@ -6,7 +6,8 @@
  *
  * 关键约束：
  * 1. **路径白名单**（`isAllowedPath`）：只放行 ai-learning / custom-courses /
- *    chat / review / plan / profile / material，绝不做开放转发器。
+ *    chat / review / plan / profile / material / admin / today，
+ *    绝不做开放转发器（权威清单见 `app/api/_lib/backend.ts` 的 ALLOWED_PREFIXES）。
  * 2. **补回 `/api` 前缀**（`buildUpstreamUrl`）：漏掉会整批 404。
  * 3. **SSE 原样透传**：直接把后端的 ReadableStream 作为响应体返回，
  *    绝不 `await res.text()`（那会等流结束才回包，流式体验全失）。
@@ -132,18 +133,7 @@ async function handle(request: NextRequest, segments: string[]): Promise<Respons
   const method = request.method.toUpperCase();
   const hasBody = method !== "GET" && method !== "HEAD";
 
-  // 自定义课程「取讲义」是同步生成，可能耗时 10–40s，单独放宽到 90s。
-  // 路径形如 /api/proxy/custom-courses/{id}/lessons/{day} → segments[2] === "lessons"。
-  // ★ 必须同时限定段数恰为 4：`.../lessons/{day}/ai-review` 是**廉价的只读查询**
-  // （CHG-026），不该被套上 90s 的 Abort——那和本文件的「精确白名单」原则相悖。
-  // ⚠️ 其余请求**保持原样不设超时**（SSE 等长连接不能被全局 Abort 掐断）。
-  const isLessonGet =
-    method === "GET" &&
-    segments.length === 4 &&
-    segments[0] === "custom-courses" &&
-    segments[2] === "lessons";
-
-  // 生成内容 AI 审查（CHG-026）：同步阻塞到审查模型返回，同样需要放宽超时
+  // 其余请求保持原样不设超时（SSE 等长连接不能被全局 Abort 掐断）。
   const isReviewPost = isGenerationReviewPost(method, segments);
 
   // 按审查意见修订：主模型的完整生成调用（同「重新生成」量级），同样需要放宽超时
@@ -162,9 +152,7 @@ async function handle(request: NextRequest, segments: string[]): Promise<Respons
         ? AbortSignal.timeout(REVISE_TIMEOUT_MS)
         : isReviewPost
           ? AbortSignal.timeout(REVIEW_TIMEOUT_MS)
-          : isLessonGet
-            ? AbortSignal.timeout(90_000)
-            : undefined,
+          : undefined,
     });
   } catch (error) {
     // ★ 只记录错误本身，不记录请求头（其中含 Bearer 令牌）

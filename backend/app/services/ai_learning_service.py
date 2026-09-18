@@ -16,6 +16,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
+from app.core.usage_context import QuotaExceededError
 from app.models.ai_learning import AiLearningProgress, AiLearningReview
 from app.models.ai_learning_generated_day import (
     STATUS_ACTIVE,
@@ -49,6 +50,7 @@ from app.services.generation_revision_prompt import render_revision_instruction
 from app.services.llm_plan_helper import parse_llm_json
 from app.services.llm_service import llm_service
 from app.services.retriever import RetrievedChunk, retriever
+from app.services.usage_service import usage_service
 
 logger = logging.getLogger(__name__)
 
@@ -834,7 +836,9 @@ class AiLearningService:
     #    GET 不得产生副作用与费用——否则「切到 Day N+1」这种纯浏览动作
     #    会静默触发一次最长数十秒的付费生成,且前端 GET 没有对应的长超时。
 
-    def generate_day_content(self, db: Session, user_id: str, day: int) -> dict:
+    def generate_day_content(
+        self, db: Session, user_id: str, day: int, *, run_llm: bool = True
+    ) -> dict:
         """
         显式触发（首生成 / 重新生成）某天课程内容。
 
@@ -887,6 +891,8 @@ class AiLearningService:
         ):
             return {"day": day, "status": STATUS_GENERATING}
 
+        usage_service.assert_current_quota()
+
         # 3) 重新生成前先撤下已物化的旧内容,避免「旧内容仍可学」与
         #    「新稿待审」两个状态并存造成状态口径混乱
         if repo.delete_generated_chunks(user_id, day):
@@ -915,7 +921,21 @@ class AiLearningService:
         else:
             repo.restart_generated(user_id, day)
 
+        if not run_llm:
+            return {"day": day, "status": STATUS_GENERATING, "accepted": True}
         return {"day": day, "status": self._call_llm_and_store(db, user_id, day)}
+
+    def continue_day_generation(self, db: Session, user_id: str, day: int) -> str:
+        """后台续跑：假定占位行已是 ``generating``，调用 LLM 写成待审。"""
+        repo = AiLearningRepository(db)
+        row = repo.get_generated_day(user_id, day)
+        if row is None or row.status != STATUS_GENERATING:
+            return row.status if row is not None else STATUS_MISSING
+        try:
+            return self._call_llm_and_store(db, user_id, day)
+        except QuotaExceededError as e:
+            repo.set_generated_failed(user_id, day, str(e))
+            raise
 
     def _call_llm_and_store(
         self,
@@ -953,6 +973,8 @@ class AiLearningService:
                 temperature=0.3,
             )
             normalized = normalize_generated_day(raw, day)
+        except QuotaExceededError:
+            raise
         except Exception as e:  # noqa: BLE001
             # 生成/校验失败：记录原因并返回 failed,由前端提供「重试」
             logger.warning("Day %s 内容生成失败: %s", day, e)
@@ -1008,6 +1030,8 @@ class AiLearningService:
         if not review.get("issues"):
             raise GenerationError("请先审查该 Day 内容，再按审查意见修订", status_code=400)
 
+        usage_service.assert_current_quota()
+
         # 门控同 generate_day_content：只允许修订「当前待学的那一天」
         max_unlocked, current_day = self.derive_unlock(db, user_id)
         if max_unlocked < 1 or day != current_day or day > TOTAL_DAYS:
@@ -1029,9 +1053,19 @@ class AiLearningService:
         repo.restart_generated(user_id, day)
 
         # 调用修订版生成：user_prompt 注入「原文 + 审查意见」，由主模型重写完整新稿
-        status = self._call_llm_and_store(
-            db, user_id, day, revision={"payload": saved_payload, "review": review}
-        )
+        try:
+            status = self._call_llm_and_store(
+                db, user_id, day, revision={"payload": saved_payload, "review": review}
+            )
+        except QuotaExceededError:
+            repo.save_generated_content(
+                user_id,
+                day,
+                content_json=saved_payload["content_json"],
+                quiz=saved_payload["quiz"],
+                raw_llm_output=saved_raw,
+            )
+            raise
 
         if status == STATUS_FAILED:
             # 修订失败：恢复原稿到待审（内容未变，但旧结论已清，需重新审查）

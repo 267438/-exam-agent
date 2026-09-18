@@ -47,6 +47,17 @@ class UserRepository:
         self.db.refresh(user)
         return user
 
+    def list_all(self) -> list[User]:
+        """全部账号，按创建时间。"""
+        return self.db.query(User).order_by(User.created_at.asc()).all()
+
+    def save(self, user: User) -> User:
+        """提交对用户行的修改。"""
+        self.db.add(user)
+        self.db.commit()
+        self.db.refresh(user)
+        return user
+
     def touch_login(self, user: User, when: datetime | None = None) -> None:
         """更新最后登录时间。"""
         user.last_login_at = when or datetime.now()

@@ -18,13 +18,17 @@ import { deleteCourse, listCourses } from "@/services/customCourseService";
 import { CustomCourseSummary } from "@/types/customCourse";
 
 const STATUS_LABEL: Record<string, string> = {
+  generating: "生成大纲中",
+  failed: "大纲失败",
   draft: "草稿",
   active: "学习中",
   completed: "已完成",
 };
 
 /** 课程状态是状态语义，用 Badge 色调表达 */
-const STATUS_TONES: Record<string, "amber" | "blue" | "green"> = {
+const STATUS_TONES: Record<string, "amber" | "blue" | "green" | "red"> = {
+  generating: "blue",
+  failed: "red",
   draft: "amber",
   active: "blue",
   completed: "green",
@@ -52,6 +56,19 @@ export default function CourseList() {
   useEffect(() => {
     load();
   }, [load]);
+
+  const hasGenerating = items.some((c) => c.status === "generating");
+  useEffect(() => {
+    if (!hasGenerating) return;
+    const timer = setInterval(() => {
+      void listCourses()
+        .then((res) => setItems(res.items))
+        .catch(() => {
+          /* 静默 */
+        });
+    }, 2_500);
+    return () => clearInterval(timer);
+  }, [hasGenerating]);
 
   const handleDelete = async (id: number, title: string) => {
     if (!confirm(`确定删除课程「${title}」及其全部学习记录吗？`)) return;

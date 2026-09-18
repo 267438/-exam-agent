@@ -1,19 +1,23 @@
 # 项目全链路追踪文档（CHANGELOG & Decision Log）
 
-> 本文件是本项目**唯一的重大改动追踪入口**。所有结构性改动、架构决策、外部依赖变更、
-> 踩坑与修正，都必须在此登记，用于回答「这个功能/文件为什么是现在这样」。
+> 本文件是本项目**唯一的重大改动追踪入口**：回答「这个功能/约束为什么是现在这样」。
+> 它是**状态面板 + ADR + 短日志**，不是设计文档归档、不是测试报告、不是 git 文件清单。
 >
-> **维护约定**
+> **维护约定（CHG-039 起按此执行；历史条目不回改）**
 > | 项 | 规则 |
 > |---|---|
-> | 何时记录 | 凡改动涉及新增/删除文件、数据模型、API 契约、第三方依赖、配置项、架构决策、线上问题修复，均须登记 |
-> | 何时不必记录 | 纯格式调整、注释修正、无行为变化的文档润色 |
-> | 记录位置 | 第二节「当前状态」保持最新；第三节「改动日志」按时间**倒序**追加 |
+> | 何时记录 | 数据模型、API 契约、配置项、第三方依赖、架构/产品决策（含默认用户路径）、会改变约束的线上修复 |
+> | 何时不必 | 纯格式/注释、无行为文档润色、对外行为不变的文件增删、战术 bug（改 `docs/BUGFIX_LOG.md`） |
+> | 篇幅 | 常规 **20–40 行**；架构决策最多 **80 行**。超过则细节放 `docs/specs`，此处只链路径 |
+> | 范围栏 | 写模块/契约，**不列文件清单** |
+> | 第二节 | 只写**当前事实**，不堆 CHG 履历 |
+> | 第四节 | 新决策加 **一行 ADR**；不要在 CHG 正文把 ADR 再写长文 |
+> | 验证 | 可复现命令 + 退出码 + **一行结论**；禁止粘贴全部 PASS；不接受「应该没问题」 |
 > | 编号 | `CHG-<序号>`，全局递增，不复用、不删除 |
-> | 必填字段 | 日期、范围、动机、改动、验证证据、遗留/风险 |
-> | 验证要求 | 每条改动必须写出**可复现的验证命令与实际输出**，不接受「应该没问题」 |
+> | 阅读 | 日常只读第二节 + 第四节；按编号搜第三节，不通读历史 |
+> | 模板 | 第六节 |
 
-**最近更新：** 2026-09-16　|　**当前阶段：** 用户登录与多用户数据隔离**已落地实现并全量验证通过**（CHG-010）；本地开发环境已可正常起前后端（CHG-014），并新增根目录 `start.bat` 一键启动（CHG-016）；新增独立「自定义课程」模块（CHG-015）；新增跨库并入账号的 `scripts/import_user.py`（CHG-018）。CHG-021 已把平台课门控对齐到服务端、修好对话 SSE 错误被吞。密钥以 `backend/.env` 为准（CHG-019）；历史提交泄露问题见 CHG-013，须在控制台确认旧 Key 已吊销。CHG-022 修好了 `start.bat` 被改回 LF 后一跑即炸的问题，并加 `.gitattributes` 从机制上锁死 CRLF。CHG-026 新增「生成内容 AI 审查」：由第二家模型审查大纲 / 讲义 / Day N+1，结论仅建议、不门控（3 张表新增 9 个 `ai_*` 列，部署需 `sync_schema`；`REVIEW_LLM_*` 未配置时按钮不渲染、接口 503）。CHG-028 修好了自定义课并发 GET 讲义时 `custom_course_progress` 唯一约束 500。CHG-029 修好了自定义课看板 `LessonPanel` / `QuizPanel` 兄弟 key 撞 `0` 的控制台警告。CHG-030 学习体验优化包：`/` 改为真正的首页仪表盘（各页加「返回首页」）；小测须「读满预计时长 + 滑到讲义底部」才显示题目；通过后弹框确认才进入下一天；通过小测后**后台预生成**下一课（复用既有生成入口与门控，GET 仍只读）。CHG-032 前端设计系统落地（**纯前端**）：globals.css 用 Tailwind v4 `@theme` 定义全套设计 token 并删除暗色媒体查询陷阱、字体统一 Geist；新增手写零依赖 UI 原语 `components/ui/`（Button / Card / Badge / Banner / Input / Textarea / FieldError / PageHeader / Spinner / ConfirmModal）；新增全局顶栏骨架 `components/layout/`（AppShell 的 standard / immersive 两模式 + TopNav 五模块导航）；32 个文件全量换成语义 token 类（裸色号清零），两个看板左栏的全局导航与登出块（与新顶栏重复）一并移除，`HomeLink` / `LogoutButton` 已删除。
+**最近更新：** 2026-09-17　|　**当前阶段：** CHG-039 收紧 CHANGELOG 写法（短日志）。产品主路径仍是 CHG-038 的通用自建课。
 
 ---
 
@@ -87,15 +91,17 @@ exam-agent/
 
 | 模块 | 状态 | 说明 |
 |---|---|---|
-| 通用对话 | ✅ 可用 | 默认 Agent |
-| 行测 | ✅ 可用 | PracticeAgent |
-| 申论 | ✅ 可用 | EssayAgent |
-| 学习计划 | ⚠️ 后端可用、无独立页 | `POST /api/plan/generate` 可落库；聊天里的「学习计划」只走 PlanningAgent，**不写** `study_plans`。暂不新增页面（CHG-021） |
-| 错题复盘 | ✅ 可用 | ReviewAgent + LLM 分析 + 落库；错题本筛选含「大模型学习」（CHG-021） |
+| **首页（今日待办）** | ✅ 可用 | `GET /api/today` **只读聚合**。CHG-038 起默认待办是进行中自建课（`course_lesson`，priority 10 起），平台课到期复习仅在确有到期卡时出现（`review_due`，40）；**不再默认产出 `learn_day`**（平台课降为旁路，`platform` 段仍返回）。`href` 由前端映射。★ 端点用裸 `get_current_user`；讲义状态走 `get_lesson_status`。待办只跳转、不打卡（ADR D26） |
+| 通用对话 | ✅ 可用 | 默认 Agent；多行输入 + 消息区贴底滚动 + 发送失败可重试（CHG-036）；阶段下拉已隐藏，模块去掉「学习计划」（CHG-038） |
+| 行测 | ✅ 可用 | PracticeAgent（对话旁路，非默认主路径） |
+| 申论 | ✅ 可用 | EssayAgent（对话旁路，非默认主路径） |
+| 学习计划 | ⚠️ 后端可用、无独立页 | `POST /api/plan/generate` 可落库；**聊天下拉已去掉「学习计划」**（CHG-038），避免名实不符。暂不新增页面 |
+| 错题复盘 | ✅ 可用 | ReviewAgent + LLM 分析 + 落库；筛选项含「自定义课程」「大模型学习」（CHG-038 / CHG-021） |
 | 资料总结 | ❌ 空壳 | API 与对话入口均返回「功能开发中」，不再调 LLM（CHG-021） |
-| **大模型学习** | ✅ 可用 | P0-P3 完成 + 学习内容阅读入口：检索增强问答 / 学习内容 / 小测判分与通过推进 / 间隔复习 / 前端看板（CHG-007、CHG-008）；**门控只认小测满分，锁定天 404**（CHG-021）；**新增按需生成下一日课程**：满分通过 Day N 后可生成 Day N+1（私有 + 待审 + 人工确认生效，CHG-023）；**生成链路改走上游 JSON Output + 显式 `max_tokens`**，并修掉「剥围栏误吃代码块」，不再因单次 JSON 不可解析而整单失败（CHG-024）；**阅读门禁 + 通过确认弹框 + 通过后后台预生成 Day N+1**（CHG-030）；小测作答区视觉层级整顿，「重新生成」降权并加二次确认（CHG-031） |
-| **自定义课程** | ✅ 可用 | 独立模块（新五表 + `/api/custom-courses` + `/courses`）：主题出大纲 / 按天生成讲义与小测 / **2/3 过关解锁** / 本课检索问答（CHG-015）；创建时可选填**课程描述 + 自我身份**并注入大纲与每天讲义（CHG-020）；**并发 GET 讲义插入进度不再 500**（CHG-028）；修订后重挂讲义/小测面板的兄弟 `key` 已拆开，不再撞 `0`（CHG-029）；**阅读门禁 + 通过确认弹框 + 通过后后台预生成下一讲**（CHG-030）；小测作答区视觉层级整顿（CHG-031） |
+| **大模型学习** | ✅ 可用（旁路） | 25 天 Agent 路线仍可从顶栏进入，但**不再是首页/待办默认动作**（CHG-038）。能力未删：检索问答 / 讲义 / 满分门控 / 间隔复习 / 按需生成 Day N+1 |
+| **自定义课程** | ✅ **主路径** | 顶栏文案「课程」。主题出大纲 / 按天讲义与小测 / **2/3 过关** / 本课问答。CHG-038：新建默认只问主题；大纲主按钮「开始学习」；审查/质检默认收起；**小测答错写入错题本**（`module=自定义课程`） |
 | **生成内容 AI 审查** | ⚙️ 可用（需配置） | 由**第二家模型**审查大纲 / 讲义 / Day N+1 的语义质量，结论**仅建议、不门控、不自动重生成**（CHG-026）；支持**按审查意见修订**：原文 + issues 回喂主模型定向改稿，修订成功即清旧结论，形成「审 → 改 → 再审」手动循环（CHG-027）。★ 需在 `backend/.env` 填 `REVIEW_LLM_*`；**未配置时三处都不渲染按钮**（详情 GET 的 `ai_review_available=false`），接口直接调用会 503 |
+| **用户与额度** | ✅ 可用 | 两级角色（普通用户 / 管理员，硬编码菜单）；每用户每月 100 万 token 默认额度，主模型与审查模型共用；超额 429；管理员可代开账号、改额度、停用；提权只走 CLI（CHG-033） |
 
 ### 2.2 数据表
 
@@ -108,13 +114,17 @@ exam-agent/
 | `ai_learning_progress` | 学习进度（4 天） | CHG-001 |
 | `ai_learning_review` | 间隔复习调度（16 条） | CHG-001 |
 | `ai_learning_generated_day` | 按需生成的 Day 课程与审核状态（`(user_id, day)` 唯一，不参与检索）；含 **`ai_review` / `ai_reviewed_at` / `ai_review_model`**（第二家模型的审查结论） | CHG-023 / CHG-026 |
-| `custom_course` | 自定义课程主表；含 **`outline_ai_review` / `outline_ai_reviewed_at` / `outline_ai_review_model`** | CHG-015 / CHG-026 |
+| `custom_course` | 自定义课程主表；含 **`outline_ai_review` / `outline_ai_reviewed_at` / `outline_ai_review_model`**；**`error_message` / `generating_started_at`**（大纲异步生成，CHG-035） | CHG-015 / CHG-026 / CHG-035 |
 | `custom_course_material` | 自定义课程资料原文 | CHG-015 |
 | `custom_course_chunk` | 自定义课程检索单元 | CHG-015 |
 | `custom_course_lesson` | 自定义课程按天讲义与小测；含 **`ai_review` / `ai_reviewed_at` / `ai_review_model`** | CHG-015 / CHG-026 |
 | `custom_course_progress` | 自定义课程进度与成绩 | CHG-015 |
+| `users` | 账号；含 **`monthly_token_quota` / `token_used_month` / `token_usage_month`**（月额度快照） | CHG-010 / CHG-033 |
+| `llm_usage_event` | LLM 调用 token 流水（管理员对账） | CHG-033 |
 
-> ⚠️ CHG-026 新增的 9 个列**必须**跑 `python -m scripts.sync_schema` 补齐（`create_all()` 不给已存在的表补列）。
+> ⚠️ CHG-026 新增的 9 个列、CHG-033 给 `users` 加的 3 个额度列**必须**跑 `python -m scripts.sync_schema` 补齐（`create_all()` 不给已存在的表补列）。`llm_usage_event` 是新表，`create_all()` 可建。
+>
+> ✅ **CHG-037（首页今日待办）未新增或修改任何表/列**——它是纯只读聚合，部署不需要 `sync_schema`。
 
 ### 2.3 待办与阶段规划
 
@@ -132,6 +142,10 @@ exam-agent/
 | **P6** | **自定义课程**：主题出大纲 → 确认 → 按天生成讲义与小测 → 2/3 解锁 → 本课问答 | ✅ **已落地实现并验证通过**（CHG-015） |
 | **P7** | **生成内容 AI 审查**：第二家模型审查大纲 / 讲义 / Day N+1（仅建议，不门控） | ✅ 一期完成（CHG-026）；**按意见修订**手动闭环已落地（CHG-027）；自动/批量审查、讲义整单重生成留待二期 |
 | **P8** | **前端设计系统（视觉统一）**：设计 token + 手写零依赖 UI 原语 + 全局顶栏骨架 | ✅ **已落地并全量替换**（CHG-032，纯前端；依据 `docs/specs/2026-09-16-frontend-design-system-design.md`）。暗色模式、组件库引入、看板信息架构重排明确不做 |
+| **P9** | **用户 Token 额度 + 两级角色菜单**：月额度记账与超额拦截；管理员用户管理 | ✅ **一期完成**（CHG-033；依据 `docs/specs/2026-09-17-quota-and-admin-roles-design.md`）。角色表/菜单树、分池计费、人民币计价明确不做 |
+| **P10** | **生成等待异步化**：大纲 / 讲义 / Day N+1 生成改为后台任务 + 轮询 | ✅ **一期完成**（CHG-035；依据 `docs/specs/2026-09-17-async-generation-design.md`）。缩短讲义、关闭思考模式（方案 A）与修订异步化明确不做 |
+| **P11** | **首页行动化（今日待办）**：`GET /api/today` 只读聚合 + 首页行动清单 | ✅ **一期完成**（CHG-037）。CHG-038 起默认不产出 `learn_day`。打卡/勾选、错题项、连续学习天数、`?day=N` 深链明确不做（ADR D26） |
+| **P12** | **通用自建课作为产品主任务**：入口改锚 + 缩短开课 + 小测错题接入 | ✅ **一期完成**（CHG-038；依据 `docs/plans/2026-09-17-custom-course-north-star.md`）。跳过大纲确认、删除 `/ai-learning`、把平台课满分改成 2/3、对话人设去「胡小冬」明确不做 |
 
 > ✅ **系统现已支持多用户**：每个账号拥有独立的学习进度、小测成绩、错题、复习调度与私有资料。
 > CHG-010 审计并修复了 13 个风险点（含错题本按 ID 越权、检索索引跨用户泄漏、`ingest --rebuild` 抹数据等）。
@@ -149,6 +163,14 @@ exam-agent/
 > 5. **CHG-032 是纯前端改造**：部署只需重新构建前端（`npm run build`），
 >    **不需要跑 `sync_schema`、不需要新增任何配置项**。唯一改动的是 `frontend/app/globals.css`
 >    的 token 与各页面样式。前端本地验证命令见该条目「验证证据」。
+> 6. **CHG-033 用户额度与管理员**：拉取后必须 `python -m scripts.sync_schema`（`users` 三列 +
+>    新表 `llm_usage_event`）。再用 `python -m scripts.set_admin --username <你的账号>` 指定
+>    首位管理员，否则所有人仍是普通用户、看不到「用户管理」。无需新环境变量。
+> 7. **CHG-035 生成等待异步化**：拉取后必须 `python -m scripts.sync_schema`（`custom_course` 新增
+>    `error_message` / `generating_started_at`）。漏跑的症状是创建课程时报
+>    `no column named error_message`。无需新环境变量。
+> 8. **CHG-037 首页今日待办是纯只读聚合**：**不需要** `sync_schema`、**不需要**新环境变量，
+>    只改了 BFF 白名单（`ALLOWED_PREFIXES` 追加 `today`）与首页。重建前端 + 重启后端即可。
 >
 > ⚠️ 历史数据已迁移：原 `default` 用户的数据归属到账号 **`huxiaodong`**（密码需重新设置/已由迁移脚本设置）。
 >
@@ -157,6 +179,400 @@ exam-agent/
 ---
 
 ## 三、改动日志（倒序）
+
+### CHG-039 — 收紧 CHANGELOG：短日志，不再当 spec/测试报告归档
+
+| 项 | 内容 |
+|---|---|
+| **日期** | 2026-09-17 |
+| **范围** | 文档纪律：`CHANGELOG.md` 维护约定与模板；`AGENTS.md` / `CLAUDE.md` 首要规则 |
+| **动机** | 全链路入口仍需要，但 3600 行日志已无法通读；代理会把规格和测试全文再写进去 |
+| **改动** | 何时记录改为「行为/约束变化」；单条 20–40 行（架构最多 80）；验证只留命令+一行结论；战术 bug 改走 `docs/BUGFIX_LOG.md`。历史条目不回改 |
+
+**取舍：** 不拆分历史第三节（链接会断）。从本条起按新模板写。
+
+**验证：**
+
+```text
+$ rg -n "20–40 行|短日志" AGENTS.md CHANGELOG.md CLAUDE.md
+AGENTS.md 与 CHANGELOG 维护约定均含篇幅纪律（exit 0）
+```
+
+**遗留：** 第一节定位仍写考公、与第二节主路径不一致，下次改产品文案时一并改，本次不动。
+
+---
+
+### CHG-038 — 通用自建课作为产品主任务：入口改锚 + 缩短开课 + 小测错题接入
+
+| 项 | 内容 |
+|---|---|
+| **日期** | 2026-09-17 |
+| **范围** | 今日待办规则、首页/顶栏/登录文案、新建课表单、大纲/讲义审查默认收起、自定义课小测写错题本、对话模块下拉。依据 `docs/plans/2026-09-17-custom-course-north-star.md` |
+| **动机** | 产品审查结论：三个产品叠在一个壳里。已拍板主任务为「给一个主题，生成大纲，按天学完」。必须改用户第一路径，而不是再开平行模块 |
+
+**改动：**
+
+1. **入口改锚。** 顶栏「课程」紧挨首页；登录/注册副文案改为「给一个主题，生成你的课程」。首页主卡是课程（无课则链到 `/courses/new`）。`today_service._build_todos` **不再产出 `learn_day`**；`course_lesson` priority 从 10 起，`review_due` 改为 40。空待办且无课时 CTA「用一个主题开课」。
+2. **缩短开课。** 新建表单默认只问主题，其余进「更多设置」。大纲主按钮「开始学习」（仍调 `confirmCourse`）。大纲审查与讲义质检默认收起。不跳过大纲确认，GET 仍不触发生成。
+3. **学完有去处。** `submit_quiz` 把答错题写入 `wrong_questions`（`module=自定义课程`）；落库失败不推翻判分（ADR D9）。错题本筛选项与详情编辑补上该模块。对话去掉「学习计划」下拉，备考阶段选择隐藏（请求仍传 `基础学习`）。
+
+**关键设计/取舍：**
+
+- 平台课路由不删，只退出默认待办与首页第一卡（ADR D27）。
+- `learn_day` 仍留在 schema 注释里，避免以后若要给「已开始平台课的用户」加回时改契约。
+- 审查仍只建议、不门控；收起的是默认视线，不是能力。
+- 错题写入不做去重、不进今日待办（`next_review_date` 仍无读取，ADR D26 不变）。
+
+**验证证据：**
+
+```text
+$ cd backend && python tests/test_today_service.py
+ALL PASS：今日待办聚合服务全部断言通过
+  → 新用户无 learn_day、待办为空；course_lesson priority=10；review_due=40；只读定点仍过
+
+$ cd backend && python tests/verify_today_api.py
+ALL PASS：今日待办 HTTP 端到端全部断言通过
+  （参考）A 到期复习 1 张；B 0 张；待办 2 条
+  （此前含 learn_day 时为 3 条）
+
+$ cd backend && python tests/test_custom_course_progression.py
+PASS | 1/3 写入 2 条错题: 2 (期望 2)
+[OK] 全部通过
+
+$ cd frontend && node ./node_modules/typescript/bin/tsc --noEmit
+（退出码 0，无输出）
+```
+
+**部署提示：** 无数据模型变更、无新环境变量，**不需要** `sync_schema`。重建前端并重启后端即可。
+
+**遗留/风险：**
+
+- 公共 prompt 仍称「胡小冬」；聊天已降为旁路，本周未改人设。
+- 额度仍以 token 展示，未译成「大约还能生成 N 讲」。
+- 自建课错题写入后仍无到期调度，不会出现在今日待办。
+- 浏览器手测（新号开课 → Day 1 → 错题本）需在本地已启动的前后端上完成；本次以单测 + tsc 为门闩。
+
+---
+
+### CHG-037 — 首页「今日待办」：新增只读聚合 `GET /api/today` + 首页行动清单
+
+| 项 | 内容 |
+|---|---|
+| **日期** | 2026-09-17 |
+| **范围** | 后端：新增 `schemas/today_schema.py`、`services/today_service.py`、`api/today.py`，改 `main.py`、`services/custom_course_service.py`、`services/custom_course_constants.py`；前端：新增 `types/today.ts`、`services/todayService.ts`、`components/TodayTodo.tsx`，改 `app/api/_lib/backend.ts`、`app/api/proxy/[...path]/route.ts`（注释）、`components/HomeDashboard.tsx`；新增测试 `tests/test_today_service.py`、`tests/verify_today_api.py`；文档 `docs/specs/2026-09-17-today-todo-design.md` |
+| **动机** | 首页此前是「模块目录 + 4 个孤立数字」，学习者每天打开仍要自己决定学什么——决策成本高到很多人直接关掉。要把首页变成「今天该做什么」的行动清单：复习到期卡 / 学平台课当前天 / 继续每门进行中课程的当前讲 |
+| **改动** | ① 新增 `GET /api/today` **只读聚合**，返回 `as_of` / `platform` / `reviews` / `courses` / `todos` 五段；`todos` 是**语义化 `kind` + 结构化事实**（`review_due` / `learn_day` / `course_lesson`），**不含 `href`**。② 新增 `today_service.TodayService.get_today`，业务规则（含边界判定与排序）集中在 `_build_todos` 一处。③ `custom_course_service` 新增只读方法 `get_lesson_status`，`custom_course_constants` 新增 `LESSON_NOT_GENERATED` 哨兵。④ 前端新增 `TodayTodo` 自包含组件，挂在首页欢迎语与模块卡片之间；BFF 白名单追加 `today` |
+
+**★ 反转 CHG-030 的既有决定（必读）：**
+
+CHG-030 曾明确记载：「首页指标是四处接口并行拉取、各自失败互不影响；**未做聚合接口，量级小暂不需要**」。
+本次新增聚合接口，反转理由：当时首页只是「模块目录 + 数字」，四处并行足够；本次首页要变成
+「今天该做什么」，而「什么算待办」依赖**跨域门控**——`list_passed_quiz_days` 的满分判据、
+`derive_progress` 的 2/3 过关、到期复习的 `due_date <= as_of` 且 chunk 可见——
+前端复算必然与后端漂移（与 AGENTS.md 第 11 条「可见性判据只有一处」同类风险）。
+
+**量级仍然小，聚合的动机是「规则集中」而非「省请求」**：既有的 4 个请求**全部保留**，
+因此这是「新增」而非「替换」。代价是首页请求数 4 → 5，且「到期复习数」有两处来源，
+跨请求瞬间理论上可能不一致（可忽略，若日后要收敛可让 `/api/today` 补 `weak_points_count` 再合并）。
+
+**关键设计/取舍：**
+
+- **后端返回 `kind` + 事实，不返回 `href`**：`href` 属前端路由职责，后端硬编码 `/courses/{id}`
+  会造成跨层耦合，且深链方案一变就要改后端。`kind` 是稳定契约，文案随表现演进。
+- **★ 端点必须用裸 `get_current_user`，不得挂 `ensure_seeded`**：后者会为新用户播种
+  Day1 复习行（写 `ai_learning_progress` / `ai_learning_review` / `users.seeded_at`），
+  把「看一眼首页」变成写操作，违反 AGENTS.md 第 15 条。不用它的后果可接受——新用户首访看到
+  「开始学习 Day 1（可学习）」、到期复习 0 张，这正是正确答案（播种的复习卡到期日是明天）；
+  且首页既有的 `/api/ai-learning/*` 请求仍会完成播种。
+- **★ 讲义状态必须走新增的 `get_lesson_status`，不能用 `get_lesson`**：后者在讲义 `ready` 时会调
+  `_ensure_progress_row(..., studied=True)` 写 `studied_at`，等于「看一眼首页」就把课程标记成已学。
+  新方法只 SELECT、不写、不抛门控异常，把「别用错方法」的防线收敛在 service 内部一处。
+- **完成判定两个陷阱**（均有单测定点覆盖）：
+  平台课用 `max_unlocked_day >= TOTAL_DAYS`，**不能**用 `current_day >= total_days`；
+  自定义课用 `status == "completed" or (total_days > 0 and passed_days >= total_days)`——
+  ① total=5 且只过 1~4 时 `current_day` 也等于 5，会误判完成；② `total_days == 0`（空大纲）时
+  `0 >= 0` 会误判完成。另外 `_build_todos` 必须同时判 `status == active` **和** `not completed`，
+  否则已通过的课程（status 仍是 active）会给出指向已完成天数的假待办。
+- **`weak_count` 沿用 `list_due_reviews` 的口径（`chunk.is_weak`）**，刻意**不**改成
+  `review.is_weak`：待办里的数字必须与用户点进去看到的复习列表一致。
+- **只做跳转入口，不打卡**：不新增任何表、不新增写入，回滚只需删一处挂载（ADR D26）。
+- **错题与连续学习天数本期不纳入**（ADR D26）：`wrong_questions.next_review_date` 只有写入没有读取，
+  无到期判据；`ai_learning_progress.study_date` 运行期刻意不写、只有 ingest CLI 写，
+  且与 `review.last_reviewed_at`（本地日期）、`custom_course_progress.studied_at`（UTC）混用
+  会有 8 小时日界错位，算出来的连续天数会给出错误激励。
+- **深链限制**：`/ai-learning` 不支持 `?day=N`（`AiLearningBoard` 的 `focusDay` 是内部 state，
+  Server 页不接收 `searchParams`）。本期**不改造**：待办 `learn_day` 的 `day` 正是
+  `derive_unlock` 的 `current_day`，看板默认落点天然一致，改造反而会新增一条
+  「外部输入影响学习天」的路径，紧邻教学节奏门控约定，风险不对称。唯一折损是 `review_due`
+  落地后需手工切到复习面板，文案以「去处理 →」引导。
+- **`today_service` 是跨域聚合的接缝**：依赖方向单向 `today_service → {ai_learning_service,
+  custom_course_service}`，反向禁止导入；只调 service 不 import repository。
+  **不复用** `get_progress_summary`（会算 `_dedupe_weak_points` 的 Jaccard 重活）、
+  **不复用** `count_reviews`（内部会再调一次 `list_due_reviews`）。
+- **不做批量优化**：每门 `active` 课一次讲义 SELECT（N+1），个人应用课程数为个位数，可忽略。
+
+**验证证据：**
+
+```text
+$ cd backend && python -c "import app.main; print([r.path for r in app.main.app.routes if getattr(r,'path','').startswith('/api/today')])"
+['/api/today']
+
+$ cd backend && python tests/test_today_service.py
+（临时空库；45 项断言）
+ALL PASS：今日待办聚合服务全部断言通过
+  → 覆盖：新用户 Day1/active；25 天全通过 completed=True 且无 learn_day 待办；
+    到期 vs 未到期（2 张 / 最长逾期 3 天）；A 私有到期卡不进 B 的计数；
+    自定义课完成判定；total_days=0 空大纲未误判；total=5 仅过 1~4 时未误判；
+    draft/generating/failed 不进待办；lesson_status not_generated/ready；
+    ★ 讲义 ready 时未写 custom_course_progress、users.seeded_at 不变、关键表行数不变
+
+$ cd backend && python tests/verify_today_api.py
+（数据库副本；22 项断言）
+ALL PASS：今日待办 HTTP 端到端全部断言通过
+  （参考）A 到期复习 1 张；B 0 张；待办 3 条
+  → 含：无 Authorization → 401、伪造令牌 → 401、契约五段齐全、
+    todos 按 priority 升序、B 看不到 A 的私有到期卡与课程、
+    ★ 只读性（行数快照 + users.seeded_at 全不变 + 新用户未被播种）
+
+$ cd backend && python tests/test_user_isolation.py
+[OK] 多用户数据隔离测试全部通过
+$ cd backend && python tests/test_custom_course_isolation.py
+[OK] 全部通过
+$ cd backend && python tests/verify_generated_day_api.py
+[OK] 按需生成 HTTP 端到端验证全部通过
+$ cd backend && python tests/test_lesson_service.py && python tests/test_custom_course_progression.py && python tests/test_quiz_progression.py
+[OK] 全部通过（三个脚本）
+
+$ cd frontend && node ./node_modules/typescript/bin/tsc --noEmit
+（退出码 0，无输出）
+$ cd frontend && node ./node_modules/next/dist/bin/next build
+✓ Generating static pages using 11 workers (15/15)
+（成功，`/` 为 ƒ 动态渲染）
+```
+
+**部署提示：** 本次**无数据模型变更、无新配置项、无新 env 变量、无新 LLM 链路**，
+因此**不需要** `python -m scripts.sync_schema`。只需重建前端并重启后端。
+
+**遗留/风险：**
+
+- 首页请求数 4 → 5；「到期复习数」由卡片与待办两处各算一次，跨请求瞬间可能不一致。
+- `learn_day` 与 `review_due` 都只能落到 `/ai-learning` 默认视图，无法深链到复习面板或指定天。
+- N+1：每门 `active` 课一次讲义 SELECT（预留批量 repo 方法为后续可选优化）。
+- 讲义 `generating` 且已超时（崩溃残留）时，`lesson_status` 仍如实报 `generating`，
+  待办会显示「生成中」。未加「超时视为失败」的规则以保持最小改动，属已知取舍。
+- 错题重做闭环与连续学习天数为后续独立规划项。
+
+---
+
+### CHG-036 — 前端交互体验：对话输入/滚动/失败重试、生成等待提示、鉴权一次拉取、窄屏菜单
+
+| 项 | 内容 |
+|---|---|
+| **日期** | 2026-09-17 |
+| **范围** | 前端：智能对话、生成等待文案、`AuthContext`、顶栏窄屏菜单、`ConfirmModal` 焦点循环 |
+| **动机** | 聊天单行框无法核对粘贴的整道题；自动滚动挂在面板外导致看不到最新回复；发送失败后原文丢失；生成等待最长 5 分钟只有一句「数十秒」；`/api/auth/me` 在顶栏/首页/管理页各拉一次；窄屏顶栏把导航和退出挤在一起 |
+| **改动** | ① `ChatInput` 改为紧凑 `Textarea` 自动增高，Enter 发送、Shift+Enter 换行（避开输入法组词）。② `MessageList` 在内部滚动容器贴底，上翻读历史时不强制跟随。③ 对话发送失败保留用户气泡，Banner 提供「重试上一条」。④ Day/大纲/讲义生成中展示已等待时长，并说明「可离开本页、回来自动恢复」；Day 轮询超时可「刷新状态」。⑤ `AuthProvider` 挂在 `AppShell`，顶栏/首页/用户管理共用一次 `/api/auth/me`。⑥ 顶栏 `md` 以下收成汉堡菜单。⑦ `ConfirmModal` 打开时锁滚动、Tab 在弹窗内循环 |
+
+**关键设计/取舍：**
+
+- **不改后端契约**，纯前端。生成仍靠既有轮询，只补感知。
+- **`Textarea` 新增 `compact`**：`cn()` 不做冲突消解，高度类必须互斥，不能靠 className 覆盖 `min-h-24`。
+- **失败重试不重复插用户气泡**：失败那条已在列表里，retry 只重发，history 去掉末条。
+- **登录/注册仍不进 `AuthProvider`**（`BARE_ROUTES`），避免未登录页空拉 `me`。
+
+**验证证据：**
+```text
+$ cd frontend && node ./node_modules/typescript/bin/tsc --noEmit
+（退出码 0，无输出）
+```
+
+**遗留/风险：**
+
+- 教练提问侧栏仍是单行 `Input`（窄栏，粘贴长题场景弱于对话页）。
+- 讲义「加载讲义…」在 2 秒后才切换成长等待文案，快路径不误导。
+- 顶栏汉堡菜单无点击外部关闭（切路由或点「关闭」会收起）。
+
+---
+
+### CHG-035 — 生成等待异步化：大纲 / 讲义 / Day N+1 占位后立刻返回
+
+| 项 | 内容 |
+|---|---|
+| **日期** | 2026-09-17 |
+| **范围** | 自定义课程创建/重生成大纲、讲义 GET 只读 + POST generate、确认开课预生成 Day 1；平台课 POST /generate 后台化；前端轮询；`custom_course` 两列；接管时钟 120→300 |
+| **动机** | 新建课程出大纲与首次生成内容都同步堵 HTTP（思考模式 + 共享 16384 max_tokens），用户感知等待 10–55 秒。方案 B：真耗时不变，但点按钮立刻返回「生成中」 |
+| **改动** | ① `custom_course.status` 增加 `generating` / `failed`，新增 `error_message`、`generating_started_at`。② `POST /custom-courses` 与 `regenerate-outline` 先占位再 `BackgroundTasks.fill_outline_job`。③ `GET .../lessons/{day}` 只读（无行 404 `not_generated`）；新增 `POST .../lessons/{day}/generate`。④ 确认开课挂 `pregen_next_lesson(..., 1)`。⑤ `POST /ai-learning/day-content/{day}/generate` 以 `run_llm=False` 占位后挂 `continue_day_generation_job`。⑥ 自定义课 `GENERATING_TIMEOUT_SECONDS` 120→300。⑦ 前端新建课立刻进看板轮询；讲义 GET 遇 404 再 POST generate；Day 生成面板本就有轮询，POST 改为秒回 |
+
+**关键设计/取舍：**
+
+- **Service 默认同步、API 异步**：`create_course(run_llm=True)` / `get_or_create_lesson` / `generate_day_content()` 仍给单测与预生成用；HTTP 层才拆占位 + 后台。避免把所有既有测试改成两段式。
+- **修订仍同步**：按审查意见修订失败要恢复旧稿，异步化要另存副本；本期不做。
+- **不缩短内容 / 不关思考模式**（方案 A）：用户只选了 B。
+
+**验证证据：**
+
+```text
+$ cd backend && python tests/test_async_generation.py
+PASS | 自定义课接管阈值 > 240s
+PASS | 占位 status=generating
+PASS | 占位不调 LLM
+PASS | fill 后 status=draft
+PASS | 无讲义行 404 / code=not_generated
+PASS | GET 讲义不调 LLM
+PASS | 占位讲义 generating（不调 LLM）
+PASS | generating GET 409
+PASS | 后台完成后 ready
+PASS | 只读 GET 不再调 LLM
+[OK] 全部通过
+
+$ python tests/test_custom_course_progression.py
+[OK] 全部通过
+
+$ python tests/test_custom_course_personalization.py
+[OK] 全部通过
+
+$ python tests/test_custom_course_isolation.py
+[OK] 全部通过
+
+$ python tests/test_generated_day_flow.py
+--- 2b. POST generate 异步占位 ---
+  [PASS] 占位返回 generating
+  [PASS] 占位 accepted=True
+  [PASS] 占位不调 LLM
+  [PASS] 后台续跑后待审
+  [PASS] 续跑调用 1 次 LLM
+[OK] 按需生成状态机测试全部通过
+
+$ python tests/test_generation_review.py
+全部通过
+
+$ python tests/test_generation_revision.py
+全部通过
+
+$ python tests/test_pregen_on_pass.py
+[OK] 小测通过预生成回归测试全部通过
+
+$ python -m scripts.sync_schema
+发现缺失列：
+  - custom_course: error_message, generating_started_at
+[OK] 已补齐 2 列。
+
+$ cd frontend && node ./node_modules/typescript/bin/tsc --noEmit
+（退出码 0）
+```
+
+**遗留/风险：**
+
+- 按审查意见修订（大纲 / 讲义 / Day）仍同步等待。
+- FastAPI `BackgroundTasks` 随进程生命周期：进程被杀则 generating 行靠 300s 超时接管后由用户点重试。
+- 存量 `custom_course` 行无两列，必须 `sync_schema`。
+
+---
+
+### CHG-034 — 自定义课程「期望天数」上限 14 → 30（模型自选区间保持 3~14）
+
+| 项 | 内容 |
+|---|---|
+| **日期** | 2026-09-17 |
+| **范围** | 后端常量 / 创建校验 / Pydantic 请求模型；前端新建课程表单；校验器单测 |
+| **动机** | 用户希望创建更长的自定义课程，但创建时「期望天数」输入框与后端校验都硬卡 14 天上限（`custom_course_constants.MAX_DAYS` 一物两用：既当用户填写上限，又当「未填时模型自选」的上限） |
+| **改动** | ① `custom_course_constants.py` 新增 `MAX_TARGET_DAYS = 30`（用户显式填写上限），`MAX_DAYS = 14` 注释收窄为「模型自选上限」。② `custom_course_validate.validate_create_payload` 改用 `MAX_TARGET_DAYS`；`normalize_outline` 的自选分支**不动**。③ `schemas/custom_course_schema.py` 的 `target_days` 由 `le=14` 改 `le=30`。④ `NewCourseForm.tsx` 新增 `MAX_TARGET_DAYS` 常量，输入框 `max` 与占位符改 30 |
+
+**关键设计/取舍：**
+
+- **自选区间不放宽**：未填天数时模型仍按 `MAX_DAYS=14` 自选（prompt「取 3~14 之间的合理值」原样保留）。否则「不填天数」会静默生成 30 天长课，行为变化超出本次需求。
+- 未改 `JSON_MAX_TOKENS`：30 天大纲 JSON 约 6k token，16384 上限余量充足；不改即不触发 ADR D23 的时钟联动复核。
+- prompt 无需改动：`total_days` 必须等于「期望天数」的规则由占位符动态带入，用户填 30 即生成 30 天。
+
+**验证证据：**
+
+```text
+$ cd backend && python tests/test_custom_course_validate.py
+PASS | 创建 target_days=3 通过
+PASS | 创建 target_days=29 通过
+PASS | 创建 target_days=30 通过
+PASS | 创建 target_days=31 → 422
+PASS | 自选 total_days=15 → 502（沿用 14 上限）
+PASS | 指定 30 天大纲归一成功
+[OK] 全部通过
+
+$ python -c "from app.schemas.custom_course_schema import CourseCreateRequest; ..."
+30 -> 30
+31 -> 拦截 OK: target_days
+
+$ cd frontend && node ./node_modules/typescript/bin/tsc --noEmit
+TSC_OK（退出码 0）
+```
+
+**遗留/风险：**
+
+- 30 天大纲的单次生成耗时约为 14 天的 2 倍（按 11223 token ≈ 55s 实测锚点，30 天约 6k token ≈ 30s），仍在创建接口前端超时（`LESSON_TIMEOUT_MS = 90s`）内；若后续再抬上限需同步复核该值。
+- 存量课程不受影响（本次只放宽上限，`normalize_outline` 的已有校验路径语义未变）。
+- `docs/specs/2026-09-12-custom-learning-plan-design.md` 仍写「3..14」，属历史设计文档，未回改。
+
+---
+
+### CHG-033 — 用户 Token 额度管理 + 两级角色菜单（管理员用户管理）
+
+| 项 | 内容 |
+|---|---|
+| **日期** | 2026-09-17 |
+| **范围** | 后端数据模型 / 用量钩子 / 管理 API / CLI；前端顶栏、首页、`/admin/users`、BFF 白名单。依据 `docs/specs/2026-09-17-quota-and-admin-roles-design.md` |
+| **动机** | 多用户后 LLM 费用无主：`llm_service` 丢弃 `response.usage`，人人平权、菜单硬编码。需要按用户月额度拦截，并让管理员能开通账号、改额度 |
+| **改动** | ① `users` 增 `monthly_token_quota` / `token_used_month` / `token_usage_month`；新表 `llm_usage_event`。② `usage_scope` ContextVar + `usage_service` 月切/门控/记账（短会话，兼容 SSE 与 BackgroundTasks）。③ `LLMService` 调用前 assert、调用后记 usage；流式带 `stream_options.include_usage`。④ 全部付费入口包 `usage_scope`；超额 429；预生成额度不足只跳过。⑤ `get_current_admin` + `/api/admin/users` CRUD 额度；`GET /api/auth/me` 扩展额度字段；CLI `scripts/set_admin`（API 不能提权）。⑥ 顶栏管理员菜单 + 额度回显；`/admin/users` 管理页；BFF 白名单加 `admin` |
+
+**关键设计/取舍：**
+
+- 两级硬编码角色，不做角色表/菜单树——与 CHG-010「不做 RBAC」不冲突，只把门控接到已有 `is_platform_admin`。
+- 主模型与审查模型共用一个额度池；Asia/Shanghai 自然月，无 cron。
+- 管理员不限量（`is_platform_admin` 或 `monthly_token_quota IS NULL`）。
+- 调用前 `used >= quota` 即拦；进行中允许略超。LLM 客户端不持 DB。
+- 翻成 `generating` 之前再 assert，避免额度不足把生成记录打成 failed。
+- JWT 仍不放角色，每次从 DB 读管理员位。
+
+**验证证据：**
+
+```text
+$ cd backend
+$ python -m scripts.sync_schema
+  → 发现缺失列 users: monthly_token_quota, token_used_month, token_usage_month
+  → ALTER TABLE ... DEFAULT 1000000 / 0 / VARCHAR(7)
+  → [OK] 已补齐 3 个列
+
+$ python tests/test_usage_service.py
+  → 月切 / 管理员不限量 / used>=quota 拒绝 / 记账流水 / 默认 100 万
+  → 全部通过
+
+$ python tests/test_llm_json_mode.py
+  → 原 1-3 项仍过；新增 4) 流式 include_usage
+  → 全部通过
+
+$ python tests/verify_quota_admin_api.py
+  → 普通用户调 admin 403；管理员列表/代开；额度 0 对话 429；
+    改回额度 me 剩余>0；pregen 超额不抛；不能停用自己；PATCH 无法提权
+  → 全部通过
+
+$ python tests/test_user_isolation.py
+  → [OK] 多用户数据隔离测试全部通过
+
+$ python -m scripts.set_admin --username huxiaodong
+  → [OK] 已授予 huxiaodong 管理员（额度不限量）
+
+$ cd frontend
+$ node ./node_modules/typescript/bin/tsc --noEmit
+  → 退出码 0，无错误
+```
+
+本机当时前后端未在监听 3000/8000，管理页与顶栏未做浏览器点击验证（HTTP 契约已由 `verify_quota_admin_api.py` 覆盖）。
+
+**遗留/风险：**
+
+- 流式若某厂商不支持 `stream_options.include_usage`，该次可能 400；目前按 OpenAI 兼容协议实施。
+- SQLite 无预扣，并发两次调用可能略超月额度（个人场景可接受）。
+- 上游不返回 usage 时只打警告、不扣额度。
+- 首位管理员必须手工跑 `set_admin`，否则没有人能进 `/admin/users`。
+
+---
 
 ### CHG-032 — 前端设计系统落地：设计 token + 手写零依赖 UI 原语 + 全局顶栏骨架
 
@@ -3120,6 +3536,10 @@ app.main 导入回归        → 18 routes，OK
 | D22 | Day N+1 的生成**只由 `POST /generate` 触发**，`GET /lesson`、`GET /quiz` 一律只读（初版曾让 GET 惰性生成，已按审核意见移除） | 满分通过 Day 4 后 Day 5 会出现在 Day 下拉里,「切过去看一眼」是纯浏览动作,不该发起最长数十秒的付费生成;GET 也没有对应的长超时,页面会卡在「加载中」;且与「点生成按钮」这条主路径的超时策略不一致 | 保留 GET 惰性触发:省一次点击,但把副作用、费用与超时不确定性都压在浏览路径上 |
 | D23 | 生成接管阈值（`GENERATING_TIMEOUT_SECONDS`）**必须大于一次生成的最长耗时**,前端轮询上限与 POST 超时与之对齐（300s vs ≈240s） | 阈值若小于最长耗时（初版 120 < 240）,「还在正常跑」的生成会被另一次请求当成崩溃残留接管,同一天被重复调用 LLM、两次写入互相覆盖;这三个时钟属于同一套约束,必须一起改 | 只调阈值不改前端:前端先放弃轮询,后端仍可能被接管,问题只是被推迟暴露 |
 | D24 | 「按审查意见修订」（CHG-027）**手动触发**,且改稿走**主生成模型**而非审查模型 | 审查仅建议、人工在环（CHG-026）——自动改稿等于「每次审出问题就静默烧一次生成费」;改稿必须满足生成侧全部硬约束（JSON 结构 / 天数 / 题数预算 / 资料节选注入）,这些只存在于生成 system prompt 与 `normalize_*` 里,审查模型既没有生成 prompt 也没有这些约束,让它改稿等于质检员越权上岗,产出还会被硬校验整单打回;修订与首生成同链路（`complete_json` + 同校验）,复用 D23 生成时钟即可 | ① 审查 fail 自动重生成:烧钱且破坏「仅建议」边界;② 用审查模型改稿:无生成约束与资料上下文,修订质量无保证;③ 新增「修订专用时钟」:与首生成同超时同链路,第四套时钟只会多一处失配点 |
+| D25 | 首页新增**只读聚合** `GET /api/today`（CHG-037，反转 CHG-030「未做聚合接口」）；后端只返回语义化 `kind` + 结构化事实，**`href` 与文案由前端映射**；端点用**裸 `get_current_user`**，**禁止**挂 `ensure_seeded`，取讲义状态**只用** `get_lesson_status` | 「什么算今日待办」依赖跨域门控（满分判据 `list_passed_quiz_days`、2/3 过关 `derive_progress`、到期判据 `due_date <= as_of` 且 chunk 可见），必须**单一出处**，前端复算必然漂移（同 AGENTS.md 第 11 条）；`href` 属前端路由，后端硬编码 `/courses/{id}` 是跨层耦合且深链方案一变就要改后端；`ensure_seeded` 会写库（播种 Day1 复习行）违反「GET 只读」；`custom_course_service.get_lesson` 在讲义 ready 时写 `studied_at`，会让「看一眼首页」等于「标记已学」 | ① 纯前端重组既有 4 个接口：需在前端复算门控，必漂移；② 后端直接返回 `href`：跨层耦合；③ 挂 `ensure_seeded`：首页加载即写库；④ 复用 `get_lesson` 取状态：静默写入 `studied_at` |
+| D26 | 「今日待办」**只做跳转入口**：不新增表、不新增写入、不做勾选/打卡；**错题**与**连续学习天数**本期不纳入；`/ai-learning` 的 `?day=N` 深链本期不做 | 无写入即无状态一致性与时区成本，回滚只需删一处挂载；错题 `next_review_date` 只有写入没有读取、无到期判据，硬纳入只能恒列为待办、失去「今日」含义；`ai_learning_progress.study_date` 运行期刻意不写（只 ingest CLI 写），与 `review.last_reviewed_at`（本地日期）、`custom_course_progress.studied_at`（UTC）混用会有 8 小时日界错位，算出的连续天数会给出**错误激励**；深链改造需让 Server 页读 `searchParams` 并新增一条「外部输入影响学习天」的路径，紧邻教学节奏门控约定，而 `learn_day` 的 `day` 本就是 `derive_unlock` 的 `current_day`、看板默认落点已一致，风险不对称 | ① 打卡：需新表 + 写入 + 幂等/时区，收益低于成本；② 纳入错题：无到期判据；③ 连续天数：数据源不可靠；④ 深链：改造面大于收益，仅 `review_due` 落地后需手工切面板（可接受） |
+| D27 | 产品主任务定为**通用自建课**（CHG-038）：今日待办默认不产出 `learn_day`；平台课与考公对话降为旁路；自建课小测错题写入 `wrong_questions`；大纲确认保留、审查默认收起 | 打开产品后第一动作应是开课或继续课。每个新用户都被 `learn_day` 推去 25 天 Agent 课，与主任务相反。审查工厂是质检能力不是每天的第一课。大纲确认是用户唯一能拦质量的步骤，缩短的是表单噪音不是确认本身 | ① 删除 `/ai-learning`：改造面过大；② 跳过大纲确认：质量失控；③ 创建后 GET 触发生成：违反第 15 条；④ 把平台课满分改成 2/3：平台课已降级，不必这周改门控 |
+| D28 | CHANGELOG 只做状态面板 + ADR + 短日志（CHG-039）；规格进 `docs/specs`，战术 bug 进 `BUGFIX_LOG`，验证只留命令与一行结论 | 3600 行无法通读；「必须贴全部输出」会让代理把 spec 再写一遍 | 拆成多年份 changelog：历史链接与提示词会断 |
 
 ---
 
@@ -3197,24 +3617,25 @@ app.main 导入回归        → 18 routes，OK
 
 ## 六、附录：改动登记模板
 
-复制以下模板，按倒序插入第三节。
+复制以下模板，按倒序插入第三节。写完后数行数：常规应在 20–40 行。
 
 ````markdown
-### CHG-<序号> — <一句话标题>
+### CHG-<序号> — <一句话：为什么变，而不是改了哪些文件>
 
 | 项 | 内容 |
 |---|---|
 | **日期** | YYYY-MM-DD |
-| **范围** | 受影响文件/模块 |
-| **动机** | 为什么必须改 |
-| **改动** | 具体改了什么（文件级） |
+| **范围** | 模块 / 契约（不要文件清单） |
+| **动机** | 一句话 |
+| **改动** | 最多 3 条**用户或约束可见**的变化；细节链到 `docs/specs/...` |
 
-**关键设计/取舍：** ...
+**取舍：** 做了什么、明确没做什么。已有 ADR 只写编号。
 
-**验证证据：**
+**验证：**
 ```text
-<可复现命令 + 实际输出>
+$ <一条命令>
+exit 0；<一行结论>
 ```
 
-**遗留/风险：** ...
+**遗留：** 没有则写「无」。部署是否要 `sync_schema` 写在这里一行。
 ````

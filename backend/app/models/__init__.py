@@ -15,6 +15,7 @@ from app.models.custom_course import (
     CustomCourseMaterial,
     CustomCourseProgress,
 )
+from app.models.llm_usage_event import LlmUsageEvent
 
 __all__ = [
     "WrongQuestion",
@@ -30,4 +31,5 @@ __all__ = [
     "CustomCourseChunk",
     "CustomCourseLesson",
     "CustomCourseProgress",
+    "LlmUsageEvent",
 ]

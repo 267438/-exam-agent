@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.deps import get_current_user
+from app.core.usage_context import QuotaExceededError, usage_scope
 from app.models.user import User
 from app.schemas.ai_learning_schema import (
     AskRequest,
@@ -53,7 +54,8 @@ from app.services.generation_review_service import (
     generation_review_service,
 )
 from app.services.llm_service import llm_service
-from app.services.pre_generation import pregen_next_day
+from app.services.pre_generation import continue_day_generation_job, pregen_next_day
+from app.services.usage_service import usage_service
 
 logger = logging.getLogger(__name__)
 
@@ -119,7 +121,8 @@ async def ask(
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": request.question},
         ]
-        answer = llm_service.chat_completion(messages, temperature=0.3)
+        with usage_scope(user.id, "ask"):
+            answer = llm_service.chat_completion(messages, temperature=0.3)
 
         return AskResponse(
             answer=answer,
@@ -127,6 +130,8 @@ async def ask(
             knowledge_chars=len(knowledge_block),
             retrieval_empty=not chunks,
         )
+    except QuotaExceededError as e:
+        raise HTTPException(status_code=429, detail=str(e)) from e
     except Exception as e:  # noqa: BLE001
         logger.exception("大模型学习问答失败: %s", e)
         raise HTTPException(status_code=502, detail="问答失败，请稍后重试")
@@ -170,16 +175,24 @@ def ask_stream(
         {"role": "system", "content": system_prompt},
         {"role": "user", "content": request.question},
     ]
+    user_id = user.id
+    try:
+        with usage_scope(user_id, "ask"):
+            usage_service.assert_quota(user_id)
+    except QuotaExceededError as e:
+        raise HTTPException(status_code=429, detail=str(e)) from e
 
     def event_generator():
         """生成器内不引用 db / ORM 对象。"""
         try:
-            # 先推来源，便于前端立即渲染引用
             meta = json.dumps({"sources": sources}, ensure_ascii=False)
             yield f"data: {meta}\n\n"
-            for piece in llm_service.chat_completion_stream(messages, temperature=0.3):
-                yield f"data: {json.dumps({'text': piece}, ensure_ascii=False)}\n\n"
+            with usage_scope(user_id, "ask"):
+                for piece in llm_service.chat_completion_stream(messages, temperature=0.3):
+                    yield f"data: {json.dumps({'text': piece}, ensure_ascii=False)}\n\n"
             yield "data: [DONE]\n\n"
+        except QuotaExceededError as e:
+            yield f"data: {json.dumps({'error': str(e)}, ensure_ascii=False)}\n\n"
         except Exception as e:  # noqa: BLE001
             logger.exception("大模型学习流式问答失败: %s", e)
             yield f"data: {json.dumps({'error': '问答失败，请稍后重试'}, ensure_ascii=False)}\n\n"
@@ -293,12 +306,13 @@ async def submit_quiz(
     - 资料不足以判定时 judgement="无法判定"，且不写错题本（避免脏数据）
     """
     try:
-        result = ai_learning_service.grade_quiz(
-            db=db,
-            user_id=user.id,
-            day=request.day,
-            answers=[a.model_dump() for a in request.answers],
-        )
+        with usage_scope(user.id, "grade"):
+            result = ai_learning_service.grade_quiz(
+                db=db,
+                user_id=user.id,
+                day=request.day,
+                answers=[a.model_dump() for a in request.answers],
+            )
         if (
             result.get("total")
             and result.get("score", 0) >= result["total"]
@@ -310,6 +324,8 @@ async def submit_quiz(
         return QuizSubmitResponse(**result)
     except DayLockedError as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
+    except QuotaExceededError as e:
+        raise HTTPException(status_code=429, detail=str(e)) from e
     except Exception as e:  # noqa: BLE001
         logger.exception("小测判分失败: %s", e)
         raise HTTPException(status_code=502, detail="判分失败，请稍后重试")
@@ -493,6 +509,7 @@ async def reject_generated_day(
 
 @router.post("/day-content/{day}/generate", response_model=GenerationActionResponse)
 async def generate_day_content(
+    background_tasks: BackgroundTasks,
     day: int = Path(..., ge=1, le=25, description="目标 Day"),
     user: User = Depends(ensure_seeded),
     db: Session = Depends(get_db),
@@ -500,22 +517,24 @@ async def generate_day_content(
     """
     显式触发（首生成 / 重新生成）某天课程内容。
 
-    ★ **这是唯一会调用 LLM 的接口**。取课（`GET /lesson`）与取题（`GET /quiz`）
-    都是只读的，只如实返回 `generation_status`——否则「切到 Day N+1」这种
-    纯浏览动作会静默触发一次最长数十秒的付费生成。
-
-    对 `pending_review` / `failed` / `rejected` 的既有记录一律**真正重新生成**；
-    重新生成会先撤下已物化的旧内容，避免「旧内容可学」与「新稿待审」并存。
-    同一时刻只有一个请求能进入生成（`generating` 未超时即直接返回该状态）。
+    先落 ``generating`` 占位并立刻返回；LLM 在后台任务中跑完。
+    前端靠轮询 ``GET /day-content/status`` 感知 ``pending_review`` / ``failed``。
     """
     try:
-        result = ai_learning_service.generate_day_content(db, user.id, day)
+        with usage_scope(user.id, "generate"):
+            result = ai_learning_service.generate_day_content(
+                db, user.id, day, run_llm=False
+            )
     except DayLockedError as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
+    except QuotaExceededError as e:
+        raise HTTPException(status_code=429, detail=str(e)) from e
     except Exception as e:  # noqa: BLE001
         logger.exception("生成课程内容失败: %s", e)
         raise HTTPException(status_code=500, detail="生成失败，请稍后重试")
-    return GenerationActionResponse(**result)
+    if result.get("accepted"):
+        background_tasks.add_task(continue_day_generation_job, user.id, day)
+    return GenerationActionResponse(**{k: v for k, v in result.items() if k != "accepted"})
 
 
 @router.post("/day-content/{day}/review", response_model=GenerationReviewResponse)
@@ -534,7 +553,10 @@ async def review_day_content(
     - 审查期间内容被重新生成 → 指纹不一致 → 409 且**不写库**。
     """
     try:
-        result = generation_review_service.review_day_content(db, user.id, day)
+        with usage_scope(user.id, "review"):
+            result = generation_review_service.review_day_content(db, user.id, day)
+    except QuotaExceededError as e:
+        raise HTTPException(status_code=429, detail=str(e)) from e
     except GenerationReviewError as e:
         detail: object = e.message
         if e.code:
@@ -557,9 +579,12 @@ async def revise_day_content(
     - 修订成功清空旧审查结论；失败恢复原稿到待审。
     """
     try:
-        result = ai_learning_service.revise_day_content(db, user.id, day)
+        with usage_scope(user.id, "revise"):
+            result = ai_learning_service.revise_day_content(db, user.id, day)
     except GenerationError as e:
         raise _generation_http_error(e) from e
+    except QuotaExceededError as e:
+        raise HTTPException(status_code=429, detail=str(e)) from e
     except Exception as e:  # noqa: BLE001
         logger.exception("按审查意见修订生成内容失败: %s", e)
         raise HTTPException(status_code=500, detail="修订失败，请稍后重试")

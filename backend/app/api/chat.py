@@ -18,9 +18,11 @@ from sqlalchemy.orm import Session
 from app.agents.orchestrator_agent import orchestrator
 from app.core.database import get_db
 from app.core.deps import get_current_user
+from app.core.usage_context import QuotaExceededError, usage_scope
 from app.models.user import User
 from app.schemas.chat_schema import ChatRequest, ChatResponse
 from app.services.router_service import prepare_context, route_chat
+from app.services.usage_service import usage_service
 
 logger = logging.getLogger(__name__)
 
@@ -41,17 +43,20 @@ async def chat(
     try:
         history = [{"role": m.role, "content": m.content} for m in request.history]
 
-        reply = route_chat(
-            module=request.module.value,
-            stage=request.stage.value if request.stage else None,
-            user_input=request.message,
-            history=history,
-            db=db,
-            user_id=user.id,
-        )
+        with usage_scope(user.id, "chat"):
+            reply = route_chat(
+                module=request.module.value,
+                stage=request.stage.value if request.stage else None,
+                user_input=request.message,
+                history=history,
+                db=db,
+                user_id=user.id,
+            )
 
         return ChatResponse(reply=reply, module=request.module.value)
 
+    except QuotaExceededError as e:
+        raise HTTPException(status_code=429, detail=str(e)) from e
     except Exception as e:  # noqa: BLE001
         logger.exception("聊天请求处理失败: %s", e)
         raise HTTPException(status_code=500, detail="请求失败，请稍后重试")
@@ -84,25 +89,33 @@ def chat_stream(
     history = [{"role": m.role, "content": m.content} for m in request.history]
     module = request.module.value
     stage = request.stage.value if request.stage else None
+    user_id = user.id
 
-    # ① 全部查库在此完成（此时仍在端点作用域内，db 有效）
-    context = prepare_context(
-        module=module,
-        stage=stage,
-        history=history,
-        db=db,
-        user_id=user.id,
-        user_input=request.message,
-    )
+    try:
+        with usage_scope(user_id, "chat"):
+            usage_service.assert_quota(user_id)
+            context = prepare_context(
+                module=module,
+                stage=stage,
+                history=history,
+                db=db,
+                user_id=user_id,
+                user_input=request.message,
+            )
+    except QuotaExceededError as e:
+        raise HTTPException(status_code=429, detail=str(e)) from e
 
     def event_generator():
         """生成器内不引用 db / ORM 对象，只做 LLM 流式输出。"""
         try:
-            for chunk in orchestrator.dispatch_stream(module, request.message, context):
-                payload = json.dumps({"text": chunk}, ensure_ascii=False)
-                yield f"data: {payload}\n\n"
-            # 流结束标志
+            with usage_scope(user_id, "chat"):
+                for chunk in orchestrator.dispatch_stream(module, request.message, context):
+                    payload = json.dumps({"text": chunk}, ensure_ascii=False)
+                    yield f"data: {payload}\n\n"
             yield "data: [DONE]\n\n"
+        except QuotaExceededError as e:
+            error_payload = json.dumps({"error": str(e)}, ensure_ascii=False)
+            yield f"data: {error_payload}\n\n"
         except Exception as e:  # noqa: BLE001
             logger.exception("流式聊天处理失败: %s", e)
             error_payload = json.dumps({"error": "生成失败，请稍后重试"}, ensure_ascii=False)

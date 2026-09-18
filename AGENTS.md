@@ -2,15 +2,18 @@
 
 本文件为在该仓库中工作的 AI 编码代理提供指引。
 
-## 首要规则：记录重大改动
+## 首要规则：记录重大改动（短日志，不是设计文档归档）
 
-**任何重大改动都必须登记到 `CHANGELOG.md`**（项目根目录），它是本项目唯一的全链路追踪入口。
+**行为或约束变了，才登记 `CHANGELOG.md`。** 它是决策索引，不是文件清单、不是 spec、不是测试报告。
 
-- 必须记录：新增/删除文件、数据模型变更、API 契约变更、第三方依赖变更、配置项变更、架构决策、线上问题修复。
-- 不必记录：纯格式调整、注释修正、无行为变化的文档润色。
-- 每条改动必须附**可复现的验证命令与实际输出**，不接受「应该没问题」。
-- 记录格式见 `CHANGELOG.md` 第六节模板；同时更新第二节「当前状态」。
-- 工作开始前先读 `CHANGELOG.md`，了解既有架构、决策（ADR）与已知遗留问题。
+- **必须记录：** 数据模型、API 契约、配置项、第三方依赖、架构/产品决策（含默认用户路径）、会改变约束的线上修复。
+- **不必记录：** 纯格式/注释、无行为文档润色、对外行为不变的文件增删、战术 bug（改 `docs/BUGFIX_LOG.md`）。
+- **篇幅（CHG-039 起）：** 常规 20–40 行；架构决策最多 80 行。超过就把细节放到 `docs/specs`，日志只链过去。
+- **验证：** 可复现命令 + 退出码 + **一行结论**。禁止粘贴全部 PASS。不接受「应该没问题」。
+- **第二节**只写当前事实，不追加「CHG-xxx 又加了」履历。新 ADR 只在第四节加一行，不要在 CHG 正文把决策再写一遍长文。
+- **范围**写模块/契约，不列文件清单（git 更准）。
+- 工作开始前读 `CHANGELOG.md` **第二节 + 第四节 ADR**；按编号搜第三节，不要通读历史日志。
+- 模板见 `CHANGELOG.md` 第六节。
 
 ## 项目状态
 
@@ -41,7 +44,12 @@ python tests/test_generated_day_isolation.py             # ★ 按需生成 Day 
 python tests/test_generated_day_flow.py                  # 按需生成状态机与并发保护回归（数据库副本）
 python tests/test_generated_day_validate.py              # 生成内容强校验单测（纯函数，无需数据库）
 python tests/test_pregen_on_pass.py                      # ★ 小测通过后后台预生成回归（数据库副本，LLM 打桩）
+python tests/test_async_generation.py                    # ★ 大纲/讲义异步占位与 GET 只读回归（临时空库，LLM 打桩）
+python tests/test_usage_service.py                       # ★ Token 额度月切/门控/记账（空白库）
+python tests/test_today_service.py                       # ★ 首页今日待办聚合（临时空库，含只读性定点断言）
+python tests/verify_today_api.py                         # ★ 首页今日待办 HTTP 端到端（数据库副本，不调 LLM）
 python tests/verify_generated_day_api.py                 # ★ 按需生成 HTTP 端到端（数据库副本，不调 LLM）
+python tests/verify_quota_admin_api.py                   # ★ 管理员用户与额度 HTTP（数据库副本，不调 LLM）
 python tests/verify_ai_learning_api.py                   # 大模型学习接口端到端验证（会自动注册临时账号）
 python tests/verify_auth_e2e.py                          # ★ BFF 鉴权端到端（需前后端均已启动）
 python tests/verify_sse_streaming.py                     # ★ SSE 真流式验证（含 BFF 透传）
@@ -50,6 +58,7 @@ python -m scripts.migrate_default_user --dry-run          # 检查历史数据�
 python -m scripts.import_user --src <别的机器的.db> --dry-run  # 把另一台机器上的账号并入本机库（保留本机其它账号）
 python -m scripts.list_users                              # 查看账号（不显示口令）
 python -m scripts.set_password --username huxiaodong      # 修改密码（交互式，推荐）
+python -m scripts.set_admin --username huxiaodong         # 授予平台管理员（额度不限量）
 ```
 
 前端在 `frontend/` 下执行 `npm run dev`；用 `npx tsc --noEmit` 和 `npm run build` 验证；
@@ -114,14 +123,25 @@ python -m scripts.set_password --username huxiaodong      # 修改密码（交�
     `ai_learning_generated_day`，**审核通过才物化为 chunk**。
     不要把待审内容写进 `ai_learning_chunk`——那样每个查询点都得记得加状态过滤，
     漏一处即泄漏；独立表让「未审不可学」成为结构性保证。
-15. **GET 接口只读；会调 LLM 的 POST 只有两处**（CHG-023 / CHG-030）：
- 取课（`GET /lesson`）与取题（`GET /quiz`）必须**只读**，只如实返回
- `generation_status`。不要让 GET 触发付费生成——否则「切到 Day N+1」这种
- 浏览动作会静默烧钱，且前端 GET 没有对应的长超时。
- 付费生成只发生在：① 显式的 `POST /day-content/{day}/generate`（含 `/revise`）；
- ② **小测提交判分通过后的后台预生成**（CHG-030，`BackgroundTasks` + 独立 DB 会话，
- 复用 `generate_day_content` / `get_or_create_lesson` 的全部门控与状态机，
- 失败只记日志）。除此之外不得新增任何隐式生成入口。
+15. **GET 接口只读；付费生成只走显式 POST + 后台任务**（CHG-023 / CHG-030 / CHG-035）：
+    取课（`GET /lesson`、`GET /custom-courses/{id}/lessons/{day}`）与取题（`GET /quiz`）必须**只读**，
+    只如实返回状态（`generation_status` / 409 `generating` / 404 `not_generated`）。
+    不要让 GET 触发付费生成——否则「切到 Day N+1」这种浏览动作会静默烧钱。
+    付费生成只发生在：① 显式的 `POST /day-content/{day}/generate`（占位后后台跑 LLM；`/revise` 仍同步）；
+    ② `POST /custom-courses` 与 `POST .../regenerate-outline`（占位后后台填大纲）；
+    ③ `POST /custom-courses/{id}/lessons/{day}/generate`（占位后后台跑讲义）；
+    ④ **小测提交判分通过后的后台预生成**，以及**确认开课后预生成 Day 1**
+    （`BackgroundTasks` + 独立 DB 会话，复用既有门控与状态机，失败只记日志）。
+    除此之外不得新增任何隐式生成入口。
+
+    **`GET /api/today`（CHG-037 首页今日待办）是只读聚合**，同样受本条约束，且有两处必须遵守：
+    - 端点必须用**裸 `get_current_user`**，**不得**挂 `api/ai_learning.py` 的 `ensure_seeded`——
+      后者会为新用户播种 Day1 复习行（写 `ai_learning_progress` / `ai_learning_review` /
+      `users.seeded_at`），把「看一眼首页」变成写操作。
+    - 取自定义课讲义状态一律用 `custom_course_service.get_lesson_status`，**禁止**用 `get_lesson`——
+      后者在讲义 `ready` 时会写 `custom_course_progress.studied_at`，等于「看一眼首页」就把课程标记成已学。
+      验证脚本 `tests/test_today_service.py` / `tests/verify_today_api.py` 有定点断言防止改回去。
+    - CHG-038 起 **`todos` 默认不产出 `learn_day`**（平台课退出今日主清单）；`platform` 段仍返回。不要把 `learn_day` 加回去，除非产品明确改回「平台课也是默认每日任务」。
 16. **生成状态机的两条硬前置**（CHG-023，改动前务必确认）：
     - `approve` **只接受 `pending_review`**；`restart_generated` / `set_generated_failed`
       必须**清空** `content_json` / `quiz`，否则「重新生成失败」之后会把上一版旧稿再物化一遍；
@@ -129,7 +149,7 @@ python -m scripts.set_password --username huxiaodong      # 修改密码（交�
       （`llm_service` 的 read 超时 × (1 + `complete_json` 重试次数)），
       否则「还在正常跑」的生成会被当成崩溃残留接管，同一天双开、两次写入互相覆盖。
       改 LLM 超时或重试次数时**必须同步复核**该值，以及前端的轮询与 POST 超时。
-      ⚠️ 自定义课程（CHG-015）的同类常量仍是 120，尚不符合这条。
+      平台课与自定义课均为 **300 秒**（CHG-035 把自定义课从 120 抬上来——异步轮询期间必须能撑过一次 LLM 上界）。
     - `custom_course_llm.JSON_MAX_TOKENS`（CHG-024）是**单次生成耗时的上界**——输出越多耗时越长，
       因此它和第 16 条上面的三个时钟是同一套约束，**抬它必须一并复核那些值**。
       实测锚点：11223 token ≈ 55 秒（含思考模式的 reasoning token），故 16384 对应上界约 80 秒。

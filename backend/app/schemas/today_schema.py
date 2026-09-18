@@ -1,0 +1,79 @@
+"""
+首页「今日待办」聚合响应模型（CHG-037）
+
+设计取舍（ADR D25）：
+- 后端只返回**语义化 kind + 结构化事实**，**不返回 href**——前端路由是前端职责，
+  后端硬编码 ``/courses/{id}`` 会造成跨层耦合。
+- 「什么算今日待办」（到期判据、满分门控、2/3 过关、完成边界）必须由后端**单一出处**
+  给出，前端复算必然与后端漂移。
+"""
+
+from pydantic import BaseModel, Field
+
+
+# ==================== 分域事实 ====================
+
+class TodayReview(BaseModel):
+    """到期复习事实（只读汇总）。"""
+
+    count: int = Field(default=0, description="到期未复习的知识卡张数")
+    max_overdue_days: int = Field(default=0, description="最长逾期天数，0 表示今天到期")
+    weak_count: int = Field(default=0, description="其中属于薄弱点的张数")
+
+
+class TodayPlatform(BaseModel):
+    """平台课（大模型学习）今日事实。"""
+
+    current_day: int = Field(description="当前应学/待推进的天数")
+    max_unlocked_day: int = Field(description="已满分通过的最大天数，无则 0")
+    total_days: int = Field(description="课程总天数（TOTAL_DAYS = 25）")
+    completed: bool = Field(description="是否已全部学完（max_unlocked_day >= total_days）")
+    #: 仅 completed=False 时有值：missing / generating / pending_review / active / failed / rejected
+    generation_status: str = Field(default="", description="当前天的内容就绪状态")
+
+
+class TodayCourse(BaseModel):
+    """单门自定义课程的今日事实。"""
+
+    course_id: int = Field(description="课程 ID")
+    title: str = Field(description="课程标题")
+    #: generating / failed / draft / active / completed
+    status: str = Field(description="课程状态")
+    current_day: int = Field(description="当前应学天数")
+    total_days: int = Field(default=0, description="大纲总天数")
+    passed_days: int = Field(default=0, description="已通过天数（计数）")
+    completed: bool = Field(description="课程是否已学完")
+    #: 仅 status=active 且未完成时有值：not_generated / generating / ready / failed
+    lesson_status: str = Field(default="", description="当前天讲义的就绪状态")
+
+
+# ==================== 待办项 ====================
+
+class TodoItem(BaseModel):
+    """一条今日待办（语义化行动项，不含 href）。
+
+    ``href`` 与展示文案由前端按 ``kind`` 映射；未使用的字段保持 None / 默认值。
+    """
+
+    #: review_due / course_lesson；learn_day 仍在契约里但默认不再产出（平台课已降为旁路）
+    kind: str = Field(description="待办类型")
+    priority: int = Field(description="排序权重，越小越靠前（后端已排序）")
+    count: int | None = Field(default=None, description="review_due：到期张数")
+    max_overdue_days: int = Field(default=0, description="review_due：最长逾期天数")
+    weak_count: int = Field(default=0, description="review_due：其中薄弱点张数")
+    day: int | None = Field(default=None, description="learn_day / course_lesson：目标天数")
+    total_days: int | None = Field(default=None, description="目标课程总天数")
+    course_id: int | None = Field(default=None, description="course_lesson：课程 ID")
+    course_title: str = Field(default="", description="course_lesson：课程标题")
+    #: learn_day → generation_status；course_lesson → lesson_status
+    status: str = Field(default="", description="内容就绪状态")
+
+
+class TodayResponse(BaseModel):
+    """今日待办聚合响应（★ 纯只读，无任何写入）。"""
+
+    as_of: str = Field(description="服务端本地日期 YYYY-MM-DD，本响应内唯一的日期来源")
+    platform: TodayPlatform
+    reviews: TodayReview
+    courses: list[TodayCourse] = Field(default_factory=list, description="全部自定义课程")
+    todos: list[TodoItem] = Field(default_factory=list, description="已排序的待办清单")

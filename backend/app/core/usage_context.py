@@ -1,0 +1,55 @@
+"""
+请求级用量上下文（CHG-033）。
+
+LLMService 不持有数据库会话（Agent 禁止碰库）。付费入口用 ``usage_scope``
+把 ``user_id`` / ``purpose`` 绑到 ContextVar；LLM 客户端只读这个钩子。
+
+SSE 生成器与 BackgroundTasks 跑在别的线程，ContextVar 不会自动带过去，
+因此流式生成器内部必须再包一层 ``usage_scope``。
+"""
+
+from __future__ import annotations
+
+from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass
+from typing import Iterator
+
+
+@dataclass(frozen=True)
+class UsageScope:
+    """当前请求绑定的用量主体。"""
+
+    user_id: str
+    purpose: str
+
+
+class QuotaExceededError(Exception):
+    """本月额度已用尽，应映射为 HTTP 429。"""
+
+    def __init__(self, used: int, quota: int, next_month: str):
+        self.used = used
+        self.quota = quota
+        self.next_month = next_month
+        super().__init__(
+            f"本月额度已用尽（已用 {used} / 上限 {quota}），将于 {next_month} 重置"
+        )
+
+
+_current: ContextVar[UsageScope | None] = ContextVar("usage_scope", default=None)
+
+
+def get_usage_scope() -> UsageScope | None:
+    """读取当前线程/任务绑定的用量上下文；未绑定返回 None。"""
+    return _current.get()
+
+
+@contextmanager
+def usage_scope(user_id: str, purpose: str) -> Iterator[UsageScope]:
+    """绑定用量上下文。无钩子时 LLM 调用不检查、不记账（脚本与单测）。"""
+    scope = UsageScope(user_id=user_id, purpose=purpose)
+    token = _current.set(scope)
+    try:
+        yield scope
+    finally:
+        _current.reset(token)

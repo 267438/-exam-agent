@@ -20,6 +20,8 @@ try:
         print(f"  展示名      : {u.display_name}")
         print(f"  是否启用    : {u.is_active}")
         print(f"  维护者      : {u.is_platform_admin}")
+        print(f"  月额度      : {'不限量' if u.is_platform_admin or u.monthly_token_quota is None else u.monthly_token_quota}")
+        print(f"  本月已用    : {u.token_used_month}（{u.token_usage_month or '-'}）")
         print(f"  已播种基线  : {u.seeded_at is not None}")
         print(f"  最后登录    : {u.last_login_at}")
         print(f"  创建时间    : {u.created_at}")

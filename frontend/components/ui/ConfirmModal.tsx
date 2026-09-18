@@ -1,7 +1,7 @@
 /**
  * 通用确认弹框：课程推进、重新生成等「需要用户明确确认」的动作使用。
  *
- * 点遮罩 / 按 Esc 视为取消；打开时自动聚焦确认按钮。
+ * 点遮罩 / 按 Esc 视为取消；打开时自动聚焦确认按钮，Tab 在弹窗内循环。
  * 视觉对齐 token：遮罩用 `bg-ink/40`，面板为浮层故用 `shadow-sm`
  * （设计规范中阴影只给弹窗/下拉这类浮层，内容分层一律用边框）。
  */
@@ -36,15 +36,44 @@ export default function ConfirmModal({
   loading?: boolean;
 }) {
   const confirmRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
     confirmRef.current?.focus();
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onCancel();
+      if (e.key === "Escape") {
+        onCancel();
+        return;
+      }
+      if (e.key !== "Tab") return;
+      const root = dialogRef.current;
+      if (!root) return;
+      const focusable = Array.from(
+        root.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter((el) => !el.hasAttribute("disabled") && el.tabIndex !== -1);
+      if (focusable.length === 0) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
     };
+
     document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = previousOverflow;
+    };
   }, [open, onCancel]);
 
   if (!open) return null;
@@ -55,6 +84,7 @@ export default function ConfirmModal({
       onClick={onCancel}
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-label={title}

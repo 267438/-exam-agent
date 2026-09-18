@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.deps import get_current_user
+from app.core.usage_context import QuotaExceededError, usage_scope
 from app.models.user import User
 from app.repositories.wrong_question_repository import WrongQuestionRepository
 from app.schemas.review_schema import (
@@ -137,16 +138,17 @@ async def analyze_question(
     ★ 此前未把 user_id 传给 service，导致分析结果全部写入 `default` 用户（L9）。
     """
     try:
-        review_result = review_service.analyze(
-            db=db,
-            user_id=user.id,
-            question=request.question,
-            user_answer=request.user_answer,
-            correct_answer=request.correct_answer,
-            module=request.module,
-            user_profile=request.user_profile or None,
-            recent_performance=request.recent_performance or None,
-        )
+        with usage_scope(user.id, "analyze"):
+            review_result = review_service.analyze(
+                db=db,
+                user_id=user.id,
+                question=request.question,
+                user_answer=request.user_answer,
+                correct_answer=request.correct_answer,
+                module=request.module,
+                user_profile=request.user_profile or None,
+                recent_performance=request.recent_performance or None,
+            )
 
         if "error" in review_result:
             raise HTTPException(status_code=502, detail=review_result["error"])
@@ -159,6 +161,8 @@ async def analyze_question(
 
     except HTTPException:
         raise
+    except QuotaExceededError as e:
+        raise HTTPException(status_code=429, detail=str(e)) from e
     except Exception as e:  # noqa: BLE001
         logger.exception("AI 错题分析失败: %s", e)
         raise HTTPException(status_code=500, detail="分析失败，请稍后重试")

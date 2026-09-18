@@ -11,6 +11,11 @@
  *
  * 骨架变化（CHG-032）：页内自带的顶栏已删除，用户名与登出由 AppShell 顶栏统一提供，
  * 本页因此只需要渲染欢迎语与模块卡片。
+ *
+ * CHG-037：在欢迎语与模块卡片之间加入「今日待办」（`TodayTodo`）。
+ * 该区块自包含（自己调 `/api/today` 只读聚合），本页既有的 4 个请求**刻意保留不动**：
+ * 卡片上的「薄弱点数」等指标来自另一条更重的链路，合并会把重活搬进聚合接口；
+ * 且待办失败只影响自己，与「各自失败互不影响」的既有基线一致。
  */
 
 import { useEffect, useState } from "react";
@@ -19,6 +24,10 @@ import Link from "next/link";
 import { getDueReviews, getLearningProgress } from "@/services/aiLearningService";
 import { listCourses } from "@/services/customCourseService";
 import { getWrongQuestions } from "@/services/reviewService";
+import { formatQuotaLine } from "@/lib/quota";
+import { useAuth } from "@/components/layout/AuthContext";
+import TodayTodo from "@/components/TodayTodo";
+import { buttonClasses } from "@/components/ui/Button";
 import { LearningProgress } from "@/types/aiLearning";
 import { CustomCourseSummary } from "@/types/customCourse";
 
@@ -28,7 +37,7 @@ function StatSkeleton() {
 }
 
 export default function HomeDashboard() {
-  const [username, setUsername] = useState("");
+  const { me } = useAuth();
   const [progress, setProgress] = useState<LearningProgress | null>(null);
   const [reviewDue, setReviewDue] = useState<number | null>(null);
   const [courses, setCourses] = useState<CustomCourseSummary[] | null>(null);
@@ -36,12 +45,6 @@ export default function HomeDashboard() {
 
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/auth/me")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!cancelled && data?.id) setUsername(String(data.id));
-      })
-      .catch(() => {});
     getLearningProgress()
       .then((p) => !cancelled && setProgress(p))
       .catch(() => {});
@@ -69,10 +72,24 @@ export default function HomeDashboard() {
       {/* 欢迎语 + 今日概览 */}
       <section>
         <h1 className="text-2xl font-semibold text-ink">
-          {username ? `${username}，欢迎回来` : "欢迎回来"} 👋
+          {me?.id ? `${me.id}，欢迎回来` : "欢迎回来"} 👋
         </h1>
         <p className="mt-1 text-sm text-secondary">
-          {progress ? (
+          {me && (
+            <>
+              本月额度 <strong className="font-medium text-ink">{formatQuotaLine(me)}</strong>
+              {me.usage_month ? `（${me.usage_month}）` : ""}
+              。{" "}
+            </>
+          )}
+          {courses && activeCourses[0] ? (
+            <>
+              继续《{activeCourses[0].title}》Day {activeCourses[0].current_day}/
+              {activeCourses[0].total_days}。
+            </>
+          ) : courses && courses.length === 0 ? (
+            "给一个主题，生成大纲并按天学习。"
+          ) : progress ? (
             <>
               大模型学习推进到{" "}
               <strong className="font-medium text-ink">Day {progress.current_day}</strong>
@@ -91,20 +108,70 @@ export default function HomeDashboard() {
         </p>
       </section>
 
-      {/* 模块卡片 */}
+      {/* 今日待办（CHG-037）：把「今天该做什么」提到模块目录之前。
+          自包含组件，自己走 /api/today 只读聚合，与下方卡片的 4 个请求互不影响。 */}
+      <TodayTodo />
+
+      {/* 模块卡片：课程是主路径，其余模块降为旁路 */}
       <section className="grid gap-4 sm:grid-cols-2">
-        {/* 大模型学习 */}
+        {/* 课程（主任务） */}
+        <Link
+          href={
+            activeCourses[0]
+              ? `/courses/${activeCourses[0].id}`
+              : courses && courses.length === 0
+                ? "/courses/new"
+                : "/courses"
+          }
+          className="group rounded-lg border border-line bg-surface p-5 transition-colors hover:border-primary/40 sm:col-span-2"
+        >
+          <div className="flex items-center justify-between">
+            <h2 className="text-base font-semibold text-ink">课程</h2>
+            <span className="text-xs text-muted transition-colors group-hover:text-primary">
+              {activeCourses[0] ? "继续 →" : "进入 →"}
+            </span>
+          </div>
+          <p className="mt-0.5 text-xs text-secondary">给一个主题，生成大纲并按天学习</p>
+          <div className="mt-4 text-sm text-secondary">
+            {courses ? (
+              courses.length === 0 ? (
+                <div className="flex flex-wrap items-center gap-3">
+                  <span>还没有课程。</span>
+                  <span className={buttonClasses({ size: "sm" })}>用一个主题开课</span>
+                </div>
+              ) : (
+                <>
+                  <strong className="text-lg font-medium text-ink">{courses.length}</strong> 门课程
+                  {activeCourses.length > 0 && (
+                    <span className="ml-2 text-xs text-primary">
+                      {activeCourses.length} 门学习中
+                    </span>
+                  )}
+                  {activeCourses[0] && (
+                    <p className="mt-1.5 truncate text-xs text-muted">
+                      继续：{activeCourses[0].title}（Day {activeCourses[0].current_day}/
+                      {activeCourses[0].total_days}）
+                    </p>
+                  )}
+                </>
+              )
+            ) : (
+              <StatSkeleton />
+            )}
+          </div>
+        </Link>
+
+        {/* 大模型学习（旁路） */}
         <Link
           href="/ai-learning"
           className="group rounded-lg border border-line bg-surface p-5 transition-colors hover:border-primary/40"
         >
           <div className="flex items-center justify-between">
-            <span className="text-2xl">🧠</span>
+            <h2 className="text-base font-semibold text-ink">大模型学习</h2>
             <span className="text-xs text-muted transition-colors group-hover:text-primary">
               进入 →
             </span>
           </div>
-          <h2 className="mt-2 text-base font-semibold text-ink">大模型学习</h2>
           <p className="mt-0.5 text-xs text-secondary">
             25 天 Agent 进阶路线 · 小测门控 · 间隔复习
           </p>
@@ -122,44 +189,9 @@ export default function HomeDashboard() {
                   />
                 </div>
                 <div className="mt-2 flex gap-3 text-xs text-muted">
-                  <span>⏰ 待复习 {reviewDue ?? "…"}</span>
-                  <span>⚠️ 薄弱点 {progress.weak_points.length}</span>
+                  <span>待复习 {reviewDue ?? "…"}</span>
+                  <span>薄弱点 {progress.weak_points.length}</span>
                 </div>
-              </>
-            ) : (
-              <StatSkeleton />
-            )}
-          </div>
-        </Link>
-
-        {/* 自定义课程 */}
-        <Link
-          href="/courses"
-          className="group rounded-lg border border-line bg-surface p-5 transition-colors hover:border-primary/40"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-2xl">🎓</span>
-            <span className="text-xs text-muted transition-colors group-hover:text-primary">
-              进入 →
-            </span>
-          </div>
-          <h2 className="mt-2 text-base font-semibold text-ink">自定义课程</h2>
-          <p className="mt-0.5 text-xs text-secondary">给一个主题，生成大纲并按天学习</p>
-          <div className="mt-4 text-sm text-secondary">
-            {courses ? (
-              <>
-                <strong className="text-lg font-medium text-ink">{courses.length}</strong> 门课程
-                {activeCourses.length > 0 && (
-                  <span className="ml-2 text-xs text-primary">
-                    {activeCourses.length} 门学习中
-                  </span>
-                )}
-                {activeCourses[0] && (
-                  <p className="mt-1.5 truncate text-xs text-muted">
-                    继续：{activeCourses[0].title}（Day {activeCourses[0].current_day}/
-                    {activeCourses[0].total_days}）
-                  </p>
-                )}
               </>
             ) : (
               <StatSkeleton />
@@ -204,9 +236,9 @@ export default function HomeDashboard() {
           </div>
           <h2 className="mt-2 text-base font-semibold text-ink">智能对话</h2>
           <p className="mt-0.5 text-xs text-secondary">
-            行测 / 申论 / 学习计划 / 错题复盘，流式作答
+            行测 / 申论 / 错题复盘，流式作答
           </p>
-          <div className="mt-4 text-xs text-muted">支持按备考阶段与模块切换辅导策略</div>
+          <div className="mt-4 text-xs text-muted">按模块切换辅导策略</div>
         </Link>
       </section>
     </div>

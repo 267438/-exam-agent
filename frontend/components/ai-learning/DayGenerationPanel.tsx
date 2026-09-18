@@ -7,9 +7,8 @@
  * 遇到「该天内容尚未就绪」时。它负责展示 Day N+1 的生成状态、
  * 按需触发生成、轮询进度、审阅内容并确认生效。
  *
- * **为什么需要轮询**：项目没有后台任务设施，生成是「同步阻塞 + DB 状态机」
- * （见 services/ai_learning_service.ensure_day_content）。长请求期间前端拿不到进度，
- * 只能靠轮询 `/day-content/status` 感知状态变化；请求被浏览器中断时，
+ * **为什么需要轮询**：生成请求先落 `generating` 占位并立刻返回，LLM 在后台跑。
+ * 长任务期间靠轮询 `/day-content/status` 感知状态变化；请求被浏览器中断时，
  * 轮询也是恢复现场的唯一途径。
  *
  * **质量把关**：生成内容由 LLM 产出，服务端只做了结构与格式的强校验
@@ -30,9 +29,12 @@ import Badge from "@/components/ui/Badge";
 import Banner from "@/components/ui/Banner";
 import Button from "@/components/ui/Button";
 import ConfirmModal from "@/components/ui/ConfirmModal";
+import Spinner from "@/components/ui/Spinner";
 import GenerationReviewPanel, {
   reviewErrorMessage,
 } from "@/components/generation-review/GenerationReviewPanel";
+import { useElapsedSeconds } from "@/hooks/useElapsedSeconds";
+import { formatElapsed } from "@/lib/formatElapsed";
 import {
   approveGeneratedDay,
   generateDayContent,
@@ -93,6 +95,9 @@ export default function DayGenerationPanel({
   const [reviseError, setReviseError] = useState<string | null>(null);
   /** 「重新生成」二次确认弹框（待审状态下重新生成会丢弃当前内容） */
   const [confirmRegen, setConfirmRegen] = useState(false);
+  /** 轮询超时后点「刷新状态」时自增，用来重启 interval */
+  const [pollNonce, setPollNonce] = useState(0);
+  const elapsedSec = useElapsedSeconds(status === "generating");
 
   /** 组件卸载后丢弃迟到的响应，避免 setState on unmounted */
   const aliveRef = useRef(true);
@@ -131,6 +136,7 @@ export default function DayGenerationPanel({
     setHasRecord(false);
     setReviewError(null);
     setReviseError(null);
+    setPollNonce(0);
     void refreshStatus();
   }, [day, refreshStatus]);
 
@@ -147,7 +153,7 @@ export default function DayGenerationPanel({
       void refreshStatus();
     }, POLL_INTERVAL_MS);
     return () => clearInterval(timer);
-  }, [status, refreshStatus]);
+  }, [status, refreshStatus, pollNonce]);
 
   /** 统一的动作包装：管理 busy / 错误提示 */
   const run = async (fn: () => Promise<void>) => {
@@ -262,7 +268,7 @@ export default function DayGenerationPanel({
     });
 
   const view = STATUS_VIEW[status];
-  const canGenerate = !busy && status !== "generating";
+  const canGenerate = status !== "generating";
 
   return (
     <div className="space-y-2 rounded-lg border border-line p-3">
@@ -271,7 +277,9 @@ export default function DayGenerationPanel({
         <Badge tone={view.tone}>{view.text}</Badge>
         {status === "generating" && (
           <span className="text-xs text-muted">
-            {timedOut ? "等待超时，可重试" : "生成中可能耗时数十秒"}
+            {timedOut
+              ? "等待超时。后台可能仍在生成，可刷新状态。"
+              : `已等待 ${formatElapsed(elapsedSec)}，通常需要 1～2 分钟。可以离开本页，回来后会自动恢复进度。`}
           </span>
         )}
       </div>
@@ -315,7 +323,7 @@ export default function DayGenerationPanel({
           </Button>
         )}
         {canGenerate && status !== "pending_review" && (
-          <Button size="sm" disabled={busy} onClick={handleGenerate}>
+          <Button size="sm" loading={busy} onClick={handleGenerate}>
             {status === "missing" ? `生成 Day ${day}` : `重新生成 Day ${day}`}
           </Button>
         )}
@@ -342,7 +350,20 @@ export default function DayGenerationPanel({
           </Button>
         )}
 
-        {busy && <span className="text-xs text-muted">处理中…</span>}
+        {status === "generating" && timedOut && (
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              setTimedOut(false);
+              setPollNonce((n) => n + 1);
+              void refreshStatus();
+            }}
+          >
+            刷新状态
+          </Button>
+        )}
+        {busy && <Spinner size="sm" />}
       </div>
 
       {actionError && (

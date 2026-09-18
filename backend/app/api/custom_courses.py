@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 from app.agents.custom_course_agent import CustomCourseAgent
 from app.core.database import get_db
 from app.core.deps import get_current_user
+from app.core.usage_context import QuotaExceededError, usage_scope
 from app.models.user import User
 from app.schemas.custom_course_schema import (
     AskRequest,
@@ -35,7 +36,12 @@ from app.services.generation_review_service import (
     GenerationReviewError,
     generation_review_service,
 )
-from app.services.pre_generation import pregen_next_lesson
+from app.services.pre_generation import (
+    complete_lesson_job,
+    fill_outline_job,
+    pregen_next_lesson,
+)
+from app.services.usage_service import usage_service
 
 logger = logging.getLogger(__name__)
 
@@ -69,13 +75,21 @@ def _raise_review(e: GenerationReviewError) -> None:
 @router.post("", status_code=201)
 def create_course(
     request: CourseCreateRequest,
+    background_tasks: BackgroundTasks,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict:
-    """创建课程并生成大纲（draft）。LLM 失败不落课程行。"""
+    """创建课程占位（generating），大纲在后台生成。"""
     try:
-        course = custom_course_service.create_course(db, user.id, request)
+        with usage_scope(user.id, "generate"):
+            usage_service.assert_quota(user.id)
+            course = custom_course_service.create_course(
+                db, user.id, request, run_llm=False
+            )
+        background_tasks.add_task(fill_outline_job, user.id, course.id)
         return custom_course_service.get_detail(db, user.id, course.id)
+    except QuotaExceededError as e:
+        raise HTTPException(status_code=429, detail=str(e)) from e
     except CustomCourseError as e:
         _raise(e)
 
@@ -106,13 +120,19 @@ def get_course(
 @router.post("/{course_id}/regenerate-outline")
 def regenerate_outline(
     course_id: int,
+    background_tasks: BackgroundTasks,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict:
-    """重新生成大纲（仅 draft）。"""
+    """重新生成大纲（仅 draft / failed）。立刻返回 generating，LLM 后台跑。"""
     try:
-        custom_course_service.regenerate_outline(db, user.id, course_id)
+        with usage_scope(user.id, "generate"):
+            usage_service.assert_quota(user.id)
+            custom_course_service.begin_regenerate_outline(db, user.id, course_id)
+        background_tasks.add_task(fill_outline_job, user.id, course_id)
         return custom_course_service.get_detail(db, user.id, course_id)
+    except QuotaExceededError as e:
+        raise HTTPException(status_code=429, detail=str(e)) from e
     except CustomCourseError as e:
         _raise(e)
 
@@ -125,8 +145,11 @@ def revise_outline(
 ) -> dict:
     """按审查意见修订草稿大纲（仅 draft 且已审出问题）。LLM 失败保留旧大纲。"""
     try:
-        custom_course_service.revise_outline(db, user.id, course_id)
+        with usage_scope(user.id, "revise"):
+            custom_course_service.revise_outline(db, user.id, course_id)
         return custom_course_service.get_detail(db, user.id, course_id)
+    except QuotaExceededError as e:
+        raise HTTPException(status_code=429, detail=str(e)) from e
     except CustomCourseError as e:
         _raise(e)
 
@@ -134,12 +157,14 @@ def revise_outline(
 @router.post("/{course_id}/confirm")
 def confirm_course(
     course_id: int,
+    background_tasks: BackgroundTasks,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict:
-    """确认开课（draft → active）。"""
+    """确认开课（draft → active），并后台预生成 Day 1 讲义。"""
     try:
         custom_course_service.confirm(db, user.id, course_id)
+        background_tasks.add_task(pregen_next_lesson, user.id, course_id, 1)
         return custom_course_service.get_detail(db, user.id, course_id)
     except CustomCourseError as e:
         _raise(e)
@@ -167,9 +192,32 @@ def get_lesson(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict:
-    """读或同步生成某天讲义（无答案）。可能耗时 10–40s。"""
+    """只读取某天讲义（无答案）。不调用 LLM。"""
     try:
-        return custom_course_service.get_or_create_lesson(db, user.id, course_id, day)
+        return custom_course_service.get_lesson(db, user.id, course_id, day)
+    except CustomCourseError as e:
+        _raise(e)
+
+
+@router.post("/{course_id}/lessons/{day}/generate")
+def generate_lesson(
+    course_id: int,
+    day: int,
+    background_tasks: BackgroundTasks,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """显式触发生成某天讲义。占位后立刻返回，LLM 后台跑。"""
+    try:
+        with usage_scope(user.id, "lesson"):
+            view = custom_course_service.start_lesson_generation(
+                db, user.id, course_id, day
+            )
+        if view.get("status") == "generating":
+            background_tasks.add_task(complete_lesson_job, user.id, course_id, day)
+        return view
+    except QuotaExceededError as e:
+        raise HTTPException(status_code=429, detail=str(e)) from e
     except CustomCourseError as e:
         _raise(e)
 
@@ -188,7 +236,10 @@ def review_outline(
 ) -> GenerationReviewResponse:
     """审查草稿大纲。仅 ``draft`` 可审；他人课程 404。未配置审查模型 → 503。"""
     try:
-        result = generation_review_service.review_outline(db, user.id, course_id)
+        with usage_scope(user.id, "review"):
+            result = generation_review_service.review_outline(db, user.id, course_id)
+    except QuotaExceededError as e:
+        raise HTTPException(status_code=429, detail=str(e)) from e
     except GenerationReviewError as e:
         _raise_review(e)
     return GenerationReviewResponse(**result)
@@ -205,7 +256,10 @@ def review_lesson(
 ) -> GenerationReviewResponse:
     """审查某天讲义与小测。讲义须已就绪；**只读**，不会触发生成。"""
     try:
-        result = generation_review_service.review_lesson(db, user.id, course_id, day)
+        with usage_scope(user.id, "review"):
+            result = generation_review_service.review_lesson(db, user.id, course_id, day)
+    except QuotaExceededError as e:
+        raise HTTPException(status_code=429, detail=str(e)) from e
     except GenerationReviewError as e:
         _raise_review(e)
     return GenerationReviewResponse(**result)
@@ -240,7 +294,10 @@ def revise_lesson(
 ) -> dict:
     """按审查意见修订某天讲义（须已就绪且已审出问题）。同步重写，可能耗时 10–40s。"""
     try:
-        return custom_course_service.revise_lesson(db, user.id, course_id, day)
+        with usage_scope(user.id, "revise"):
+            return custom_course_service.revise_lesson(db, user.id, course_id, day)
+    except QuotaExceededError as e:
+        raise HTTPException(status_code=429, detail=str(e)) from e
     except CustomCourseError as e:
         _raise(e)
 
@@ -273,10 +330,8 @@ def submit_quiz(
     """
     提交小测作答并判分（2/3 通过）。
 
-    通过后**后台预生成**下一天讲义（CHG-030）：判分是明确的 POST 用户动作，
-    此刻顺带把 Day N+1 的讲义生成起来（讲义原本在 GET 时同步生成 10–40s，
-    预生成后进入下一天通常即时可读）。预生成复用 ``get_or_create_lesson``
-    的全部门控（越界 / 已就绪 / 生成中均零花费早退），失败只记日志。
+    通过后**后台预生成**下一天讲义（CHG-030）：判分是明确的 POST 用户动作。
+    预生成复用 ``get_or_create_lesson`` 的全部门控（越界 / 已就绪 / 生成中均零花费早退），失败只记日志。
     """
     try:
         result = custom_course_service.submit_quiz(
@@ -309,15 +364,24 @@ def ask_stream(
     """
     try:
         ctx = custom_course_service.prepare_ask(db, user.id, course_id, request.question)
+        with usage_scope(user.id, "ask"):
+            usage_service.assert_quota(user.id)
+    except QuotaExceededError as e:
+        raise HTTPException(status_code=429, detail=str(e)) from e
     except CustomCourseError as e:
         _raise(e)
+
+    user_id = user.id
 
     def event_generator():
         try:
             yield f"data: {json.dumps({'sources': ctx['sources']}, ensure_ascii=False)}\n\n"
-            for piece in CustomCourseAgent().run_stream(request.question, ctx):
-                yield f"data: {json.dumps({'text': piece}, ensure_ascii=False)}\n\n"
+            with usage_scope(user_id, "ask"):
+                for piece in CustomCourseAgent().run_stream(request.question, ctx):
+                    yield f"data: {json.dumps({'text': piece}, ensure_ascii=False)}\n\n"
             yield "data: [DONE]\n\n"
+        except QuotaExceededError as e:
+            yield f"data: {json.dumps({'error': str(e)}, ensure_ascii=False)}\n\n"
         except Exception as e:  # noqa: BLE001
             logger.exception("自定义课程流式问答失败: %s", e)
             yield f"data: {json.dumps({'error': '问答失败，请稍后重试'}, ensure_ascii=False)}\n\n"

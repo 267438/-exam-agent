@@ -9,7 +9,7 @@ LLM 调用被 monkeypatch 成固定输出，无需 API Key、结果确定。
     2. confirm → active；current_day=1、max_unlocked_day=0
     3. 未通过 Day1 时 GET Day2 讲义 → 404 且不落行
     4. GET Day1 讲义 → ready 且 quiz 无 answer
-    5. submit 1/3 → 未通过、仍在 Day1
+    5. submit 1/3 → 未通过、仍在 Day1；错题本写入 2 条（module=自定义课程）
     6. submit 2/3 → 通过、current_day=2
     7. 并发 GET Day2 讲义成功（模拟前端双发，不得 UNIQUE 500）
     8. 再 GET Day1 不二次调用 LLM
@@ -47,6 +47,7 @@ from app.core.database import Base, SessionLocal, engine  # noqa: E402
 import app.models  # noqa: E402,F401
 from app.models.custom_course import CustomCourseLesson  # noqa: E402
 from app.models.user import User  # noqa: E402
+from app.models.wrong_question import WrongQuestion  # noqa: E402
 from app.repositories.custom_course_repository import CustomCourseRepository  # noqa: E402
 from app.schemas.custom_course_schema import CourseCreateRequest  # noqa: E402
 from app.services import custom_course_llm  # noqa: E402
@@ -192,6 +193,15 @@ def main() -> int:
         r = custom_course_service.submit_quiz(db, USER, course_id, 1, answers(1))
         check("1/3 passed", r["passed"], False)
         check("1/3 current_day", r["current_day"], 1)
+        wrong_after_fail = (
+            db.query(WrongQuestion)
+            .filter(
+                WrongQuestion.user_id == USER,
+                WrongQuestion.module == "自定义课程",
+            )
+            .count()
+        )
+        check("1/3 写入 2 条错题", wrong_after_fail, 2)
 
         # 6. submit 2/3 → 通过、current_day=2
         r = custom_course_service.submit_quiz(db, USER, course_id, 1, answers(2))

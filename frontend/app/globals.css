@@ -61,7 +61,13 @@
  * 系统暗色用户会看到黑底混浅色组件。删除该媒体查询，从机制上消除这个陷阱；
  * 将来做暗色模式时再系统化补齐双套 token。 */
 body {
-  background: var(--color-page);
+  /* 通用背景图 —— 学习主题淡雅灰蓝色调 */
+  background-color: var(--color-page);
+  background-image: url("/app-bg-v2.png");
+  background-size: cover;
+  background-position: center center;
+  background-repeat: no-repeat;
+  background-attachment: fixed;
   color: var(--color-ink);
   font-family: var(--font-sans);
 }

@@ -18,6 +18,24 @@
 
 ---
 
+### 2026-09-17 前端启动编译失败：return( 后紧跟 JSX 注释容器
+- **现象：** `npm run dev` 启动后访问任意页面 500，编译报
+  `./app/login/page.tsx:45:11 Expected ',', got 'ident'` 与
+  `./components/layout/AppShell.tsx:54:10` 同款错误，页面无法渲染。
+- **排查：** 错误行均为 `return (` 之后、根 JSX 元素之前直接写了 `{/* 注释 */}`。
+  `node ./node_modules/typescript/bin/tsc --noEmit` 进一步暴露同款问题共 4 处：
+  login/page.tsx、register/page.tsx、AppShell.tsx、TopNav.tsx。
+- **根因：** JSX 要求 `return (...)` 括号内是**单个表达式**；`{/* */}` 在该位置被
+  解析为一个独立的空表达式容器，其后又跟根元素 `<main>`/`<div>`/`<header>`，
+  形成两个相邻表达式，解析器报 `Expected ','`。（同一批改动大概是把 `//` 注释
+  机械替换成 `{/* */}` 时放错了位置；JSX 子元素之间的 `{/* */}` 是合法的。）
+- **修复：** 4 处均把注释挪到 `return` 上方，改回 JS 注释 `//`，其余代码不动：
+  `frontend/app/login/page.tsx`、`frontend/app/register/page.tsx`、
+  `frontend/components/layout/AppShell.tsx`、`frontend/components/layout/TopNav.tsx`。
+- **验证：** `node ./node_modules/typescript/bin/tsc --noEmit` 无错误；
+  `node ./node_modules/next/dist/bin/next build` 构建成功（15/15 页面生成）。
+- **遗留：** 无。
+
 ### 2026-09-16 自定义课看板 LessonPanel / QuizPanel 兄弟 key 均为 0
 - **现象：** 进入自定义课程页，控制台 `Encountered two children with the same key, \`0\``，
   堆栈 `CourseBoard.tsx:364` 的 `QuizPanel`。

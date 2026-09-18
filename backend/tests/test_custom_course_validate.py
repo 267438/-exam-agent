@@ -24,6 +24,7 @@ from app.services.custom_course_validate import (  # noqa: E402
     derive_progress,
     normalize_lesson,
     normalize_outline,
+    validate_create_payload,
 )
 
 FAILURES: list[str] = []
@@ -63,6 +64,19 @@ def raises(fn, expected_status: int) -> tuple[bool, str]:
     return False, "未抛出异常"
 
 
+def make_create_payload(target_days: int | None) -> SimpleNamespace:
+    """构造一份最小创建请求（字段齐全，仅天数可变）。"""
+    return SimpleNamespace(
+        topic="测试主题",
+        level=None,
+        target_days=target_days,
+        daily_minutes=None,
+        description="",
+        learner_identity="",
+        materials=[],
+    )
+
+
 def main() -> int:
     # 4. days 不连续 → 失败
     bad = make_outline(3)
@@ -73,6 +87,27 @@ def main() -> int:
     # 5. total_days=2（低于 MIN）→ 失败
     ok, msg = raises(lambda: normalize_outline(make_outline(2), None), 502)
     check("total_days 低于 3 → 502", ok, msg)
+
+    # 5b. 天数边界（CHG-034）：用户显式填写的上限放宽到 30
+    for days in (3, 29, 30):
+        try:
+            validate_create_payload(make_create_payload(days))
+            check(f"创建 target_days={days} 通过", True)
+        except Exception as e:  # noqa: BLE001
+            check(f"创建 target_days={days} 通过", False, str(e))
+
+    ok, msg = raises(lambda: validate_create_payload(make_create_payload(31)), 422)
+    check("创建 target_days=31 → 422", ok, msg)
+
+    # 5c. 未指定天数时模型自选**仍限 14**（本次不放宽自选区间，防回归）
+    ok, msg = raises(lambda: normalize_outline(make_outline(15), None), 502)
+    check("自选 total_days=15 → 502（沿用 14 上限）", ok, msg)
+
+    try:
+        out = normalize_outline(make_outline(30), 30)
+        check("指定 30 天大纲归一成功", out["total_days"] == 30 and len(out["days"]) == 30)
+    except Exception as e:  # noqa: BLE001
+        check("指定 30 天大纲归一成功", False, str(e))
 
     # 正常大纲通过
     try:

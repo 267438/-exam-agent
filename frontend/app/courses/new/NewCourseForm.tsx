@@ -29,6 +29,8 @@ const MAX_MATERIAL_CHARS = 80_000;
 const MAX_TOTAL_CHARS = 200_000;
 /** 与后端 custom_course_constants 的 DESCRIPTION_MAX_LEN / LEARNER_IDENTITY_MAX_LEN 保持一致 */
 const MAX_PERSONAL_TEXT = 500;
+/** 期望天数上限：与后端 custom_course_constants.MAX_TARGET_DAYS / schema 的 le 一致 */
+const MAX_TARGET_DAYS = 30;
 
 const LEVEL_OPTIONS: { value: string; label: string }[] = [
   { value: "", label: "不指定" },
@@ -60,6 +62,7 @@ export default function NewCourseForm() {
   const [pasteName, setPasteName] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showAdvanced, setShowAdvanced] = useState(false);
 
   const totalChars = materials.reduce((sum, m) => sum + m.text.length, 0);
 
@@ -156,6 +159,17 @@ export default function NewCourseForm() {
           />
         </div>
 
+        <Button
+          variant="ghost"
+          size="sm"
+          type="button"
+          onClick={() => setShowAdvanced((open) => !open)}
+        >
+          {showAdvanced ? "收起更多设置" : "更多设置（描述、身份、天数、资料）"}
+        </Button>
+
+        {showAdvanced && (
+          <>
         <div>
           <label className={LABEL_CLASS}>
             课程描述
@@ -205,10 +219,10 @@ export default function NewCourseForm() {
             <Input
               type="number"
               min={3}
-              max={14}
+              max={MAX_TARGET_DAYS}
               value={targetDays}
               onChange={(e) => setTargetDays(e.target.value)}
-              placeholder="3–14"
+              placeholder="3–30"
             />
           </div>
           <div>
@@ -223,9 +237,11 @@ export default function NewCourseForm() {
             />
           </div>
         </div>
+          </>
+        )}
       </Card>
 
-      {/* 资料区 */}
+      {showAdvanced && (
       <Card
         title={`参考资料（可选，最多 ${MAX_MATERIALS} 份）`}
         actions={
@@ -291,6 +307,7 @@ export default function NewCourseForm() {
           </ul>
         )}
       </Card>
+      )}
 
       <Button
         className="w-full"
@@ -298,9 +315,11 @@ export default function NewCourseForm() {
         disabled={!topic.trim()}
         onClick={handleSubmit}
       >
-        {submitting ? "正在生成大纲…" : "生成大纲"}
+        {submitting ? "正在提交…" : "生成大纲"}
       </Button>
-      <p className="text-center text-xs text-muted">生成大纲可能需要 10–40 秒，请勿关闭页面。</p>
+      <p className="text-center text-xs text-muted">
+        提交后即可进入课程页，大纲在后台生成，无需在本页等待。
+      </p>
     </div>
   );
 }

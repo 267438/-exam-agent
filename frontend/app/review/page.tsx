@@ -29,7 +29,7 @@ import {
   updateWrongQuestion,
 } from "@/services/reviewService";
 
-const MODULES = ["全部", "行测", "申论", "通用", "错题复盘", "大模型学习"];
+const MODULES = ["全部", "自定义课程", "大模型学习", "行测", "申论", "通用", "错题复盘"];
 const MASTERY_LABELS: Record<number, string> = {
   0: "未掌握",
   1: "已复习",
@@ -51,7 +51,7 @@ const EMPTY_FORM: WrongQuestionCreate = {
   question: "",
   user_answer: "",
   correct_answer: "",
-  module: "行测",
+  module: "自定义课程",
   error_reason: "",
   analysis: "",
   avoidance_tip: "",

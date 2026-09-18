@@ -25,11 +25,12 @@ import { requestJson } from "./http";
 /**
  * 生成接口的超时上限（毫秒）。
  *
- * 生成是「同步阻塞 + 状态机」而非后台任务，后端单次最多调用 LLM 两次
- * （结构化输出解析失败会重试一次），每次 read 超时 120 秒，
- * 因此留到 5 分钟，避免前端先于后端断开。
+ * 生成是「先占位再后台跑」，POST 应立刻返回 generating；
+ * 进度靠轮询 `/day-content/status`。占位请求给 15s 网络余量即可。
  */
-const GENERATE_TIMEOUT_MS = 300_000;
+const GENERATE_TIMEOUT_MS = 15_000;
+/** 按审查意见修订仍同步阻塞，与 BFF REVISE_TIMEOUT_MS 同值。 */
+const REVISE_GENERATE_TIMEOUT_MS = 300_000;
 
 /**
  * AI 审查的超时上限（毫秒）。
@@ -166,7 +167,7 @@ export async function getGeneratedDay(day: number): Promise<GeneratedDay> {
  * 显式触发生成某天内容（首生成与「重新生成」共用此接口）。
  *
  * 已有待审或已生效内容时后端会先撤下旧内容再生成。
- * 该请求会阻塞到生成结束（可能数十秒），故放宽超时。
+ * 该请求立刻返回 `generating`，LLM 在后台跑；用 `getGenerationStatus` 轮询。
  */
 export async function generateDayContent(
   day: number,
@@ -224,7 +225,7 @@ export async function reviewDayContent(
 /**
  * 按审查意见修订某天生成内容（主模型重写；仅 pending_review / active 且已审出问题）。
  *
- * 修订是生成级调用（同 `generateDayContent`），复用其超时常量。
+ * 修订仍是同步生成级调用，走 300s 超时（与 BFF `REVISE_TIMEOUT_MS` 同值）。
  * 成功后旧审查结论清空、内容回到待审（active 修订会先撤下已物化内容）。
  */
 export async function reviseDayContent(
@@ -235,7 +236,7 @@ export async function reviseDayContent(
     {
       method: "POST",
       fallbackMessage: "按审查意见修订失败",
-      timeoutMs: GENERATE_TIMEOUT_MS,
+      timeoutMs: REVISE_GENERATE_TIMEOUT_MS,
     },
   );
 }

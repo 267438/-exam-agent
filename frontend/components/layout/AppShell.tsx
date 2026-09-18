@@ -22,6 +22,7 @@
 
 import { usePathname } from "next/navigation";
 
+import { AuthProvider } from "./AuthContext";
 import TopNav from "./TopNav";
 
 /** 不进骨架的页面（自带全屏容器）。 */
@@ -39,20 +40,19 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   if (BARE_ROUTES.includes(pathname)) return <>{children}</>;
 
-  if (isImmersive(pathname)) {
-    return (
-      <div className="flex h-screen flex-col">
-        <TopNav />
-        {/* min-h-0 让子元素可以真正收缩，正文的 overflow-y-auto 才会生效 */}
-        <main className="flex min-h-0 flex-1">{children}</main>
-      </div>
-    );
-  }
-
-  return (
-    <div className="flex min-h-screen flex-col bg-page">
+  const shell = isImmersive(pathname) ? (
+    <div className="flex h-screen flex-col">
+      <TopNav />
+      {/* min-h-0 让子元素可以真正收缩，正文的 overflow-y-auto 才会生效 */}
+      <main className="flex min-h-0 flex-1">{children}</main>
+    </div>
+  ) : (
+    // 半透明白底让全局背景图透出
+    <div className="flex min-h-screen flex-col bg-white/70">
       <TopNav />
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8">{children}</main>
     </div>
   );
+
+  return <AuthProvider>{shell}</AuthProvider>;
 }

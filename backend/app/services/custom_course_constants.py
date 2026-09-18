@@ -7,7 +7,10 @@
 
 # 大纲天数钳制区间
 MIN_DAYS = 3
+# 未指定天数、由模型自选时的上限（与 custom_course_outline_prompt 的「3~14」一致）
 MAX_DAYS = 14
+# 用户显式填写「期望天数」时的上限（前端输入框与 custom_course_schema 的 le 与此对齐）
+MAX_TARGET_DAYS = 30
 
 # 资料上限
 MAX_MATERIALS = 3
@@ -21,9 +24,13 @@ LESSON_MATERIAL_BUDGET = 6_000
 # 小测：固定 3 题，答对 2 题通过（与平台课「满分才过」刻意区分）
 QUIZ_TOTAL = 3
 PASS_SCORE = 2
+# 自定义课小测错题写入错题本时的 module 字面量（与前端筛选项一致）
+WRONG_QUESTION_MODULE = "自定义课程"
 
-# 讲义同步生成超时：超过该时长的 generating 行视为崩溃残留，可被接管重试
-GENERATING_TIMEOUT_SECONDS = 120
+# 大纲 / 讲义 generating 超时：超过该时长视为崩溃残留，可被接管重试。
+# ★ 必须大于一次 LLM 最长耗时（read 120s × (1+重试 1) ≈ 240s）。
+# 异步化后 HTTP 不再堵住，轮询期间别人会按这个阈值接管——120 会把还在跑的任务杀掉。
+GENERATING_TIMEOUT_SECONDS = 300
 
 # 其它字段约束
 TOPIC_MAX_LEN = 200
@@ -39,6 +46,8 @@ LEVELS = ("beginner", "intermediate", "advanced")
 SEARCHABLE_SECTIONS = ("material", "knowledge", "exercise")
 
 # 课程状态
+STATUS_GENERATING = "generating"
+STATUS_FAILED = "failed"
 STATUS_DRAFT = "draft"
 STATUS_ACTIVE = "active"
 STATUS_COMPLETED = "completed"
@@ -47,6 +56,9 @@ STATUS_COMPLETED = "completed"
 LESSON_GENERATING = "generating"
 LESSON_READY = "ready"
 LESSON_FAILED = "failed"
+# 尚未生成讲义（查无讲义行）时的对外状态值。
+# ★ 与平台课 day-content 的 not_generated 字面量刻意一致，前端可复用同一套文案。
+LESSON_NOT_GENERATED = "not_generated"
 
 # 资料 / 讲义来源模式
 SOURCE_LLM = "llm"

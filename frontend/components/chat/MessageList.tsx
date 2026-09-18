@@ -1,11 +1,18 @@
 "use client";
 
 /**
- * 消息列表（CHG-032 换皮）：气泡改用设计 token；
- * 空态问候语去掉硬编码的用户名（系统已支持多用户，见 CHG-010）。
+ * 消息列表：气泡走设计 token；滚动发生在本容器内部。
+ *
+ * 只在用户本来就靠近底部时才自动跟上新消息——上翻读历史时不被拽下去。
+ * 用户刚发出一条消息时强制贴底，避免自己的气泡被挡在视口外。
  */
 
+import { useEffect, useRef } from "react";
+
 import { ChatMessage } from "@/types/chat";
+
+/** 距底部小于该像素时视为「贴底」，继续自动滚动 */
+const STICK_THRESHOLD_PX = 80;
 
 interface MessageListProps {
   messages: ChatMessage[];
@@ -14,6 +21,33 @@ interface MessageListProps {
 }
 
 export default function MessageList({ messages, isLoading, streamingText }: MessageListProps) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const bottomRef = useRef<HTMLDivElement>(null);
+  const stickToBottomRef = useRef(true);
+  const prevCountRef = useRef(0);
+
+  const handleScroll = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    stickToBottomRef.current =
+      el.scrollHeight - el.scrollTop - el.clientHeight < STICK_THRESHOLD_PX;
+  };
+
+  useEffect(() => {
+    const prevCount = prevCountRef.current;
+    prevCountRef.current = messages.length;
+    const last = messages[messages.length - 1];
+    const userJustSent = messages.length > prevCount && last?.role === "user";
+    if (userJustSent) stickToBottomRef.current = true;
+    if (!stickToBottomRef.current) return;
+    const el = scrollRef.current;
+    if (el) {
+      el.scrollTop = el.scrollHeight;
+    } else {
+      bottomRef.current?.scrollIntoView({ block: "end" });
+    }
+  }, [messages, isLoading, streamingText]);
+
   if (messages.length === 0 && !streamingText) {
     return (
       <div className="flex flex-1 items-center justify-center p-8 text-muted">
@@ -29,7 +63,11 @@ export default function MessageList({ messages, isLoading, streamingText }: Mess
   }
 
   return (
-    <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+    <div
+      ref={scrollRef}
+      onScroll={handleScroll}
+      className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4"
+    >
       {messages.map((msg, index) => (
         <div
           key={index}
@@ -62,13 +100,20 @@ export default function MessageList({ messages, isLoading, streamingText }: Mess
         <div className="flex justify-start">
           <div className="rounded-lg rounded-bl-md bg-subtle px-4 py-3 text-ink">
             <span className="inline-flex gap-1">
-              <span className="animate-bounce" style={{ animationDelay: "0ms" }}>.</span>
-              <span className="animate-bounce" style={{ animationDelay: "150ms" }}>.</span>
-              <span className="animate-bounce" style={{ animationDelay: "300ms" }}>.</span>
+              <span className="animate-bounce" style={{ animationDelay: "0ms" }}>
+                .
+              </span>
+              <span className="animate-bounce" style={{ animationDelay: "150ms" }}>
+                .
+              </span>
+              <span className="animate-bounce" style={{ animationDelay: "300ms" }}>
+                .
+              </span>
             </span>
           </div>
         </div>
       )}
+      <div ref={bottomRef} />
     </div>
   );
 }

@@ -1,19 +1,20 @@
 "use client";
 
 /**
- * 草稿大纲预览：只读展示 + 确认开课 / 重新生成。
+ * 草稿大纲预览：只读展示 + 开始学习 / 重新生成。
  *
  * 第一期不支持手改大纲；不满意则整体重新生成。
  *
  * 视觉（CHG-032）：换 Card / Button / Banner + token；
- * 「确认开课」是主 CTA（绿只留给状态反馈，不用作按钮），「重新生成」降权为 secondary。
+ * 「开始学习」是主 CTA（绿只留给状态反馈，不用作按钮），「重新生成」降权为 secondary。
  */
 
 import { useState } from "react";
 
 import Banner from "@/components/ui/Banner";
 import Button from "@/components/ui/Button";
-import Card from "@/components/ui/Card";import GenerationReviewPanel, {
+import Card from "@/components/ui/Card";
+import GenerationReviewPanel, {
   reviewErrorMessage,
 } from "@/components/generation-review/GenerationReviewPanel";
 import {
@@ -39,6 +40,7 @@ export default function DraftOutline({
   /** 按审查意见修订：与审查同样独立于 busy，避免修订把「确认开课」按钮一起禁掉 */
   const [reviseBusy, setReviseBusy] = useState(false);
   const [reviseError, setReviseError] = useState<string | null>(null);
+  const [reviewOpen, setReviewOpen] = useState(false);
 
   const handleConfirm = async () => {
     setBusy("confirm");
@@ -124,13 +126,13 @@ export default function DraftOutline({
             disabled={!!busy}
             onClick={handleConfirm}
           >
-            {busy === "confirm" ? "确认中…" : "确认开课"}
+            {busy === "confirm" ? "确认中…" : "开始学习"}
           </Button>
         </>
       }
     >
       <p className="mb-4 text-xs text-secondary">
-        确认后开始学习，资料与大纲将被冻结。第一期不支持修改，可重新生成。
+        看过大纲后点「开始学习」。资料与大纲将被冻结；第一期不支持逐条修改，不满意可重新生成。
       </p>
 
       {error && (
@@ -146,24 +148,39 @@ export default function DraftOutline({
         <span>资料来源：{detail.source_mode === "materials" ? "有资料" : "纯模型生成"}</span>
       </div>
 
-      {/* AI 审查（CHG-026）：只出建议，不门控「确认开课」。
-          大纲不含小测答案，因此正确性条目无需折叠。 */}
-      <div className="mb-4 rounded-lg border border-line bg-subtle px-3 py-2.5">
-        <GenerationReviewPanel
-          review={detail.outline_ai_review}
-          reviewedAt={detail.outline_ai_reviewed_at}
-          model={detail.outline_ai_review_model}
-          configured={detail.ai_review_available}
-          configuredModelName={detail.ai_review_model_name}
-          onReview={handleReview}
-          loading={reviewBusy}
-          error={reviewError}
-          onRevise={handleRevise}
-          revising={reviseBusy}
-          reviseError={reviseError}
-          failHint="可直接按审查意见修订，或重新生成大纲后再确认开课。"
-          collapseCorrectness={false}
-        />
+      {/* AI 审查默认收起：不挡「看大纲 → 开始学习」；结论仍只建议、不门控。 */}
+      <div className="mb-4">
+        <Button
+          variant="ghost"
+          size="sm"
+          type="button"
+          onClick={() => setReviewOpen((open) => !open)}
+        >
+          {reviewOpen
+            ? "收起大纲质量检查"
+            : detail.outline_ai_reviewed_at
+              ? "查看大纲质量检查（已有结论）"
+              : "需要检查大纲质量再开始"}
+        </Button>
+        {reviewOpen && (
+          <div className="mt-2 rounded-lg border border-line bg-subtle px-3 py-2.5">
+            <GenerationReviewPanel
+              review={detail.outline_ai_review}
+              reviewedAt={detail.outline_ai_reviewed_at}
+              model={detail.outline_ai_review_model}
+              configured={detail.ai_review_available}
+              configuredModelName={detail.ai_review_model_name}
+              onReview={handleReview}
+              loading={reviewBusy}
+              error={reviewError}
+              onRevise={handleRevise}
+              revising={reviseBusy}
+              reviseError={reviseError}
+              failHint="可直接按审查意见修订，或重新生成大纲后再开始学习。"
+              collapseCorrectness={false}
+            />
+          </div>
+        )}
       </div>
 
       {/* 创建时填写的个性化信息——回显是为了让用户核对大纲的依据，便于修正后重新生成 */}

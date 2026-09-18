@@ -1,5 +1,6 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.api.chat import router as chat_router
 from app.api.plan import router as plan_router
@@ -9,6 +10,8 @@ from app.api.profile import router as profile_router
 from app.api.ai_learning import router as ai_learning_router
 from app.api.custom_courses import router as custom_courses_router
 from app.api.auth import router as auth_router
+from app.api.admin_users import router as admin_users_router
+from app.api.today import router as today_router
 from app.core.config import settings, validate_config
 from app.core.database import engine, Base
 import app.models  # noqa: F401 导入所有模型以确保建表
@@ -43,6 +46,7 @@ def create_app() -> FastAPI:
 
     # 注册路由
     app.include_router(auth_router)
+    app.include_router(admin_users_router)
     app.include_router(chat_router)
     app.include_router(plan_router)
     app.include_router(review_router)
@@ -50,6 +54,14 @@ def create_app() -> FastAPI:
     app.include_router(profile_router)
     app.include_router(ai_learning_router)
     app.include_router(custom_courses_router)
+    app.include_router(today_router)
+
+    from app.core.usage_context import QuotaExceededError
+
+    @app.exception_handler(QuotaExceededError)
+    async def quota_exceeded_handler(_request, exc: QuotaExceededError):
+        """未被端点显式捕获的额度异常也统一 429。"""
+        return JSONResponse(status_code=429, content={"detail": str(exc)})
 
     @app.on_event("startup")
     async def on_startup():

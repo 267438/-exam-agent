@@ -4,7 +4,7 @@ import CourseBoard from "@/components/custom-course/CourseBoard";
 import { verifySession } from "@/app/lib/dal";
 
 export const metadata: Metadata = {
-  title: "自定义课程 · 个人考公 Agent",
+  title: "课程 · 学习小助手",
 };
 
 export default async function CoursePage({

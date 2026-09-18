@@ -1,14 +1,8 @@
 /**
- * 全局顶栏（CHG-032）—— AppShell 的顶栏本体，独立成文件便于单独复用与阅读。
+ * 全局顶栏（CHG-032 / CHG-033 / CHG-036）—— AppShell 的顶栏本体。
  *
- * 结构（设计文档 §3.3）：左 Logo / 中主导航（usePathname 高亮）/ 右用户区。
- * 高度固定 `h-14`（56px），sticky 顶部 + 底部细边框，白底。
- *
- * 用户区按文档要求**平铺**「用户名 + 退出按钮」，不做下拉菜单。
- * 退出逻辑与既有 LogoutButton 相同（POST /api/auth/logout 后跳登录页），
- * 在这里内联实现是因为顶栏需要按钮原语的 loading 态。
- *
- * 只在已登录页面渲染（/login、/register 由 AppShell 直接放行 children）。
+ * 结构：左 Logo / 中主导航（含管理员「用户管理」）/ 右用户区（额度 + 用户名 + 退出）。
+ * 窄屏把导航收进汉堡菜单，避免顶栏把「退出」挤出视口。
  */
 
 "use client";
@@ -19,36 +13,77 @@ import { usePathname } from "next/navigation";
 
 import Button from "@/components/ui/Button";
 import { cn } from "@/components/ui/cn";
+import { formatQuotaLine } from "@/lib/quota";
 
-/** 主导航项；`isActive` 决定当前路径是否命中该项。 */
-const NAV_ITEMS = [
-  { href: "/", label: "首页", isActive: (p: string) => p === "/" },
-  { href: "/ai-learning", label: "大模型学习", isActive: (p: string) => p.startsWith("/ai-learning") },
-  { href: "/courses", label: "自定义课程", isActive: (p: string) => p.startsWith("/courses") },
-  { href: "/review", label: "错题本", isActive: (p: string) => p.startsWith("/review") },
-  { href: "/chat", label: "智能对话", isActive: (p: string) => p.startsWith("/chat") },
+import { useAuth } from "./AuthContext";
+
+type NavItem = {
+  href: string;
+  label: string;
+  isActive: (p: string) => boolean;
+  adminOnly?: boolean;
+};
+
+const NAV_ITEMS: NavItem[] = [
+  { href: "/", label: "首页", isActive: (p) => p === "/" },
+  { href: "/courses", label: "课程", isActive: (p) => p.startsWith("/courses") },
+  { href: "/ai-learning", label: "大模型学习", isActive: (p) => p.startsWith("/ai-learning") },
+  { href: "/review", label: "错题本", isActive: (p) => p.startsWith("/review") },
+  { href: "/chat", label: "智能对话", isActive: (p) => p.startsWith("/chat") },
+  {
+    href: "/admin/users",
+    label: "用户管理",
+    isActive: (p) => p.startsWith("/admin"),
+    adminOnly: true,
+  },
 ];
+
+function NavLinks({
+  items,
+  pathname,
+  onNavigate,
+  stacked,
+}: {
+  items: NavItem[];
+  pathname: string;
+  onNavigate?: () => void;
+  stacked?: boolean;
+}) {
+  return (
+    <>
+      {items.map((item) => {
+        const active = item.isActive(pathname);
+        return (
+          <Link
+            key={item.href}
+            href={item.href}
+            aria-current={active ? "page" : undefined}
+            onClick={onNavigate}
+            className={cn(
+              "rounded-md px-3 py-1.5 text-sm whitespace-nowrap transition-colors",
+              stacked ? "block" : "shrink-0",
+              active
+                ? "bg-primary-subtle font-medium text-primary"
+                : "text-secondary hover:bg-hover",
+            )}
+          >
+            {item.label}
+          </Link>
+        );
+      })}
+    </>
+  );
+}
 
 export default function TopNav() {
   const pathname = usePathname();
-  const [username, setUsername] = useState("");
+  const { me } = useAuth();
   const [loggingOut, setLoggingOut] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
 
-  // 服务端已鉴权，这里只是回显用户名
   useEffect(() => {
-    let cancelled = false;
-    fetch("/api/auth/me")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!cancelled && data?.id) setUsername(String(data.id));
-      })
-      .catch(() => {
-        /* 未登录时由 proxy.ts 兜底重定向，这里静默即可 */
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+    setMenuOpen(false);
+  }, [pathname]);
 
   const handleLogout = async () => {
     setLoggingOut(true);
@@ -60,51 +95,63 @@ export default function TopNav() {
     }
   };
 
+  const visibleNav = NAV_ITEMS.filter((item) => !item.adminOnly || me?.is_platform_admin);
+
+  // 半透明毛玻璃顶栏，让背景图透出
   return (
-    <header className="sticky top-0 z-30 h-14 shrink-0 border-b border-line bg-surface">
-      <div className="flex h-full items-center gap-4 px-4 sm:px-6">
-        {/* 左：Logo */}
+    <header className="relative sticky top-0 z-30 h-14 shrink-0 border-b border-line bg-white/80 backdrop-blur-md">
+      <div className="relative flex h-full items-center gap-4 px-4 sm:px-6">
         <Link href="/" className="shrink-0 text-base font-semibold text-ink">
-          考公智能体
+          学习小助手
         </Link>
 
-        {/* 中：主导航。窄屏下横向滚动，避免挤坏用户区 */}
-        <nav className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
-          {NAV_ITEMS.map((item) => {
-            const active = item.isActive(pathname);
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                aria-current={active ? "page" : undefined}
-                className={cn(
-                  "shrink-0 rounded-md px-3 py-1.5 text-sm whitespace-nowrap transition-colors",
-                  active
-                    ? "bg-primary-subtle font-medium text-primary"
-                    : "text-secondary hover:bg-hover",
-                )}
-              >
-                {item.label}
-              </Link>
-            );
-          })}
+        <nav className="hidden min-w-0 flex-1 items-center gap-1 overflow-x-auto md:flex">
+          <NavLinks items={visibleNav} pathname={pathname} />
         </nav>
 
-        {/* 右：用户名 + 退出（平铺，不做下拉） */}
-        <div className="flex shrink-0 items-center gap-2">
-          {username && (
+        <div className="ml-auto flex shrink-0 items-center gap-2">
+          {me && (
             <span
-              className="hidden max-w-[10rem] truncate text-xs text-muted sm:inline"
-              title={`当前登录用户：${username}`}
+              className="hidden max-w-[14rem] truncate text-xs text-muted sm:inline"
+              title={`当前登录：${me.id}；本月额度 ${formatQuotaLine(me)}`}
             >
-              👤 {username}
+              {me.id}
+              <span className="ml-1.5 text-secondary">本月 {formatQuotaLine(me)}</span>
             </span>
           )}
+          <Button
+            variant="ghost"
+            size="sm"
+            className="md:hidden"
+            aria-label={menuOpen ? "收起菜单" : "打开菜单"}
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen((open) => !open)}
+          >
+            {menuOpen ? "关闭" : "菜单"}
+          </Button>
           <Button variant="ghost" size="sm" onClick={handleLogout} loading={loggingOut}>
             退出
           </Button>
         </div>
       </div>
+
+      {menuOpen && (
+        <div className="absolute inset-x-0 top-14 z-40 border-b border-line bg-white/95 p-3 shadow-sm md:hidden">
+          <nav className="flex flex-col gap-1">
+            <NavLinks
+              items={visibleNav}
+              pathname={pathname}
+              stacked
+              onNavigate={() => setMenuOpen(false)}
+            />
+          </nav>
+          {me && (
+            <p className="mt-3 truncate px-3 text-xs text-muted">
+              {me.id} · 本月 {formatQuotaLine(me)}
+            </p>
+          )}
+        </div>
+      )}
     </header>
   );
 }

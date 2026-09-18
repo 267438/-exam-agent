@@ -1,13 +1,20 @@
 """
 LLM 服务模块：封装大模型 API 调用
+
+CHG-033：有 ``usage_scope`` 时，调用前检查额度、调用后按上游 ``usage`` 记账。
+本模块仍然不持有数据库会话——记账走 usage_service 的短会话。
 """
 
+import logging
 from typing import Generator
 
 from openai import NOT_GIVEN, OpenAI
 from httpx import Timeout
 
 from app.core.config import settings
+from app.core.usage_context import get_usage_scope
+
+logger = logging.getLogger(__name__)
 
 # 请求超时设置（单位：秒）
 REQUEST_TIMEOUT = Timeout(connect=10.0, read=120.0, write=10.0, pool=10.0)
@@ -80,6 +87,7 @@ class LLMService:
         Returns:
             助手回复文本
         """
+        self._assert_quota()
         # 两个新参数默认 NOT_GIVEN：不传时请求体与本方法改造前**完全一致**，
         # 从而保证其余既有调用点（对话/行测/申论/判分等）行为零变化。
         response = self._client.chat.completions.create(
@@ -90,6 +98,7 @@ class LLMService:
             max_tokens=max_tokens if max_tokens is not None else NOT_GIVEN,
             response_format={"type": "json_object"} if json_mode else NOT_GIVEN,
         )
+        self._record_usage(getattr(response, "usage", None))
         return response.choices[0].message.content or ""
 
     def chat_completion_stream(
@@ -107,14 +116,22 @@ class LLMService:
         Yields:
             文本片段字符串
         """
+        self._assert_quota()
         stream = self._client.chat.completions.create(
             model=self._model,
             messages=messages,
             stream=True,
+            stream_options={"include_usage": True},
             temperature=temperature,
         )
         for chunk in stream:
-            delta = chunk.choices[0].delta.content
+            usage = getattr(chunk, "usage", None)
+            if usage is not None:
+                self._record_usage(usage)
+            choices = getattr(chunk, "choices", None) or []
+            if not choices:
+                continue
+            delta = choices[0].delta.content
             if delta:
                 yield delta
 
@@ -138,6 +155,52 @@ class LLMService:
             if msg.get("role") != "system":
                 messages.append({"role": msg["role"], "content": msg["content"]})
         return messages
+
+    def _assert_quota(self) -> None:
+        """有用量上下文才检查额度。"""
+        scope = get_usage_scope()
+        if scope is None:
+            return
+        from app.services.usage_service import usage_service
+
+        usage_service.assert_quota(scope.user_id)
+
+    def _record_usage(self, usage: object | None) -> None:
+        """把上游 usage 记到当前用户。无上下文或无 usage 则跳过。"""
+        scope = get_usage_scope()
+        if scope is None:
+            return
+        prompt, completion, total = _parse_usage(usage)
+        if total <= 0:
+            logger.warning(
+                "LLM 未返回 usage，本次不扣额度 user=%s purpose=%s",
+                scope.user_id,
+                scope.purpose,
+            )
+            return
+        from app.services.usage_service import usage_service
+
+        usage_service.record(
+            user_id=scope.user_id,
+            purpose=scope.purpose,
+            model=self._model,
+            prompt_tokens=prompt,
+            completion_tokens=completion,
+            total_tokens=total,
+        )
+
+
+def _parse_usage(usage: object | None) -> tuple[int, int, int]:
+    """从 OpenAI-compatible usage 对象取出三类 token 数。"""
+    if usage is None:
+        return 0, 0, 0
+    prompt = int(getattr(usage, "prompt_tokens", 0) or 0)
+    completion = int(getattr(usage, "completion_tokens", 0) or 0)
+    total = getattr(usage, "total_tokens", None)
+    if total is None:
+        total = prompt + completion
+    return prompt, completion, int(total or 0)
+
 
 
 # 全局 LLM 服务单例

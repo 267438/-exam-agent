@@ -12,7 +12,7 @@
 
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, String, func
+from sqlalchemy import Boolean, DateTime, Integer, String, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
@@ -35,9 +35,21 @@ class User(Base):
     # 停用标记：停用而非删除，保留数据完整性
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, comment="是否启用")
 
-    # 平台维护者（仅用于 ingest 等维护操作；本轮无 UI）
+    # 平台维护者：硬编码两级角色的管理员位（CHG-033）。API 不能改这一列。
     is_platform_admin: Mapped[bool] = mapped_column(
         Boolean, default=False, comment="是否平台维护者"
+    )
+
+    # 每月 token 额度。NULL = 不限量（管理员）；普通用户默认 100 万。
+    monthly_token_quota: Mapped[int | None] = mapped_column(
+        Integer, nullable=True, default=1_000_000, comment="每月 token 额度；NULL 表示不限量"
+    )
+    # 本月已用（与 token_usage_month 配套；跨月由 usage_service 置 0）
+    token_used_month: Mapped[int] = mapped_column(
+        Integer, default=0, comment="本月已用 token"
+    )
+    token_usage_month: Mapped[str | None] = mapped_column(
+        String(7), nullable=True, comment="用量所属月份 YYYY-MM（Asia/Shanghai）"
     )
 
     # ★ 非空表示「已为该用户播种过学习基线（进度 + 复习调度）」。

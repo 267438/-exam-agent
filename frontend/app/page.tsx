@@ -5,8 +5,8 @@ import { verifySession } from "@/app/lib/dal";
 
 // metadata 只能由 Server Component 导出，交互部分下沉到客户端组件 HomeDashboard。
 export const metadata: Metadata = {
-  title: "首页 · 个人考公 Agent",
-  description: "学习进度总览与模块导航",
+  title: "首页 · 学习小助手",
+  description: "用一个主题开课，按天学习",
 };
 
 export default async function Home() {

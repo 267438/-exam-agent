@@ -19,6 +19,7 @@ from app.services.custom_course_constants import (
     MAX_MATERIALS,
     MAX_MATERIALS_TOTAL_CHARS,
     MAX_MATERIAL_CHARS,
+    MAX_TARGET_DAYS,
     MIN_DAYS,
     PASS_SCORE,
     QUIZ_TOTAL,
@@ -41,8 +42,9 @@ def validate_create_payload(payload) -> None:
         raise bad_request("难度取值非法")
 
     target_days = getattr(payload, "target_days", None)
-    if target_days is not None and not (MIN_DAYS <= target_days <= MAX_DAYS):
-        raise bad_request(f"天数需在 {MIN_DAYS}~{MAX_DAYS} 之间")
+    # 用户显式指定天数时用更宽的上限；未指定时由模型按 MAX_DAYS 自选（见 normalize_outline）
+    if target_days is not None and not (MIN_DAYS <= target_days <= MAX_TARGET_DAYS):
+        raise bad_request(f"天数需在 {MIN_DAYS}~{MAX_TARGET_DAYS} 之间")
 
     daily_minutes = getattr(payload, "daily_minutes", None)
     if daily_minutes is not None and not (10 <= daily_minutes <= 480):

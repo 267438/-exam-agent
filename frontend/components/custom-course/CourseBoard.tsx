@@ -20,6 +20,8 @@ import LessonPanel from "@/components/custom-course/LessonPanel";
 import OutlineNav from "@/components/custom-course/OutlineNav";
 import QuizPanel from "@/components/custom-course/QuizPanel";
 import type { ReadingGateState } from "@/hooks/useReadingGate";
+import { useElapsedSeconds } from "@/hooks/useElapsedSeconds";
+import { formatElapsed } from "@/lib/formatElapsed";
 import GenerationReviewPanel, {
   reviewErrorMessage,
 } from "@/components/generation-review/GenerationReviewPanel";
@@ -30,6 +32,7 @@ import Spinner from "@/components/ui/Spinner";
 import {
   getCourse,
   getLessonAiReview,
+  regenerateOutline,
   reviewLesson,
   reviseLesson,
 } from "@/services/customCourseService";
@@ -38,22 +41,30 @@ import { CustomCourseDetail } from "@/types/customCourse";
 import { LessonAiReviewResponse } from "@/types/generationReview";
 
 const STATUS_LABEL: Record<string, string> = {
+  generating: "生成大纲中",
+  failed: "大纲失败",
   draft: "草稿",
   active: "学习中",
   completed: "已完成",
 };
 
 /** 课程状态是状态语义，用 Badge 色调表达 */
-const STATUS_TONES: Record<string, "amber" | "blue" | "green"> = {
+const STATUS_TONES: Record<string, "amber" | "blue" | "green" | "red"> = {
+  generating: "blue",
+  failed: "red",
   draft: "amber",
   active: "blue",
   completed: "green",
 };
 
+/** 大纲 / 讲义后台生成轮询（与后端 GENERATING_TIMEOUT_SECONDS=300 对齐） */
+const OUTLINE_POLL_INTERVAL_MS = 2_500;
+const OUTLINE_POLL_TIMEOUT_MS = 300_000;
+
 /** 404 轮询间隔（毫秒）。 */
 const LESSON_POLL_INTERVAL_MS = 3_000;
-/** 404 轮询次数上限（≈120 秒），覆盖讲义同步生成的最长耗时。 */
-const LESSON_POLL_MAX_ATTEMPTS = 40;
+/** 404 轮询次数上限（≈300 秒），覆盖讲义后台生成的最长耗时。 */
+const LESSON_POLL_MAX_ATTEMPTS = 100;
 
 /**
  * 讲义「内容质检」区块（CHG-026）——**独立于** `LessonPanel`。
@@ -63,8 +74,7 @@ const LESSON_POLL_MAX_ATTEMPTS = 40;
  * 因此这里另走 `GET .../lessons/{day}/ai-review`，并在切 Day 时重拉——
  * 结论是按天挂在讲义行上的，不重拉会串天。
  *
- * ★ **必须与 `LessonPanel` 的同步生成配合**：本区块与 LessonPanel 并行挂载，
- * 而 LessonPanel 的 `GET lessons` 会**同步生成**讲义（10–40 秒）。
+ * ★ **必须与 `LessonPanel` 的后台生成配合**：本区块与 LessonPanel 并行挂载。
  * 首次打开某一天时，讲义行可能还没落库 → 本接口 404。若就此停在
  * 「暂无内容可质检」，用户在这一天生成完之后看到的仍是过期提示
  * （而且不会自己恢复）。因此 404 时做**有界轮询**，等讲义行出现即停止。
@@ -91,6 +101,7 @@ function LessonReviewSection({
   const [reviseError, setReviseError] = useState<string | null>(null);
   /** 404 轮询计数（用 state 而非 ref，否则定时器不会续上） */
   const [pollTick, setPollTick] = useState(0);
+  const [reviewOpen, setReviewOpen] = useState(false);
 
   const load = useCallback(
     async (silent = false) => {
@@ -167,11 +178,23 @@ function LessonReviewSection({
 
   return (
     <section className="rounded-lg border border-line bg-surface p-5">
-      <h2 className="text-lg font-semibold text-ink">🔍 内容质检</h2>
-      <p className="mt-1 mb-3 text-xs text-secondary">
-        由另一家模型审查本日讲义与小测；结论仅供参考，不影响讲义内容，也不影响小测判分与解锁。
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-lg font-semibold text-ink">内容质检</h2>
+        <Button
+          variant="ghost"
+          size="sm"
+          type="button"
+          onClick={() => setReviewOpen((open) => !open)}
+        >
+          {reviewOpen ? "收起" : data?.reviewed_at ? "查看结论" : "检查讲义质量"}
+        </Button>
+      </div>
+      <p className="mt-1 text-xs text-secondary">
+        可选。结论仅供参考，不影响讲义内容，也不影响小测判分与解锁。
       </p>
 
+      {reviewOpen && (
+        <div className="mt-3">
       {loading ? (
         <p className="text-xs text-muted">加载中…</p>
       ) : missing ? (
@@ -208,6 +231,8 @@ function LessonReviewSection({
           collapseCorrectness
         />
       )}
+        </div>
+      )}
     </section>
   );
 }
@@ -225,6 +250,7 @@ export default function CourseBoard({ courseId }: { courseId: number }) {
    * QuizPanel 据此在「读满时长 + 滑到底部」前隐藏题目。
    */
   const [gateMap, setGateMap] = useState<Record<number, ReadingGateState>>({});
+  const outlineElapsed = useElapsedSeconds(detail?.status === "generating");
 
   /** LessonPanel 上报门禁状态；字段全同时跳过，避免每秒一次的无效扩散渲染 */
   const handleGateUpdate = useCallback((day: number, gate: ReadingGateState) => {
@@ -265,6 +291,26 @@ export default function CourseBoard({ courseId }: { courseId: number }) {
   useEffect(() => {
     load();
   }, [load]);
+
+  // 大纲后台生成：静默轮询详情，直到 draft / failed 或超时
+  useEffect(() => {
+    if (detail?.status !== "generating") return;
+    const startedAt = Date.now();
+    const timer = setInterval(() => {
+      if (Date.now() - startedAt > OUTLINE_POLL_TIMEOUT_MS) {
+        clearInterval(timer);
+        return;
+      }
+      void getCourse(courseId)
+        .then((d) => {
+          setDetail(d);
+        })
+        .catch(() => {
+          /* 轮询失败不打断页面 */
+        });
+    }, OUTLINE_POLL_INTERVAL_MS);
+    return () => clearInterval(timer);
+  }, [detail?.status, courseId]);
 
   /** 小测通过后：刷新详情并把选中的天推进到新解锁的 Day。 */
   const handlePassed = useCallback(
@@ -334,7 +380,9 @@ export default function CourseBoard({ courseId }: { courseId: number }) {
               </p>
             </div>
 
-            {detail.status !== "draft" && (
+            {detail.status !== "draft" &&
+              detail.status !== "generating" &&
+              detail.status !== "failed" && (
               <div className="flex min-h-0 flex-1 flex-col overflow-hidden border-t border-line">
                 <OutlineNav
                   days={detail.days}
@@ -379,7 +427,40 @@ export default function CourseBoard({ courseId }: { courseId: number }) {
             </Banner>
           )}
 
-          {detail.status === "draft" ? (
+          {detail.status === "generating" ? (
+            <div className="rounded-lg border border-line bg-surface p-6">
+              <h2 className="text-lg font-semibold text-ink">正在生成大纲</h2>
+              <p className="mt-2 flex items-center gap-2 text-sm text-secondary">
+                <Spinner size="md" />
+                主题「{detail.topic}」的分天大纲正在后台生成，已等待{" "}
+                {formatElapsed(outlineElapsed)}，通常需要 1～2 分钟。
+              </p>
+              <p className="mt-2 text-xs text-muted">
+                可以离开本页，回来后会自动恢复进度。
+              </p>
+            </div>
+          ) : detail.status === "failed" ? (
+            <div className="space-y-3 rounded-lg border border-line bg-surface p-6">
+              <h2 className="text-lg font-semibold text-ink">大纲生成失败</h2>
+              <Banner tone="danger">{detail.error_message || "生成过程出错，请重试。"}</Banner>
+              <Button
+                size="sm"
+                onClick={() => {
+                  void (async () => {
+                    setError(null);
+                    try {
+                      const d = await regenerateOutline(courseId);
+                      setDetail(d);
+                    } catch (err) {
+                      setError(err instanceof Error ? err.message : "重新生成失败");
+                    }
+                  })();
+                }}
+              >
+                重新生成大纲
+              </Button>
+            </div>
+          ) : detail.status === "draft" ? (
             <DraftOutline detail={detail} onChanged={load} />
           ) : (
             <>

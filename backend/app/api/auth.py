@@ -26,19 +26,31 @@ from app.schemas.auth_schema import (
 )
 from app.services.auth_service import AuthError, auth_service
 from app.services.login_throttle import login_throttle
+from app.services.usage_service import usage_service
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 
-def _to_token_response(user: User, token: str) -> TokenResponse:
+def _to_user_response(db: Session, user: User) -> UserResponse:
+    """组装对外用户信息（含本月额度快照）。"""
+    snap = usage_service.snapshot(db, user)
+    return UserResponse(
+        id=user.id,
+        display_name=user.display_name,
+        is_platform_admin=user.is_platform_admin,
+        **snap,
+    )
+
+
+def _to_token_response(db: Session, user: User, token: str) -> TokenResponse:
     """组装登录/注册响应。"""
     return TokenResponse(
         token=token,
         token_type="bearer",
         expires_in=auth_service.token_ttl_seconds(),
-        user=UserResponse.model_validate(user),
+        user=_to_user_response(db, user),
     )
 
 
@@ -59,7 +71,7 @@ async def register(request: RegisterRequest, db: Session = Depends(get_db)) -> T
         logger.exception("注册失败: %s", e)
         raise HTTPException(status_code=500, detail="注册失败，请稍后重试")
 
-    return _to_token_response(user, token)
+    return _to_token_response(db, user, token)
 
 
 @router.post("/login", response_model=TokenResponse)
@@ -99,13 +111,16 @@ async def login(
         raise HTTPException(status_code=code, detail=e.message, headers=headers)
 
     login_throttle.reset(request.username, client_ip)
-    return _to_token_response(user, token)
+    return _to_token_response(db, user, token)
 
 
 @router.get("/me", response_model=UserResponse)
-async def me(user: User = Depends(get_current_user)) -> UserResponse:
-    """获取当前登录用户信息。"""
-    return UserResponse.model_validate(user)
+async def me(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> UserResponse:
+    """获取当前登录用户信息（含本月额度）。"""
+    return _to_user_response(db, user)
 
 
 @router.post("/logout", response_model=LogoutResponse)

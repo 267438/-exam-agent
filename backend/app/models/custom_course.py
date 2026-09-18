@@ -72,7 +72,8 @@ class CustomCourse(Base):
     # llm（无资料）/ materials（创建时带了资料）
     source_mode: Mapped[str] = mapped_column(String(20), nullable=False, default="llm")
 
-    # draft / active / completed
+    # generating / failed / draft / active / completed
+    # generating：大纲 LLM 后台跑；failed：首次大纲失败（可重新生成）
     status: Mapped[str] = mapped_column(
         String(20), nullable=False, default="draft", index=True
     )
@@ -88,6 +89,12 @@ class CustomCourse(Base):
 
     # 大纲原始 JSON，便于追溯
     raw_outline_llm: Mapped[str] = mapped_column(Text, nullable=False, default="")
+
+    # 大纲生成失败原因（status=failed 时给前端看）；成功后清空
+    error_message: Mapped[str] = mapped_column(Text, nullable=False, default="")
+
+    # 大纲 generating 崩溃后超时回收依据（与讲义行同构）
+    generating_started_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
     # ==================== AI 审查结论（CHG-026） ====================
     # 列名一律带 `ai_` 前缀：本表已有「人工审核」语义的字段（如 confirmed_at），

@@ -31,6 +31,9 @@ export const ALLOWED_PREFIXES = [
   "plan",
   "profile",
   "material",
+  "admin",
+  // 首页今日待办只读聚合（CHG-037）
+  "today",
 ] as const;
 
 /** 判断路径首段是否在白名单内。 */

@@ -75,6 +75,29 @@ class AuthService:
         logger.info("新用户注册：%s", user.id)
         return user, token
 
+    def create_by_admin(
+        self,
+        db: Session,
+        username: str,
+        password: str,
+        display_name: str = "",
+        monthly_token_quota: int | None = None,
+    ) -> User:
+        """管理员代开账号，不受 REGISTRATION_OPEN 限制，不能设为管理员。"""
+        repo = UserRepository(db)
+        if repo.exists(username):
+            raise AuthError("username_taken", "该用户名已被占用")
+        user = repo.create(
+            user_id=username,
+            password_hash=hash_password(password),
+            display_name=display_name,
+        )
+        if monthly_token_quota is not None:
+            user.monthly_token_quota = monthly_token_quota
+            repo.save(user)
+        logger.info("管理员开通账号：%s", user.id)
+        return user
+
     def login(
         self,
         db: Session,

@@ -40,6 +40,7 @@ from httpx import Timeout
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
+from app.core.usage_context import QuotaExceededError
 from app.models.ai_learning_generated_day import STATUS_ACTIVE, STATUS_PENDING_REVIEW
 from app.prompts.generation_review_prompt import (
     DAY_CONTENT_REVIEW_PROMPT,
@@ -249,6 +250,8 @@ def _call_review_llm(system_prompt: str, user_prompt: str) -> dict:
             json_mode=True,
         )
     except Exception as e:  # noqa: BLE001
+        if isinstance(e, QuotaExceededError):
+            raise
         if _is_json_mode_unsupported(e):
             logger.warning("审查模型不支持 JSON Output，降级为文本模式重试一次")
             return _call_review_llm_text(client, messages)
@@ -274,6 +277,8 @@ def _call_review_llm_text(client: LLMService, messages: list[dict]) -> dict:
             messages, temperature=0.2, max_tokens=REVIEW_JSON_MAX_TOKENS
         )
     except Exception as e:  # noqa: BLE001
+        if isinstance(e, QuotaExceededError):
+            raise
         logger.warning(
             "审查模型文本模式调用失败（model=%s）: %s", settings.review_llm_model_name, e
         )

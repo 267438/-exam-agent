@@ -20,7 +20,9 @@ class CourseCreateRequest(BaseModel):
 
     topic: str = Field(..., min_length=1, max_length=200)
     level: str | None = None
-    target_days: int | None = Field(default=None, ge=3, le=14)
+    # ⚠️ le 与 custom_course_constants 的 MAX_TARGET_DAYS 保持一致（常量无法内联进 Field）；
+    # 该上限只约束用户显式填写的天数，模型自选上限另见 MAX_DAYS。
+    target_days: int | None = Field(default=None, ge=3, le=30)
     daily_minutes: int | None = Field(default=None, ge=10, le=480)
     # 选填自由文本：课程描述 / 自我身份。
     # ⚠️ max_length 与 custom_course_constants 的 DESCRIPTION_MAX_LEN /

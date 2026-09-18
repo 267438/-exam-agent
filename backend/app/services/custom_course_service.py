@@ -3,8 +3,8 @@
 
 职责边界：
 - 不直接调用 LLM 之外的 IO；所有落库经 repository。
-- 生成类操作先调 LLM、后落库；失败不留脏草稿。
-- 小测判分**不**写 ``wrong_questions``（本模块与平台课刻意区分）。
+- 生成类操作先落占位再调 LLM（大纲 / 讲义均可后台跑）；失败记 failed，不丢已有草稿。
+- 小测判分把答错题写入 ``wrong_questions``（``module=自定义课程``）；落库失败不推翻判分返回。
 - 流式问答：``prepare_ask`` 返回纯数据 dict，API 关闭 Session 后再迭代生成器。
 """
 
@@ -18,6 +18,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
+from app.core.usage_context import QuotaExceededError
 from app.models.custom_course import (
     CustomCourse,
     CustomCourseChunk,
@@ -27,6 +28,7 @@ from app.models.custom_course import (
 from app.prompts.custom_course_lesson_prompt import LESSON_PROMPT
 from app.prompts.custom_course_outline_prompt import OUTLINE_PROMPT
 from app.repositories.custom_course_repository import CustomCourseRepository
+from app.repositories.wrong_question_repository import WrongQuestionRepository
 from app.services.custom_course_chunker import chunk_lesson, chunk_material
 from app.services.custom_course_constants import (
     DEFAULT_DAILY_MINUTES,
@@ -35,6 +37,7 @@ from app.services.custom_course_constants import (
     LESSON_FAILED,
     LESSON_GENERATING,
     LESSON_MATERIAL_BUDGET,
+    LESSON_NOT_GENERATED,
     LESSON_READY,
     OUTLINE_MATERIAL_BUDGET,
     PASS_SCORE,
@@ -44,6 +47,9 @@ from app.services.custom_course_constants import (
     STATUS_ACTIVE,
     STATUS_COMPLETED,
     STATUS_DRAFT,
+    STATUS_FAILED,
+    STATUS_GENERATING,
+    WRONG_QUESTION_MODULE,
 )
 from app.services import custom_course_llm
 from app.services.custom_course_errors import (
@@ -62,6 +68,7 @@ from app.services.custom_course_validate import (
 )
 from app.services.generation_revision_prompt import render_revision_instruction
 from app.services.generation_review_service import review_config_projection
+from app.services.usage_service import usage_service
 
 logger = logging.getLogger(__name__)
 
@@ -165,7 +172,10 @@ class CustomCourseService:
         口径与 ``get_or_create_lesson`` 的讲义生成保持一致。
         """
         try:
+            usage_service.assert_current_quota()
             return custom_course_llm.complete_json(system, topic, temperature=0.3)
+        except QuotaExceededError:
+            raise
         except Exception as e:  # noqa: BLE001
             if isinstance(e, CustomCourseError):
                 raise
@@ -233,6 +243,7 @@ class CustomCourseService:
                 {"index": i, "question": q.get("question", ""), "options": q.get("options", [])}
                 for i, q in enumerate(row.quiz or [], start=1)
             ],
+            "error_message": row.error_message or "",
             **review_config_projection(),
         }
 
@@ -250,11 +261,14 @@ class CustomCourseService:
 
     # ==================== 课程生命周期 ====================
 
-    def create_course(self, db: Session, user_id: str, payload) -> CustomCourse:
+    def create_course(
+        self, db: Session, user_id: str, payload, *, run_llm: bool = True
+    ) -> CustomCourse:
         """
-        创建课程并生成大纲（status=draft）。
+        创建课程占位行（status=generating）。
 
-        先调 LLM 生成大纲，**成功后才落库**；失败则不留草稿行。
+        默认 ``run_llm=True``（单测 / 同步路径）：占位后立刻填大纲 → draft。
+        API 走 ``run_llm=False``，由后台任务调用 ``fill_outline``。
         """
         validate_create_payload(payload)
 
@@ -264,40 +278,26 @@ class CustomCourseService:
         # 选填自由文本：先收敛（None → ""），再同时供 prompt 与落库使用（见 _text_or_empty）
         description = self._text_or_empty(getattr(payload, "description", None))
         learner_identity = self._text_or_empty(getattr(payload, "learner_identity", None))
-
-        # 大纲阶段在内存中切块，用于构造资料节选
-        memory_blocks: list[str] = []
-        for m in materials:
-            for b in chunk_material(m.name, m.text):
-                memory_blocks.append(b["content"])
-
-        raw, outline = self._generate_outline(
-            topic=getattr(payload, "topic", "").strip(),
-            level=getattr(payload, "level", None),
-            target_days=getattr(payload, "target_days", None),
-            daily_minutes=getattr(payload, "daily_minutes", None),
-            description=description,
-            learner_identity=learner_identity,
-            source_mode=source_mode,
-            material_blocks=memory_blocks,
-        )
+        topic = getattr(payload, "topic", "").strip()
 
         repo = CustomCourseRepository(db)
         row = CustomCourse(
             user_id=user_id,
-            topic=getattr(payload, "topic", "").strip(),
-            title=outline["title"],
+            topic=topic,
+            title=topic[:200] or "未命名课程",
             level=getattr(payload, "level", None) or DEFAULT_LEVEL,
             target_days=getattr(payload, "target_days", None),
             daily_minutes=getattr(payload, "daily_minutes", None),
             description=description,
             learner_identity=learner_identity,
             source_mode=source_mode,
-            status=STATUS_DRAFT,
-            outline=outline,
-            assumptions=outline.get("assumptions") or [],
-            follow_up_question=outline.get("follow_up_question") or "",
-            raw_outline_llm=json.dumps(raw, ensure_ascii=False),
+            status=STATUS_GENERATING,
+            outline={},
+            assumptions=[],
+            follow_up_question="",
+            raw_outline_llm="",
+            error_message="",
+            generating_started_at=datetime.utcnow(),
             confirmed_at=None,
         )
         try:
@@ -338,39 +338,114 @@ class CustomCourseService:
         except Exception:
             db.rollback()
             raise
+        if run_llm:
+            self.fill_outline(db, user_id, row.id)
+            db.refresh(row)
         return row
 
-    def regenerate_outline(self, db: Session, user_id: str, course_id: int) -> CustomCourse:
-        """重新生成大纲（仅 draft）。失败保留旧大纲。"""
+    def begin_regenerate_outline(self, db: Session, user_id: str, course_id: int) -> CustomCourse:
+        """把草稿/失败课标记为 generating，供后台 ``fill_outline``。不调 LLM。"""
         course = self._require_course(db, user_id, course_id)
-        if course.status != STATUS_DRAFT:
+        if course.status == STATUS_GENERATING and not self._is_course_stale(course):
+            raise conflict("正在生成大纲", code="generating")
+        if course.status not in (STATUS_DRAFT, STATUS_FAILED, STATUS_GENERATING):
             raise conflict("课程已确认，不能重新生成大纲")
+        course.status = STATUS_GENERATING
+        course.error_message = ""
+        course.generating_started_at = datetime.utcnow()
+        CustomCourseRepository(db).save_course(course)
+        return course
+
+    def fill_outline(
+        self, db: Session, user_id: str, course_id: int, *, user_prompt: str | None = None
+    ) -> CustomCourse:
+        """
+        为 ``generating`` 的课程调用 LLM 填大纲。
+
+        成功 → ``draft``。失败：若已有旧大纲则恢复 ``draft``，否则 ``failed``。
+        """
+        course = self._require_course(db, user_id, course_id)
+        if course.status == STATUS_DRAFT and (course.outline or {}).get("days"):
+            return course
+        if course.status not in (STATUS_GENERATING, STATUS_FAILED):
+            raise conflict("当前状态不能生成大纲")
 
         repo = CustomCourseRepository(db)
+        had_outline = bool((course.outline or {}).get("days"))
         materials = repo.list_materials(user_id, course_id)
-        raw, outline = self._generate_outline(
-            topic=course.topic,
-            level=course.level,
-            target_days=course.target_days,
-            daily_minutes=course.daily_minutes,
-            # 回放已存的选填文本，否则重新生成会把用户填的说明丢掉
-            description=course.description or "",
-            learner_identity=course.learner_identity or "",
-            source_mode=course.source_mode,
-            material_blocks=self._material_blocks(materials),
-        )
+        try:
+            raw, outline = self._generate_outline(
+                topic=course.topic,
+                level=course.level,
+                target_days=course.target_days,
+                daily_minutes=course.daily_minutes,
+                description=course.description or "",
+                learner_identity=course.learner_identity or "",
+                source_mode=course.source_mode,
+                material_blocks=self._material_blocks(materials),
+                user_prompt=user_prompt,
+            )
+        except QuotaExceededError as e:
+            self._fail_or_restore_outline(repo, course, had_outline, str(e))
+            raise
+        except Exception as e:  # noqa: BLE001
+            self._fail_or_restore_outline(repo, course, had_outline, str(e))
+            if isinstance(e, CustomCourseError):
+                raise
+            raise llm_failed(str(e)) from e
 
         course.title = outline["title"]
         course.outline = outline
         course.assumptions = outline.get("assumptions") or []
         course.follow_up_question = outline.get("follow_up_question") or ""
         course.raw_outline_llm = json.dumps(raw, ensure_ascii=False)
-        # 大纲被整体重写 → 旧审查结论立即失效（CHG-026），清完前端清单会消失
+        course.status = STATUS_DRAFT
+        course.error_message = ""
+        course.generating_started_at = None
+        # 大纲被整体重写 → 旧审查结论立即失效（CHG-026）
         course.outline_ai_review = {}
         course.outline_ai_reviewed_at = None
         course.outline_ai_review_model = ""
         repo.save_course(course)
         return course
+
+    @staticmethod
+    def _fail_or_restore_outline(
+        repo: CustomCourseRepository,
+        course: CustomCourse,
+        had_outline: bool,
+        message: str,
+    ) -> None:
+        """大纲 LLM 失败：有旧稿则回到 draft，否则记 failed。"""
+        course.error_message = message
+        course.generating_started_at = None
+        course.status = STATUS_DRAFT if had_outline else STATUS_FAILED
+        repo.save_course(course)
+
+    def mark_outline_failed(
+        self, db: Session, user_id: str, course_id: int, message: str
+    ) -> None:
+        """后台任务在调 LLM 前额度不足时，把 generating 行收成 failed/draft。"""
+        course = self._require_course(db, user_id, course_id)
+        if course.status != STATUS_GENERATING:
+            return
+        had_outline = bool((course.outline or {}).get("days"))
+        self._fail_or_restore_outline(
+            CustomCourseRepository(db), course, had_outline, message
+        )
+
+    @staticmethod
+    def _is_course_stale(course: CustomCourse) -> bool:
+        """课程大纲 ``generating`` 是否已超时（崩溃残留）。"""
+        started = course.generating_started_at
+        if started is None:
+            return True
+        return (datetime.utcnow() - started).total_seconds() > GENERATING_TIMEOUT_SECONDS
+
+    def regenerate_outline(self, db: Session, user_id: str, course_id: int) -> CustomCourse:
+        """重新生成大纲（仅 draft / failed）。失败保留旧大纲。同步路径供单测。"""
+        self.begin_regenerate_outline(db, user_id, course_id)
+        return self.fill_outline(db, user_id, course_id)
 
     def revise_outline(self, db: Session, user_id: str, course_id: int) -> CustomCourse:
         """
@@ -420,8 +495,12 @@ class CustomCourseService:
         return course
 
     def confirm(self, db: Session, user_id: str, course_id: int) -> CustomCourse:
-        """确认开课（draft → active）。不预生成 Day 1 讲义。"""
+        """确认开课（draft → active）。Day 1 预生成由 API 层挂 BackgroundTasks。"""
         course = self._require_course(db, user_id, course_id)
+        if course.status == STATUS_GENERATING:
+            raise conflict("大纲仍在生成，请稍候", code="generating")
+        if course.status == STATUS_FAILED:
+            raise conflict("大纲生成失败，请重新生成后再确认", code="failed")
         if course.status != STATUS_DRAFT:
             raise conflict("课程已确认")
         # 防脏数据：再跑一遍大纲校验
@@ -465,6 +544,7 @@ class CustomCourseService:
                 else ""
             ),
             "outline_ai_review_model": course.outline_ai_review_model or "",
+            "error_message": course.error_message or "",
             **review_config_projection(),
             **derived,
         }
@@ -540,16 +620,12 @@ class CustomCourseService:
             },
         )
 
-    def get_or_create_lesson(
+    def _require_unlocked_lesson_context(
         self, db: Session, user_id: str, course_id: int, day: int
-    ) -> dict:
-        """
-        读或同步生成某天讲义。返回的 quiz **不含答案**。
-
-        锁定期（``day > current_day``）与越界天一律 404。
-        """
+    ) -> tuple[CustomCourse, CustomCourseRepository]:
+        """门控：须已确认、天已解锁。返回 (course, repo)。"""
         course = self._require_course(db, user_id, course_id)
-        if course.status == STATUS_DRAFT:
+        if course.status in (STATUS_DRAFT, STATUS_GENERATING, STATUS_FAILED):
             raise conflict("请先确认大纲")
 
         total = int((course.outline or {}).get("total_days") or 0)
@@ -557,32 +633,121 @@ class CustomCourseService:
             raise not_found()
 
         repo = CustomCourseRepository(db)
-        derived = derive_progress(course.outline or {}, repo.list_progress(user_id, course_id), course.status)
+        derived = derive_progress(
+            course.outline or {}, repo.list_progress(user_id, course_id), course.status
+        )
         if day > derived["current_day"]:
             raise not_found()
+        return course, repo
 
+    def get_lesson(self, db: Session, user_id: str, course_id: int, day: int) -> dict:
+        """只读取某天讲义，**绝不**调用 LLM。
+
+        无行 → 404 ``not_generated``；generating 未超时 → 409 ``generating``。
+        """
+        course, repo = self._require_unlocked_lesson_context(db, user_id, course_id, day)
         row = repo.get_lesson(user_id, course_id, day)
-
-        # 已有 ready：直接返回并确保进度行存在
-        if row is not None and row.status == LESSON_READY:
+        if row is None:
+            raise CustomCourseError("讲义尚未生成", status_code=404, code="not_generated")
+        if row.status == LESSON_READY:
             self._ensure_progress_row(db, user_id, course_id, day, studied=True)
             return self._lesson_view(course, row)
+        if row.status == LESSON_GENERATING and not self._is_stale(row):
+            raise conflict("正在生成当天讲义", code="generating")
+        return self._lesson_view(course, row)
 
-        # 已有 generating 且未超时：提示轮询
+    def get_lesson_status(self, db: Session, user_id: str, course_id: int, day: int) -> str:
+        """
+        **只读**取某天讲义的状态（首页聚合专用）。
+
+        与 ``get_lesson`` 的关键区别：``get_lesson`` 在讲义 ready 时会调
+        ``_ensure_progress_row(..., studied=True)`` 写 ``studied_at``，并且会因门控
+        抛 404 / 409。聚合场景只需要「状态」这一个事实，因此这里只 SELECT，
+        **不写库、不抛异常、不调 LLM**。
+
+        Args:
+            db: 数据库会话。
+            user_id: 当前用户。
+            course_id: 课程 ID。
+            day: 目标天数。
+
+        Returns:
+            ``ready`` / ``generating`` / ``failed``；查无讲义行（尚未生成）时返回
+            ``LESSON_NOT_GENERATED``。
+        """
+        row = CustomCourseRepository(db).get_lesson(user_id, course_id, day)
+        if row is None:
+            return LESSON_NOT_GENERATED
+        return row.status
+
+    def start_lesson_generation(
+        self, db: Session, user_id: str, course_id: int, day: int
+    ) -> dict:
+        """占位 generating，不调 LLM。已 ready 则直接返回。"""
+        course, repo = self._require_unlocked_lesson_context(db, user_id, course_id, day)
+        row = self._claim_lesson_row(db, repo, course, course_id, user_id, day)
+        if row.status == LESSON_READY:
+            return self._lesson_view(course, row)
+        return self._lesson_view(course, row)
+
+    def complete_claimed_lesson(
+        self, db: Session, user_id: str, course_id: int, day: int
+    ) -> dict | None:
+        """后台：对已占位的 generating 行跑 LLM。行不存在 / 已 ready 则早退。"""
+        course, repo = self._require_unlocked_lesson_context(db, user_id, course_id, day)
+        row = repo.get_lesson(user_id, course_id, day)
+        if row is None or row.status == LESSON_READY:
+            return None
+        if row.status != LESSON_GENERATING:
+            return None
+        return self._complete_lesson_generation(db, course, row)
+
+    def get_or_create_lesson(
+        self, db: Session, user_id: str, course_id: int, day: int
+    ) -> dict:
+        """
+        读或同步生成某天讲义。返回的 quiz **不含答案**。
+
+        锁定期（``day > current_day``）与越界天一律 404。
+        供单测与后台预生成；HTTP GET 改走 ``get_lesson``。
+        """
+        course, repo = self._require_unlocked_lesson_context(db, user_id, course_id, day)
+        row = self._claim_lesson_row(db, repo, course, course_id, user_id, day)
+        if row.status == LESSON_READY:
+            return self._lesson_view(course, row)
+        return self._complete_lesson_generation(db, course, row)
+
+    def _claim_lesson_row(
+        self,
+        db: Session,
+        repo: CustomCourseRepository,
+        course: CustomCourse,
+        course_id: int,
+        user_id: str,
+        day: int,
+    ) -> CustomCourseLesson:
+        """取得 ready 行，或占位 generating。他人正在生成则 409。"""
+        row = repo.get_lesson(user_id, course_id, day)
+
+        if row is not None and row.status == LESSON_READY:
+            self._ensure_progress_row(db, user_id, course_id, day, studied=True)
+            return row
+
+        usage_service.assert_current_quota()
+
         if row is not None and row.status == LESSON_GENERATING:
             if not self._is_stale(row):
                 raise conflict("正在生成当天讲义", code="generating")
-            # 超时残留：接管重试
             row.status = LESSON_GENERATING
             row.generating_started_at = datetime.utcnow()
             row.error_message = ""
-            # 内容即将被重写 → 旧审查结论立即失效（不等生成成功）
             self._clear_lesson_ai_review(row)
             repo.save_lesson(row)
+            return row
 
         if row is None:
             try:
-                row = repo.add_lesson(
+                return repo.add_lesson(
                     CustomCourseLesson(
                         course_id=course_id,
                         user_id=user_id,
@@ -597,14 +762,13 @@ class CustomCourseService:
                     )
                 )
             except IntegrityError:
-                # 并发插入：回滚后重读，按 ready / generating / failed 分流
                 db.rollback()
                 row = repo.get_lesson(user_id, course_id, day)
                 if row is None:
                     raise llm_failed("讲义生成失败，请重试")
                 if row.status == LESSON_READY:
                     self._ensure_progress_row(db, user_id, course_id, day, studied=True)
-                    return self._lesson_view(course, row)
+                    return row
                 if row.status == LESSON_GENERATING and not self._is_stale(row):
                     raise conflict("正在生成当天讲义", code="generating")
                 row.status = LESSON_GENERATING
@@ -612,21 +776,31 @@ class CustomCourseService:
                 row.error_message = ""
                 self._clear_lesson_ai_review(row)
                 repo.save_lesson(row)
-        elif row.status == LESSON_FAILED:
-            row.status = LESSON_GENERATING
-            row.generating_started_at = datetime.utcnow()
-            row.error_message = ""
-            self._clear_lesson_ai_review(row)
-            repo.save_lesson(row)
+                return row
 
-        # 生成讲义（system prompt 构造已抽为 _render_lesson_prompt，与「按意见修订」共用）
-        system = self._render_lesson_prompt(db, course, day)
+        row.status = LESSON_GENERATING
+        row.generating_started_at = datetime.utcnow()
+        row.error_message = ""
+        self._clear_lesson_ai_review(row)
+        repo.save_lesson(row)
+        return row
 
+    def _complete_lesson_generation(
+        self, db: Session, course: CustomCourse, row: CustomCourseLesson
+    ) -> dict:
+        """假定 row 已是 generating，调用 LLM 写成 ready。"""
+        repo = CustomCourseRepository(db)
+        system = self._render_lesson_prompt(db, course, row.day)
         try:
             raw = custom_course_llm.complete_json(
-                system, f"请生成第 {day} 天的讲义", temperature=0.3
+                system, f"请生成第 {row.day} 天的讲义", temperature=0.3
             )
             normalized = normalize_lesson(raw)
+        except QuotaExceededError:
+            row.status = LESSON_FAILED
+            row.error_message = "额度不足"
+            repo.save_lesson(row)
+            raise
         except Exception as e:  # noqa: BLE001
             row.status = LESSON_FAILED
             row.error_message = str(e)
@@ -642,16 +816,13 @@ class CustomCourseService:
         row.raw_llm_output = json.dumps(raw, ensure_ascii=False)
         row.error_message = ""
         row.generating_started_at = None
-        # 防御性再清一次：正常路径在「进入 generating」处已清过，
-        # 但这里是「新正文落库」的最后一道关口，漏清即出现「旧意见配新讲义」。
         self._clear_lesson_ai_review(row)
         repo.save_lesson(row)
 
-        # 切块入库并失效检索桶
         chunk_rows = [
             CustomCourseChunk(
-                course_id=course_id,
-                user_id=user_id,
+                course_id=course.id,
+                user_id=course.user_id,
                 origin=b["origin"],
                 day=b["day"],
                 section_type=b["section_type"],
@@ -661,12 +832,12 @@ class CustomCourseService:
                 anchor=b["anchor"],
                 char_count=len(b["content"]),
             )
-            for b in chunk_lesson(day, row.lesson_markdown, row.quiz)
+            for b in chunk_lesson(row.day, row.lesson_markdown, row.quiz)
         ]
-        repo.upsert_chunks(user_id, course_id, chunk_rows)
-        custom_course_retriever.invalidate(user_id, course_id)
+        repo.upsert_chunks(course.user_id, course.id, chunk_rows)
+        custom_course_retriever.invalidate(course.user_id, course.id)
 
-        self._ensure_progress_row(db, user_id, course_id, day, studied=True)
+        self._ensure_progress_row(db, course.user_id, course.id, row.day, studied=True)
         return self._lesson_view(course, row)
 
     @staticmethod
@@ -729,8 +900,11 @@ class CustomCourseService:
         user_prompt = render_revision_instruction(payload, review)
 
         try:
+            usage_service.assert_current_quota()
             raw = custom_course_llm.complete_json(system, user_prompt, temperature=0.3)
             normalized = normalize_lesson(raw)
+        except QuotaExceededError:
+            raise
         except Exception as e:  # noqa: BLE001
             # 失败不落库：旧稿保留，用户可重试
             if isinstance(e, CustomCourseError):
@@ -819,7 +993,7 @@ class CustomCourseService:
         """
         判分并落进度。``passed = score >= PASS_SCORE``（2/3）。
 
-        - 不写 ``wrong_questions``；
+        - 答错题写入 ``wrong_questions``（``module=自定义课程``）；落库失败不推翻本次判分；
         - 已通过的天的 ``passed`` 不回退（避免 completed 后成绩回退）；
         - 最后一天通过 → 课程 ``completed``。
         """
@@ -884,6 +1058,20 @@ class CustomCourseService:
             course.status = STATUS_COMPLETED
             repo.save_course(course)
 
+        try:
+            self._persist_wrong_answers(
+                db,
+                user_id,
+                course_id,
+                day,
+                row.quiz or [],
+                given_by_index,
+                items,
+            )
+        except Exception as e:  # noqa: BLE001
+            db.rollback()
+            logger.exception("自定义课错题落库失败（判分结果仍返回）: %s", e)
+
         refreshed = derive_progress(
             course.outline or {}, repo.list_progress(user_id, course_id), course.status
         )
@@ -897,6 +1085,54 @@ class CustomCourseService:
             "current_day": refreshed["current_day"],
             "max_unlocked_day": refreshed["max_unlocked_day"],
         }
+
+    @staticmethod
+    def _persist_wrong_answers(
+        db: Session,
+        user_id: str,
+        course_id: int,
+        day: int,
+        quiz: list,
+        given_by_index: dict[int, str],
+        items: list[dict],
+    ) -> int:
+        """把判错的小测题写入错题本。返回写入条数。落库失败由调用方捕获。"""
+        repo = WrongQuestionRepository(db)
+        written = 0
+        for item in items:
+            if item.get("correct"):
+                continue
+            idx = int(item.get("question_index") or 0)
+            question = next(
+                (q for i, q in enumerate(quiz, start=1) if i == idx),
+                None,
+            )
+            if not question:
+                continue
+            repo.create(
+                {
+                    "question": str(question.get("question") or ""),
+                    "user_answer": given_by_index.get(idx, ""),
+                    "correct_answer": str(item.get("answer") or ""),
+                    "module": WRONG_QUESTION_MODULE,
+                    "error_reason": "知识点不熟",
+                    "analysis": str(item.get("explanation") or ""),
+                    "avoidance_tip": str(item.get("explanation") or ""),
+                    "correct_method": str(item.get("explanation") or ""),
+                    "knowledge_point": f"Day {day}",
+                    "secondary_error_reasons": [],
+                    "similar_training": {
+                        "course_id": course_id,
+                        "day": day,
+                        "source": "自定义课程小测",
+                    },
+                    "next_review_date": None,
+                    "mastery_level": 0,
+                    "user_id": user_id,
+                }
+            )
+            written += 1
+        return written
 
     # ==================== 问答 ====================
 

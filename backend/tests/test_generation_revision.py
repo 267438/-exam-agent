@@ -4,7 +4,7 @@
 | 部分 | 覆盖 |
 |---|---|
 | 纯函数 | ``render_revision_instruction``：原文注入、issues 渲染、suggestion 为空不编造、缺 target 跳过、非 dict 条目跳过、issues 全空占位、含 "JSON" 字样、severity 缺省 medium、category 为空时 head 无 ``/category`` 段、review 非 dict 防御 |
-| 数据库副本 | ``revise_outline``：修订成功清审查三列 / 未审查 400 / 非 draft 409 / LLM 失败 502 且不落库；``revise_lesson``：修订成功清审查三列 + 重置小测进度（studied_at 保留）+ 重建 chunk / 非 ready 409 / 未审查 400 / 失败 502 不落库；``revise_day_content``：pending_review 修订成功（reviewed_at 不变）/ active 修订撤下已物化 chunk / 失败恢复原稿 / day 锁定 409 / 无记录 404 / 未审查 400 |
+| 数据库副本 | ``revise_outline``：修订成功清审查三列 / 未审查 400 / 非 draft 409 / LLM 失败 502 且不落库；``revise_lesson``：修订成功清审查三列 + 重置小测进度（studied_at 保留）+ 重建 chunk / 非 ready 409 / 未审查 400 / 失败 502 不落库；``regenerate_lesson``：当前天成功清审查 + 重置小测（studied_at 保留）/ 非当前天 409 / 非 ready 409 / 失败 502 不落库 / completed 收回 active；``revise_day_content``：pending_review 修订成功（reviewed_at 不变）/ active 修订撤下已物化 chunk / 失败恢复原稿 / day 锁定 409 / 无记录 404 / 未审查 400 |
 
 ⚠️ 全程**不调用真实 LLM**（大纲/讲义修订替换 ``custom_course_llm.complete_json`` 模块属性，
 Day 修订替换 ``ai_learning_service.complete_json`` 模块级名字——两个桩注入点刻意不同，
@@ -203,10 +203,27 @@ def make_stub_llm(calls: list):
 def make_boom_stub():
     """构造抛异常桩：模拟主模型调用失败。"""
 
-    def boom(system, user_prompt, temperature=0.3, retries=1):
+    def boom(system, user_prompt, temperature=0.3, retries=1, **_kwargs):
         raise RuntimeError("桩模拟 LLM 故障")
 
     return boom
+
+
+def regenerated_lesson_payload() -> dict:
+    """桩返回的「整单重生成讲义」，与修订版正文刻意不同。"""
+    return lesson_payload(answer_of_q2="C", question_prefix="重生成题干", body="整单重生成的正文")
+
+
+def make_regen_stub(calls: list):
+    """整单重生成桩：user_prompt 必须是首次生成口径，不得回喂审查意见。"""
+
+    def fake_complete_json(system, user_prompt, temperature=0.3, retries=1, **_kwargs):
+        calls.append({"system": system, "user_prompt": user_prompt})
+        assert "请生成第" in user_prompt, "整单重生成应走首次生成 user prompt"
+        assert "审查" not in user_prompt, "整单重生成不得回喂审查意见"
+        return regenerated_lesson_payload()
+
+    return fake_complete_json
 
 
 def outline_payload() -> dict:
@@ -679,6 +696,117 @@ def test_revise_lesson_db(db) -> None:
     )
 
 
+def test_regenerate_lesson_db(db) -> None:
+    """整单重生成：当前天成功 / 非当前天 409 / 非 ready 409 / 失败不落库 / completed 收回 active。"""
+    print("\n--- 讲义整单重生成（regenerate_lesson）---")
+    repo = CustomCourseRepository(db)
+    original_complete = custom_course_llm.complete_json
+    calls: list[dict] = []
+
+    course = make_course(db, USER_A, "active")
+    lesson = make_lesson(db, course, day=1, status="ready")
+    set_lesson_review(lesson)
+    db.commit()
+    # passed 必须为 False：一旦通过 Day 1，current_day 变成 2，就不能重生成本日。
+    repo.upsert_progress(
+        {
+            "user_id": USER_A,
+            "course_id": course.id,
+            "day": 1,
+            "quiz_score": 2,
+            "quiz_total": 3,
+            "quiz_taken": True,
+            "passed": False,
+            "answers": [{"question_index": 1, "answer": "A"}],
+            "studied_at": STUDIED_AT,
+        }
+    )
+
+    custom_course_llm.complete_json = make_regen_stub(calls)
+    try:
+        view = custom_course_service.regenerate_lesson(db, USER_A, course.id, 1)
+    finally:
+        custom_course_llm.complete_json = original_complete
+
+    check("学习视图已换成重生成正文", "整单重生成的正文" in view["lesson_markdown"])
+    check("未回喂审查意见（桩内已断言）", len(calls) == 1, 1, len(calls))
+
+    db.expire_all()
+    row = db.query(CustomCourseLesson).filter(CustomCourseLesson.id == lesson.id).one()
+    check(
+        "讲义三件套已更新",
+        "整单重生成的正文" in row.lesson_markdown
+        and row.knowledge_points == ["新要点"]
+        and row.quiz[1]["answer"] == "C",
+    )
+    check("审查结论被清空", (row.ai_review or {}) == {}, {}, row.ai_review)
+    progress = repo.get_progress_day(USER_A, course.id, 1)
+    check("进度重置：quiz_taken=False", progress.quiz_taken is False, False, progress.quiz_taken)
+    check("进度重置：passed=False", progress.passed is False, False, progress.passed)
+    check("★ studied_at 保留", progress.studied_at == STUDIED_AT, STUDIED_AT, progress.studied_at)
+
+    # --- 非当前天：Day 1 已通过 → current_day=2，不能重生成 Day 1 ---
+    later = make_course(db, USER_A, "active")
+    make_lesson(db, later, day=1, status="ready")
+    repo.upsert_progress(
+        {
+            "user_id": USER_A,
+            "course_id": later.id,
+            "day": 1,
+            "quiz_score": 2,
+            "quiz_total": 3,
+            "quiz_taken": True,
+            "passed": True,
+            "answers": [],
+            "studied_at": STUDIED_AT,
+        }
+    )
+    try:
+        custom_course_service.regenerate_lesson(db, USER_A, later.id, 1)
+        check("非当前天 → 409", False, 409, "未抛错")
+    except CustomCourseError as e:
+        check("非当前天 → 409", e.status_code == 409, 409, e.status_code)
+        check('code = "not_current_day"', e.code == "not_current_day", "not_current_day", e.code)
+
+    # --- generating → 409 ---
+    gen_course = make_course(db, USER_A, "active")
+    make_lesson(db, gen_course, day=1, status="generating")
+    try:
+        custom_course_service.regenerate_lesson(db, USER_A, gen_course.id, 1)
+        check("generating 讲义 → 409", False, 409, "未抛错")
+    except CustomCourseError as e:
+        check("generating 讲义 → 409", e.status_code == 409, 409, e.status_code)
+        check('code = "not_ready"', e.code == "not_ready", "not_ready", e.code)
+
+    # --- LLM 失败 → 502 且旧稿保留 ---
+    fail_course = make_course(db, USER_A, "active")
+    fail_lesson = make_lesson(db, fail_course, day=1, status="ready")
+    before_md = fail_lesson.lesson_markdown
+    custom_course_llm.complete_json = make_boom_stub()
+    try:
+        custom_course_service.regenerate_lesson(db, USER_A, fail_course.id, 1)
+        check("LLM 失败 → 502", False, 502, "未抛错")
+    except CustomCourseError as e:
+        check("LLM 失败 → 502", e.status_code == 502, 502, e.status_code)
+    finally:
+        custom_course_llm.complete_json = original_complete
+    db.expire_all()
+    row = db.query(CustomCourseLesson).filter(CustomCourseLesson.id == fail_lesson.id).one()
+    check("失败不落库（旧讲义保留）", row.lesson_markdown == before_md, before_md, row.lesson_markdown)
+
+    # --- completed 课程重生成最后一天 → 收回 active ---
+    done = make_course(db, USER_A, "completed")
+    make_lesson(db, done, day=3, status="ready")
+    custom_course_llm.complete_json = make_regen_stub([])
+    try:
+        custom_course_service.regenerate_lesson(db, USER_A, done.id, 3)
+    finally:
+        custom_course_llm.complete_json = original_complete
+    db.expire_all()
+    done_row = db.query(CustomCourse).filter(CustomCourse.id == done.id).one()
+    check("completed 收回 active", done_row.status == "active", "active", done_row.status)
+
+
 # ==================== 数据库副本用例：Day 内容 ====================
 
 
@@ -865,6 +993,7 @@ def main() -> int:
             seed_users(db)
             test_revise_outline_db(db)
             test_revise_lesson_db(db)
+            test_regenerate_lesson_db(db)
             test_revise_day_db(db)
         finally:
             db.close()

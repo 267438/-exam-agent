@@ -155,6 +155,30 @@ class CustomCourseRepository:
             query = query.filter(CustomCourseChunk.section_type.in_(section_types))
         return query.order_by(CustomCourseChunk.id).all()
 
+    def get_chunks_by_anchors(
+        self,
+        user_id: str,
+        course_id: int,
+        anchors: list[str],
+    ) -> list[CustomCourseChunk]:
+        """
+        按 anchor 精确取本课 chunk（讲义「按图索骥」，见资料地图规格 §3.4）。
+
+        ★ 属主条件必须同时带 ``course_id`` + ``user_id``；返回顺序不保证，
+        调用方需按自己的 refs 顺序重排。
+        """
+        if not anchors:
+            return []
+        return (
+            self.db.query(CustomCourseChunk)
+            .filter(
+                CustomCourseChunk.course_id == course_id,
+                CustomCourseChunk.user_id == user_id,
+                CustomCourseChunk.anchor.in_(anchors),
+            )
+            .all()
+        )
+
     def chunk_signature(self, user_id: str, course_id: int) -> tuple:
         """
         本课 chunk 的版本签名 ``(行数, 最大 id, 最大 created_at)``。

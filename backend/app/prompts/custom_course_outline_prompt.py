@@ -28,7 +28,7 @@ OUTLINE_PROMPT = """你是课程设计专家，负责为一个**自定义学习�
 2. JSON 字段：
    - `title`：课程名（不超过 40 字）
    - `total_days`：总天数（整数）
-   - `days`：数组，每项 `{ "day": 1, "title": "...", "objectives": ["..."], "estimated_minutes": 45 }`
+   - `days`：数组，每项 `{ "day": 1, "title": "...", "objectives": ["..."], "estimated_minutes": 45, "material_refs": ["material:1:3"] }`
    - `assumptions`：字符串数组，列出你做的假设
    - `follow_up_question`：信息不足时的一句追问，没有则空字符串
 3. `days` 长度必须等于 `total_days`；`day` 从 1 连续编号；每天 `objectives` 1~5 条。
@@ -40,8 +40,13 @@ OUTLINE_PROMPT = """你是课程设计专家，负责为一个**自定义学习�
 【资料模式规则】
 - 当资料模式为 `materials`：学习节奏必须能被参考资料覆盖；资料不足的天，
   在 `assumptions` 中明确标注，**禁止**把资料中没有的 API / 定理当作「资料原话」。
-- 当资料模式为 `llm`：允许自由生成，但 `assumptions` **必须**包含一条
-  「内容由模型生成，可能有错」。
+- 当资料模式为 `materials`：每天尽量给出 `material_refs`，值为该天讲解所依据的
+  **资料块锚点**（形如 `material:1:3`），**只能引用【参考资料节选】中方括号 `[...]`
+  里出现过的锚点**，禁止编造。资料未覆盖的天允许留空数组 `[]`。
+  `material_refs` 只表达「本天应依据哪些块」，**不要求**覆盖全部资料——
+  与课程主题无关的资料允许不被任何天引用。
+- 当资料模式为 `llm`：`material_refs` 一律为空数组 `[]`；允许自由生成，但
+  `assumptions` **必须**包含一条「内容由模型生成，可能有错」。
 
 【节奏】
 由浅入深，前后衔接，每天聚焦一个可在一日内完成的小目标。

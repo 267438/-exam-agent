@@ -17,6 +17,8 @@ export interface OutlineDay {
   title: string;
   objectives: string[];
   estimated_minutes: number;
+  /** 本天依据的资料块锚点；llm 模式或老课为空 */
+  material_refs?: string[];
 }
 
 /** 锁定后的大纲 */

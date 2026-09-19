@@ -101,6 +101,14 @@ function isGenerationRevisePost(method: string, segments: string[]): boolean {
   ) {
     return true;
   }
+  // /custom-courses/{id}/lessons/{day}/regenerate（整单重写，与修订同级耗时）
+  if (
+    segments[0] === "custom-courses" &&
+    segments[2] === "lessons" &&
+    segments[4] === "regenerate"
+  ) {
+    return true;
+  }
   // /ai-learning/day-content/{day}/revise
   if (
     segments[0] === "ai-learning" &&

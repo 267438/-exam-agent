@@ -200,7 +200,7 @@ def main() -> int:
 
         original = llm_module.llm_service.chat_completion
         llm_module.llm_service.chat_completion = (  # type: ignore[method-assign]
-            lambda messages, temperature=0.1: (
+            lambda messages, temperature=0.1, **_kwargs: (
                 '{"items": [{"question_index": 1, "judgement": "错误", "basis": "桩",'
                 ' "reason_type": "知识点不熟", "correct_conclusion": "A"}]}'
             )

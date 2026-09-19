@@ -302,6 +302,23 @@ def revise_lesson(
         _raise(e)
 
 
+@router.post("/{course_id}/lessons/{day}/regenerate")
+def regenerate_lesson(
+    course_id: int,
+    day: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """整单重生成某天讲义（须已就绪且为当前学习天）。同步重写，失败不落库。"""
+    try:
+        with usage_scope(user.id, "lesson"):
+            return custom_course_service.regenerate_lesson(db, user.id, course_id, day)
+    except QuotaExceededError as e:
+        raise HTTPException(status_code=429, detail=str(e)) from e
+    except CustomCourseError as e:
+        _raise(e)
+
+
 # ==================== 小测 ====================
 
 @router.get("/{course_id}/quiz/{day}")

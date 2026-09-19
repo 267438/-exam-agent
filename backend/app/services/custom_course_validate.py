@@ -9,6 +9,8 @@
 
 from __future__ import annotations
 
+import logging
+
 from app.services.custom_course_constants import (
     DEFAULT_DAILY_MINUTES,
     DESCRIPTION_MAX_LEN,
@@ -27,6 +29,8 @@ from app.services.custom_course_constants import (
     TOPIC_MAX_LEN,
 )
 from app.services.custom_course_errors import bad_request, llm_failed
+
+logger = logging.getLogger(__name__)
 
 
 def validate_create_payload(payload) -> None:
@@ -79,9 +83,18 @@ def validate_create_payload(payload) -> None:
         raise bad_request(f"资料合计超过 {MAX_MATERIALS_TOTAL_CHARS} 字上限")
 
 
-def normalize_outline(raw: dict, target_days: int | None) -> dict:
+def normalize_outline(
+    raw: dict,
+    target_days: int | None,
+    valid_refs: set[str] | None = None,
+) -> dict:
     """
     校验并归一化大纲 JSON。
+
+    Args:
+        valid_refs: 合法资料块 anchor 集合（来自 ``build_material_index``）。
+            ``days[].material_refs`` 中不属于该集合的值**静默丢弃**；
+            ``None`` 表示不过滤（兼容既有 2 参调用与单测）。
 
     Raises:
         ``llm_failed``（502）：结构不合法，允许用户重试。
@@ -136,12 +149,37 @@ def normalize_outline(raw: dict, target_days: int | None) -> dict:
         except (TypeError, ValueError):
             minutes = DEFAULT_DAILY_MINUTES
 
+        # 资料块锚点：宽松收敛（去空 + 去重 + 可选合法性过滤），坏值静默丢弃
+        refs_raw = item.get("material_refs")
+        if not isinstance(refs_raw, list):
+            refs_raw = []
+        refs: list[str] = []
+        seen_refs: set[str] = set()
+        dropped_refs: list[str] = []
+        for r in refs_raw:
+            anchor = str(r or "").strip()
+            if not anchor or anchor in seen_refs:
+                continue
+            if valid_refs is not None and anchor not in valid_refs:
+                dropped_refs.append(anchor)
+                continue
+            seen_refs.add(anchor)
+            refs.append(anchor)
+        if dropped_refs:
+            logger.warning(
+                "大纲 Day %s 丢弃 %s 条非法 material_refs: %s",
+                day_no,
+                len(dropped_refs),
+                dropped_refs[:20],
+            )
+
         days.append(
             {
                 "day": day_no,
                 "title": day_title,
                 "objectives": objectives,
                 "estimated_minutes": minutes,
+                "material_refs": refs,
             }
         )
 
@@ -261,6 +299,7 @@ def derive_progress(outline: dict, progress_rows, status: str) -> dict:
                 "status": day_status,
                 "quiz_score": row.quiz_score if row else None,
                 "quiz_total": row.quiz_total if row else None,
+                "material_refs": list(item.get("material_refs") or []),
             }
         )
 

@@ -56,6 +56,7 @@ def complete_json(
     user_prompt: str,
     temperature: float = 0.3,
     retries: int = 1,
+    max_tokens: int = JSON_MAX_TOKENS,
 ) -> dict:
     """
     调用 LLM 并要求返回 JSON；解析失败有限次重试。
@@ -63,6 +64,9 @@ def complete_json(
     ★ 走上游 JSON Output + 显式 ``max_tokens``（见模块 docstring 与
     ``JSON_MAX_TOKENS`` 的说明），从源头消除「字符串内未转义引号」与
     「输出被截断」两类解析失败。
+
+    ``max_tokens`` 默认 ``JSON_MAX_TOKENS``（生成链路）。判分等短 JSON
+    应传入更小上限，**不要**为此抬生成时钟（ADR D23）。
 
     Raises:
         ``CustomCourseError``（502）：重试后仍无法解析出合法 JSON。
@@ -75,7 +79,7 @@ def complete_json(
                 {"role": "user", "content": user_prompt},
             ],
             temperature=temperature,
-            max_tokens=JSON_MAX_TOKENS,
+            max_tokens=max_tokens,
             json_mode=True,
         )
         last = parse_llm_json(raw)

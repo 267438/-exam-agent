@@ -116,6 +116,7 @@ def main() -> int:
     except QuotaExceededError as e:
         check("额度用尽抛 QuotaExceededError", True)
         check("文案含已用与上限", "已用 100" in str(e) and "上限 100" in str(e), str(e))
+        check("文案含讲数", "大约还能生成 0 讲" in str(e), str(e))
         check("文案含下月", next_usage_month(current_usage_month()) in str(e))
 
     print("4) 记账累加并写流水")

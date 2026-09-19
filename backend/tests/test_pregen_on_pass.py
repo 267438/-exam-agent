@@ -201,7 +201,7 @@ def main() -> int:
     ai_api.pregen_next_day = lambda *args: scheduled_days.append(args)  # type: ignore[method-assign]
     cc_api.pregen_next_lesson = lambda *args: scheduled_lessons.append(args)  # type: ignore[method-assign]
     llm_module.llm_service.chat_completion = (  # type: ignore[method-assign]
-        lambda messages, temperature=0.1: all_correct_json(3)
+        lambda messages, temperature=0.1, **_kwargs: all_correct_json(3)
     )
 
     try:
@@ -229,7 +229,7 @@ def main() -> int:
 
             # ==================== 2. 未满分 → 不调度 ====================
             print("\n--- 2. 未满分 → 不调度预生成 ---")
-            llm_module.llm_service.chat_completion = lambda messages, temperature=0.1: json.dumps(  # type: ignore[method-assign]
+            llm_module.llm_service.chat_completion = lambda messages, temperature=0.1, **_kwargs: json.dumps(  # type: ignore[method-assign]
                 {
                     "items": [
                         {"question_index": 1, "judgement": "正确", "basis": "b", "reason_type": "无", "correct_conclusion": "c"},

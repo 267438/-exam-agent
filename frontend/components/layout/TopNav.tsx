@@ -113,7 +113,7 @@ export default function TopNav() {
           {me && (
             <span
               className="hidden max-w-[14rem] truncate text-xs text-muted sm:inline"
-              title={`当前登录：${me.id}；本月额度 ${formatQuotaLine(me)}`}
+              title={`当前登录：${me.id}；${formatQuotaLine(me)}`}
             >
               {me.id}
               <span className="ml-1.5 text-secondary">本月 {formatQuotaLine(me)}</span>

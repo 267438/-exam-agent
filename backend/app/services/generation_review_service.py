@@ -8,7 +8,8 @@
 ``GeneratedDay.review``（复习衔接块）。
 
 **能力边界（必须写进 UI，不能只写在这里）**：审查模型也是 LLM，
-它**不执行代码**、也看不到用户上传的资料原文。
+它**不执行代码**。materials 模式下只会看到资料**块标题索引**（不是全文），
+因此可以对照主题覆盖，**不能**声称已核对原文遣词。
 「第 2 题答案应为 C」只是另一家模型的判断，**不是标准答案**。
 异源只能降低、不能消灭误报与漏报，因此结论**仅建议**：不门控、不自动重生成。
 
@@ -55,6 +56,7 @@ from app.services.custom_course_constants import (
     STATUS_DRAFT,
 )
 from app.services.custom_course_llm import render
+from app.services.custom_course_material_map import build_material_index
 from app.services.generation_review_validation import (
     content_fingerprint,
     normalize_review,
@@ -342,6 +344,7 @@ class GenerationReviewService:
                 "source_mode": course.source_mode,
                 "assumptions": self._as_bullet_lines(course.assumptions),
                 "outline": _pretty(self._outline_payload(outline)),
+                "material_index": self._review_material_index(db, user_id, course),
             },
         )
         review = normalize_review(_call_review_llm(system, "请审查这份课程大纲。"))
@@ -415,6 +418,9 @@ class GenerationReviewService:
                 "prev_title": self._neighbor_title(lessons, day - 1),
                 "next_title": self._neighbor_title(lessons, day + 1),
                 "lesson": _pretty(payload),
+                "material_refs": self._review_day_material_refs(
+                    db, user_id, course, day
+                ),
             },
         )
         review = normalize_review(_call_review_llm(system, f"请审查第 {day} 天的讲义与小测。"))
@@ -545,6 +551,9 @@ class GenerationReviewService:
                     "title": d.get("title") or "",
                     "objectives": [str(o) for o in (d.get("objectives") or [])],
                     "estimated_minutes": d.get("estimated_minutes"),
+                    "material_refs": [
+                        str(r) for r in (d.get("material_refs") or []) if str(r or "").strip()
+                    ],
                 }
                 for d in days
                 if isinstance(d, dict)
@@ -575,6 +584,39 @@ class GenerationReviewService:
             if isinstance(d, dict) and d.get("day") == day:
                 return d
         return {}
+
+    def _review_material_index(self, db: Session, user_id: str, course) -> str:
+        """大纲审查用的块索引；llm 模式或无块时给占位，不注入开头节选/全文。"""
+        if (course.source_mode or "") != "materials":
+            return "（无资料）"
+        repo = CustomCourseRepository(db)
+        chunks = repo.list_chunks(user_id, course.id, section_types=("material",))
+        blocks = [
+            {"anchor": c.anchor, "title": c.title, "seq": c.seq, "content": c.content}
+            for c in chunks
+        ]
+        # 审查只喂索引行（标题+短预览），不喂开头节选，以免把原文塞进审查上下文。
+        text, _ = build_material_index(blocks, head_excerpt="")
+        return text or "（无资料）"
+
+    def _review_day_material_refs(
+        self, db: Session, user_id: str, course, day: int
+    ) -> str:
+        """讲义审查只注入本天 refs 的标题行，不注入块全文（不改 REVIEW 四时钟）。"""
+        item = self._outline_day(course, day)
+        refs = [str(r).strip() for r in (item.get("material_refs") or []) if str(r or "").strip()]
+        if not refs:
+            return "（本天未指定资料块）"
+        found = CustomCourseRepository(db).get_chunks_by_anchors(
+            user_id, course.id, refs
+        )
+        by_anchor = {c.anchor: c for c in found}
+        lines: list[str] = []
+        for anchor in refs:
+            chunk = by_anchor.get(anchor)
+            title = chunk.title if chunk else "（块不存在）"
+            lines.append(f"[{anchor}] {title}")
+        return "\n".join(lines)
 
     @staticmethod
     def _neighbor_title(lessons: list, day: int) -> str:

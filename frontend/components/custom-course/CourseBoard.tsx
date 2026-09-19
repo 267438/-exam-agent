@@ -227,7 +227,7 @@ function LessonReviewSection({
           onRevise={handleRevise}
           revising={reviseBusy}
           reviseError={reviseError}
-          failHint="可按审查意见修订（会重写讲义并重置该天小测），或人工核对后再作答。"
+          failHint="可按审查意见修订，或点讲义区「重新生成本日讲义」（都会重置该天小测）。"
           collapseCorrectness
         />
       )}
@@ -470,7 +470,12 @@ export default function CourseBoard({ courseId }: { courseId: number }) {
                 courseId={courseId}
                 day={selectedDay}
                 maxUnlockedDay={detail.max_unlocked_day}
+                currentDay={detail.current_day}
                 onGateUpdate={handleGateUpdate}
+                onRegenerated={() => {
+                  setContentRev((n) => n + 1);
+                  void load();
+                }}
               />
               {/* 内容质检：夹在讲义与小测之间，避免与「学习 → 练习」的主路径混淆 */}
               <LessonReviewSection

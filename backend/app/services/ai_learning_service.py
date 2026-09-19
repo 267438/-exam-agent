@@ -44,11 +44,10 @@ from app.services.ai_learning_generation_constants import (
     GENERATING_TIMEOUT_SECONDS,
 )
 from app.services.ai_learning_generation_validate import normalize_generated_day
+from app.services.custom_course_errors import CustomCourseError
 from app.services.custom_course_llm import complete_json, render
 from app.services.generation_review_service import review_config_projection
 from app.services.generation_revision_prompt import render_revision_instruction
-from app.services.llm_plan_helper import parse_llm_json
-from app.services.llm_service import llm_service
 from app.services.retriever import RetrievedChunk, retriever
 from app.services.usage_service import usage_service
 
@@ -56,6 +55,9 @@ logger = logging.getLogger(__name__)
 
 MODULE_NAME = "大模型学习"
 TOTAL_DAYS = 25
+
+#: 判分 JSON 很小（3 题 + basis）。不用生成链路的 16384，避免与 ADR D23 时钟绑在一起。
+_QUIZ_JSON_MAX_TOKENS = 4096
 
 
 class DayLockedError(Exception):
@@ -519,17 +521,15 @@ class AiLearningService:
             .replace("{{STRATEGY}}", strategy_text[:3000])
         )
 
-        raw = llm_service.chat_completion(
-            [
-                {"role": "system", "content": prompt},
-                {"role": "user", "content": answers_text},
-            ],
-            temperature=0.1,
-        )
-        parsed = _parse_json(raw)
-
-        if "error" in parsed:
-            logger.error("小测判分 JSON 解析失败: %s", parsed.get("error"))
+        try:
+            parsed = complete_json(
+                prompt,
+                answers_text,
+                temperature=0.1,
+                max_tokens=_QUIZ_JSON_MAX_TOKENS,
+            )
+        except CustomCourseError as e:
+            logger.error("小测判分 JSON 解析失败: %s", e.message)
             return {
                 "day": day,
                 "score": 0.0,
@@ -537,7 +537,7 @@ class AiLearningService:
                 "items": [],
                 "next_action": "判分失败，请重试。",
                 "persisted": False,
-                "error": parsed.get("error"),
+                "error": e.message,
             }
 
         items = parsed.get("items") or []
@@ -1565,11 +1565,6 @@ def _keywords(text: str) -> set[str]:
             for i in range(len(run) - n + 1):
                 words.add(run[i : i + n])
     return words
-
-
-def _parse_json(raw_text: str) -> dict:
-    """解析 LLM 返回的 JSON，复用既有容错逻辑（去 Markdown 包裹、错误兜底）。"""
-    return parse_llm_json(raw_text)
 
 
 # 全局服务单例

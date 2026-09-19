@@ -41,7 +41,7 @@ import app.models  # noqa: E402,F401
 from app.models.user import User  # noqa: E402
 from app.prompts.custom_course_lesson_prompt import LESSON_PROMPT  # noqa: E402
 from app.prompts.custom_course_outline_prompt import OUTLINE_PROMPT  # noqa: E402
-from app.schemas.custom_course_schema import CourseCreateRequest  # noqa: E402
+from app.schemas.custom_course_schema import CourseCreateRequest, MaterialIn  # noqa: E402
 from app.services import custom_course_llm  # noqa: E402
 from app.services.custom_course_constants import (  # noqa: E402
     DESCRIPTION_MAX_LEN,
@@ -62,6 +62,8 @@ IDENTITY = "在职考生，每天 1 小时，Java 零基础"
 FAILURES: list[str] = []
 # 捕获每次 LLM 调用的 system prompt
 CAPTURED: list[str] = []
+# 打桩开关：是否让大纲回填 material_refs（资料地图，段 8 用）
+STUB_OPTS = {"inject_refs": True}
 
 
 def check(label: str, actual, expected) -> None:
@@ -77,19 +79,25 @@ def check_true(label: str, condition: bool, hint: str = "") -> None:
         FAILURES.append(label)
 
 
-def outline_payload() -> dict:
+def outline_payload(prompt: str = "") -> dict:
+    """默认返回无 refs 的大纲；若 prompt 里出现块索引锚点则回填 Day1（模拟模型行为）。"""
+    days = [
+        {
+            "day": i,
+            "title": f"Day {i} 主题",
+            "objectives": [f"目标 {i}"],
+            "estimated_minutes": 45,
+        }
+        for i in range(1, TOTAL_DAYS + 1)
+    ]
+    if STUB_OPTS["inject_refs"]:
+        m = re.search(r"\[(material:\d+:\d+)\]", prompt or "")
+        if m:
+            days[0]["material_refs"] = [m.group(1)]
     return {
         "title": "测试课程",
         "total_days": TOTAL_DAYS,
-        "days": [
-            {
-                "day": i,
-                "title": f"Day {i} 主题",
-                "objectives": [f"目标 {i}"],
-                "estimated_minutes": 45,
-            }
-            for i in range(1, TOTAL_DAYS + 1)
-        ],
+        "days": days,
         "assumptions": ["内容由模型生成，可能有错"],
         "follow_up_question": "",
     }
@@ -123,7 +131,7 @@ def fake_complete_json(system_prompt, user_prompt, temperature=0.3, retries=1):
     if "课程讲师" in system_prompt:
         m = re.search(r"第 (\d+) 天", user_prompt)
         return lesson_payload(int(m.group(1)) if m else 1)
-    return outline_payload()
+    return outline_payload(system_prompt)
 
 
 def last_prompt() -> str:
@@ -260,6 +268,84 @@ def main() -> int:
                     "material_excerpts": "e",
                 },
             ),
+        )
+
+        # ============ 8. 资料地图：大纲注入块索引 + 讲义按图索骥 ============
+        material_text = "Day 1 主题 目标 1 的资料原文 ZZZMATERIAL"
+        material = MaterialIn(
+            name="java.md",
+            text=f"## 集合概述\n\n{material_text}\n\n## 泛型\n\n泛型内容。",
+        )
+
+        # 8a. 模型回填 material_refs → 讲义走「本天指定参考资料」
+        course_m = custom_course_service.create_course(
+            db,
+            USER,
+            CourseCreateRequest(
+                topic="集合框架", target_days=TOTAL_DAYS, materials=[material]
+            ),
+        )
+        outline_prompt_m = last_prompt()
+        anchor_m = re.search(r"\[(material:\d+:\d+)\]", outline_prompt_m)
+        check_true("8.1 大纲 prompt 含块索引锚点", anchor_m is not None, outline_prompt_m[:160])
+        check_true("8.2 大纲 prompt 含资料块标题", "集合概述" in outline_prompt_m)
+        check_true(
+            "8.3 大纲 prompt 含开头节选",
+            "【资料开头节选】" in outline_prompt_m and material_text in outline_prompt_m,
+        )
+        check_true(
+            "8.4 大纲 prompt 无残留 {{占位符}}",
+            "{{" not in outline_prompt_m and "}}" not in outline_prompt_m,
+        )
+        days_m = (course_m.outline or {}).get("days") or []
+        refs_m = days_m[0].get("material_refs") if days_m else None
+        check_true(
+            "8.5 大纲 Day1 回填 material_refs",
+            bool(refs_m) and refs_m[0] == (anchor_m.group(1) if anchor_m else ""),
+            str(refs_m),
+        )
+
+        custom_course_service.confirm(db, USER, course_m.id)
+        custom_course_service.get_or_create_lesson(db, USER, course_m.id, 1)
+        lesson_prompt_m = last_prompt()
+        # ★ 断言带换行的标签：模板正文里也出现这两个词（硬性约束 5），裸词无法区分注入与否
+        check_true(
+            "8.6 讲义注入【本天指定参考资料】段",
+            "【本天指定参考资料】\n" in lesson_prompt_m,
+        )
+        check_true("8.7 讲义含映射块原文", material_text in lesson_prompt_m)
+        check_true(
+            "8.7b 映射块带锚点标题",
+            bool(refs_m) and f"[{refs_m[0]}]" in lesson_prompt_m,
+            str(refs_m),
+        )
+
+        # 8b. 老课 / 无 refs → BM25 兜底，标注【补充检索资料】
+        STUB_OPTS["inject_refs"] = False
+        try:
+            course_n = custom_course_service.create_course(
+                db,
+                USER,
+                CourseCreateRequest(
+                    topic="集合框架二", target_days=TOTAL_DAYS, materials=[material]
+                ),
+            )
+        finally:
+            STUB_OPTS["inject_refs"] = True
+        days_n = (course_n.outline or {}).get("days") or []
+        check_true(
+            "8.8 无 refs 大纲缺省空数组",
+            bool(days_n) and days_n[0].get("material_refs") == [],
+            str(days_n[0].get("material_refs") if days_n else None),
+        )
+        custom_course_service.confirm(db, USER, course_n.id)
+        custom_course_service.get_or_create_lesson(db, USER, course_n.id, 1)
+        lesson_prompt_n = last_prompt()
+        check_true(
+            "8.9 无 refs 走 BM25 补充",
+            "【补充检索资料】\n" in lesson_prompt_n
+            and "【本天指定参考资料】\n" not in lesson_prompt_n,
+            lesson_prompt_n[-200:],
         )
     finally:
         db.close()

@@ -119,7 +119,7 @@ def main() -> int:
     """执行全部断言。"""
     # 打桩：所有判分一律判「正确」
     llm_module.llm_service.chat_completion = (  # type: ignore[method-assign]
-        lambda messages, temperature=0.1: all_correct_json(3)
+        lambda messages, temperature=0.1, **_kwargs: all_correct_json(3)
     )
 
     db = SessionLocal()
@@ -162,7 +162,7 @@ def main() -> int:
         print("--- 5. 未满分判分不推进（Day 4 答错一题）---")
         pass_through(3)
         set_quiz_state(4, None, None, False)
-        llm_module.llm_service.chat_completion = lambda messages, temperature=0.1: json.dumps(  # type: ignore[method-assign]
+        llm_module.llm_service.chat_completion = lambda messages, temperature=0.1, **_kwargs: json.dumps(  # type: ignore[method-assign]
             {
                 "items": [
                     {"question_index": 1, "judgement": "正确", "basis": "b", "reason_type": "无", "correct_conclusion": "c"},
@@ -184,7 +184,7 @@ def main() -> int:
         # 「Day 5 无题目 → all_done」的前提不再成立；all_done 场景顺延到 Day 6 验证。
         pass_through(3)
         set_quiz_state(4, None, None, False)
-        llm_module.llm_service.chat_completion = lambda messages, temperature=0.1: all_correct_json(3)  # type: ignore[method-assign]
+        llm_module.llm_service.chat_completion = lambda messages, temperature=0.1, **_kwargs: all_correct_json(3)  # type: ignore[method-assign]
         graded = ai_learning_service.grade_quiz(
             db, user_id=TEST_USER, day=4, answers=[{"question_index": i, "answer": "A"} for i in (1, 2, 3)]
         )

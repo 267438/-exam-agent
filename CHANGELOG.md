@@ -17,7 +17,7 @@
 > | 阅读 | 日常只读第二节 + 第四节；按编号搜第三节，不通读历史 |
 > | 模板 | 第六节 |
 
-**最近更新：** 2026-09-17　|　**当前阶段：** CHG-039 收紧 CHANGELOG 写法（短日志）。产品主路径仍是 CHG-038 的通用自建课。
+**最近更新：** 2026-09-19　|　**当前阶段：** CHG-042 讲义可整单重生成、启动收口孤儿生成、审查注入资料索引。产品主路径仍是 CHG-038 的通用自建课。
 
 ---
 
@@ -98,10 +98,10 @@ exam-agent/
 | 学习计划 | ⚠️ 后端可用、无独立页 | `POST /api/plan/generate` 可落库；**聊天下拉已去掉「学习计划」**（CHG-038），避免名实不符。暂不新增页面 |
 | 错题复盘 | ✅ 可用 | ReviewAgent + LLM 分析 + 落库；筛选项含「自定义课程」「大模型学习」（CHG-038 / CHG-021） |
 | 资料总结 | ❌ 空壳 | API 与对话入口均返回「功能开发中」，不再调 LLM（CHG-021） |
-| **大模型学习** | ✅ 可用（旁路） | 25 天 Agent 路线仍可从顶栏进入，但**不再是首页/待办默认动作**（CHG-038）。能力未删：检索问答 / 讲义 / 满分门控 / 间隔复习 / 按需生成 Day N+1 |
-| **自定义课程** | ✅ **主路径** | 顶栏文案「课程」。主题出大纲 / 按天讲义与小测 / **2/3 过关** / 本课问答。CHG-038：新建默认只问主题；大纲主按钮「开始学习」；审查/质检默认收起；**小测答错写入错题本**（`module=自定义课程`） |
-| **生成内容 AI 审查** | ⚙️ 可用（需配置） | 由**第二家模型**审查大纲 / 讲义 / Day N+1 的语义质量，结论**仅建议、不门控、不自动重生成**（CHG-026）；支持**按审查意见修订**：原文 + issues 回喂主模型定向改稿，修订成功即清旧结论，形成「审 → 改 → 再审」手动循环（CHG-027）。★ 需在 `backend/.env` 填 `REVIEW_LLM_*`；**未配置时三处都不渲染按钮**（详情 GET 的 `ai_review_available=false`），接口直接调用会 503 |
-| **用户与额度** | ✅ 可用 | 两级角色（普通用户 / 管理员，硬编码菜单）；每用户每月 100 万 token 默认额度，主模型与审查模型共用；超额 429；管理员可代开账号、改额度、停用；提权只走 CLI（CHG-033） |
+| **大模型学习** | ✅ 可用（旁路） | 25 天 Agent 路线仍可从顶栏进入，但**不再是首页/待办默认动作**（CHG-038）。能力未删：检索问答 / 讲义 / 满分门控 / 间隔复习 / 按需生成 Day N+1。CHG-041：小测判分走上游 JSON Output（`complete_json`，4096 token 上限） |
+| **自定义课程** | ✅ **主路径** | 顶栏文案「课程」。主题出大纲 / 按天讲义与小测 / **2/3 过关** / 本课问答。CHG-038：新建默认只问主题；大纲主按钮「开始学习」；审查/质检默认收起；**小测答错写入错题本**（`module=自定义课程`）。CHG-040：materials 模式大纲注入**资料块索引 + 开头节选**，`days[].material_refs` 驱动讲义**按图索骥**（BM25 补足）。CHG-041：大纲预览展示每天依据的资料块。CHG-042：当前学习天可**整单重生成**讲义（同步、失败保留旧稿、重置该天小测）；进程启动把残留 `generating` 收成可重试的失败态 |
+| **生成内容 AI 审查** | ⚙️ 可用（需配置） | 由**第二家模型**审查大纲 / 讲义 / Day N+1 的语义质量，结论**仅建议、不门控、不自动重生成**（CHG-026）；支持**按审查意见修订**：原文 + issues 回喂主模型定向改稿，修订成功即清旧结论，形成「审 → 改 → 再审」手动循环（CHG-027）。CHG-042：大纲审查注入资料块索引、讲义审查注入本天 refs 标题，**不注入全文、不改 REVIEW 四时钟**。★ 需在 `backend/.env` 填 `REVIEW_LLM_*`；**未配置时三处都不渲染按钮**（详情 GET 的 `ai_review_available=false`），接口直接调用会 503 |
+| **用户与额度** | ✅ 可用 | 两级角色（普通用户 / 管理员，硬编码菜单）；每用户每月 100 万 token 默认额度，主模型与审查模型共用；超额 429；管理员可代开账号、改额度、停用；提权只走 CLI（CHG-033）。CHG-041：顶栏/首页显示「大约还能生成 N 讲」（1.5 万 token/讲）；管理员页仍显示 token |
 
 ### 2.2 数据表
 
@@ -179,6 +179,78 @@ exam-agent/
 ---
 
 ## 三、改动日志（倒序）
+
+### CHG-042 — 当前天可整单重生成讲义；启动收口孤儿生成；审查看到资料索引
+
+| 项 | 内容 |
+|---|---|
+| **日期** | 2026-09-19 |
+| **范围** | 自定义课讲义契约、生成状态机启动收口、审查输入（不含 REVIEW 四时钟） |
+| **动机** | 讲义只能按审查意见修订，用户无法整单重写当日课；进程重启后 `generating` 要干等 300s；审查模型仍看不见资料地图 |
+| **改动** | ① `POST .../lessons/{day}/regenerate`：仅 `ready` 且 `day == current_day`，同步重写（首次生成 prompt），失败不落库；成功重置该天小测（`studied_at` 保留），`completed` 收回 `active`。② 启动时把残留大纲/讲义/Day `generating` 收成 failed（有旧大纲则回 draft）。③ 大纲审查注入块索引、讲义审查注入本天 refs 标题，不注入全文 |
+
+**取舍：** 只重生当前天，避免打乱已通过天的 2/3 门控。同步而非异步，失败才能保留旧 `ready`。孤儿收口假定单进程（ADR D31）。审查仍不喂原文，REVIEW 四时钟不动。GET 仍只读。
+
+**验证：**
+```text
+$ cd backend && python tests/test_generation_revision.py && python tests/test_generation_orphan.py && python tests/test_generation_review.py
+exit 0；修订/重生成/孤儿收口/审查注入资料索引通过
+$ cd frontend && node ./node_modules/typescript/bin/tsc --noEmit
+exit 0
+```
+
+**遗留：** 多 worker 部署前必须改掉启动收口（会误杀仍在跑的任务）。无 `sync_schema`。
+
+---
+
+### CHG-041 — 主路径收口：资料地图可见、判分 JSON Output、额度译成讲数
+
+| 项 | 内容 |
+|---|---|
+| **日期** | 2026-09-19 |
+| **范围** | 自定义课大纲可见性 / 平台课小测判分契约 / 额度文案。续 CHG-040 / CHG-024 / CHG-033 |
+| **动机** | 资料地图只在后端生效，确认大纲时看不见映射；平台课判分仍裸解析 JSON；额度以 token 展示，用户无法判断还能开几讲 |
+| **改动** | ① 大纲预览展示每天 `material_refs`（无映射则提示将检索补充）；讲义映射块带 `[anchor] 标题`；非法 refs 丢弃打日志；索引按 `material:{id}:{seq}` 排序。② 平台课 `grade_quiz` 改走 `complete_json`（JSON Output，4096 token 上限，不改生成三时钟）。③ 顶栏/首页「大约还能生成 N 讲」（1.5 万 token/讲）；429 文案同步；管理员页仍显示 token |
+
+**取舍：** 自建课小测本来就是本地对答案，不动。学习计划 JSON 仍走 `parse_llm_json`（旁路）。不手改真实 LLM 大资料建课。审查仍不注入资料原文。
+
+**验证：**
+```text
+$ cd backend && python tests/test_custom_course_material_map.py && python tests/test_custom_course_validate.py && python tests/test_custom_course_personalization.py && python tests/test_llm_json_mode.py && python tests/test_usage_service.py
+exit 0；资料地图/校验/个性化注入/JSON 模式/额度文案通过
+$ cd frontend && node ./node_modules/typescript/bin/tsc --noEmit
+exit 0
+```
+
+**遗留：** ≥3 万字资料的真实 LLM 手测仍待本地前后端；`TOKENS_PER_LESSON` 前后端各写一处，改折算必须同步。
+
+---
+
+### CHG-040 — 资料地图 + 按天映射：大纲注入块索引，讲义按 refs 精确取块
+
+| 项 | 内容 |
+|---|---|
+| **日期** | 2026-09-19 |
+| **范围** | 自定义课生成链路：大纲资料注入、`days[].material_refs` 契约、讲义资料选取、prompt。依据 `docs/specs/2026-09-17-custom-course-material-map-design.md` |
+| **动机** | materials 模式下大纲只看到资料**前 8000 字符的顺序截断**（5 万字资料仅前 16% 可见），讲义用大纲模型自拟标题做 BM25、召回不稳；资料对生成链路可见度不足 |
+| **改动** | ① 大纲改注入「块索引」（`[material:{id}:{seq}] 标题 \| 预览`，预算 12000）+ 第一份资料开头节选（2000），`OUTLINE_MATERIAL_BUDGET` 退役；② 大纲输出新增 `days[].material_refs`，只允许引用索引出现过的锚点，非法值静默丢弃；③ 讲义先按 refs 精确取块（标「本天指定参考资料」），BM25 仅补齐剩余预算（标「补充检索资料」），总预算 6000 不变 |
+
+**取舍：** ref 标识沿用库里**真实 anchor** `material:{id}:{seq}`（spec 初稿的 `m1:3` 为笔误），索引与 `get_chunks_by_anchors` 同一命名空间，**无需数据迁移**，老课无 refs 走 BM25 兜底（行为同现状）。索引取自**已落库 chunk**而非重新切块，保证「地图 ↔ 检索语料 ↔ 讲义取块」同源。**明确不做**：给审查模型注入资料原文（会牵动审查四时钟）、资料摘要 / 知识卡改写、改动 `JSON_MAX_TOKENS` 与三时钟。
+
+**验证：**
+
+```text
+$ cd backend && python tests/test_custom_course_material_map.py && python tests/test_custom_course_validate.py
+[OK] 全部通过（新纯函数 16 项 + refs 归一 4 项）
+$ cd backend && python tests/test_custom_course_personalization.py
+[OK] 全部通过（段 8：索引/节选注入、refs 回填、讲义两段标签、无 refs 走 BM25）
+$ cd backend && python tests/test_custom_course_isolation.py && python tests/test_custom_course_progression.py && python tests/test_async_generation.py
+[OK] 全部三个脚本通过
+```
+
+**遗留：** 纯后端、**无数据模型变更、无新环境变量、不需要 `sync_schema`**。索引质量依赖切块标题（纯裸文本只剩「第 N 段 + 预览」）；refs 漏块由 BM25 补充对冲；非法 refs 静默丢弃（用户无感）——均为 spec 已声明取舍。
+
+---
 
 ### CHG-039 — 收紧 CHANGELOG：短日志，不再当 spec/测试报告归档
 
@@ -3540,6 +3612,9 @@ app.main 导入回归        → 18 routes，OK
 | D26 | 「今日待办」**只做跳转入口**：不新增表、不新增写入、不做勾选/打卡；**错题**与**连续学习天数**本期不纳入；`/ai-learning` 的 `?day=N` 深链本期不做 | 无写入即无状态一致性与时区成本，回滚只需删一处挂载；错题 `next_review_date` 只有写入没有读取、无到期判据，硬纳入只能恒列为待办、失去「今日」含义；`ai_learning_progress.study_date` 运行期刻意不写（只 ingest CLI 写），与 `review.last_reviewed_at`（本地日期）、`custom_course_progress.studied_at`（UTC）混用会有 8 小时日界错位，算出的连续天数会给出**错误激励**；深链改造需让 Server 页读 `searchParams` 并新增一条「外部输入影响学习天」的路径，紧邻教学节奏门控约定，而 `learn_day` 的 `day` 本就是 `derive_unlock` 的 `current_day`、看板默认落点已一致，风险不对称 | ① 打卡：需新表 + 写入 + 幂等/时区，收益低于成本；② 纳入错题：无到期判据；③ 连续天数：数据源不可靠；④ 深链：改造面大于收益，仅 `review_due` 落地后需手工切面板（可接受） |
 | D27 | 产品主任务定为**通用自建课**（CHG-038）：今日待办默认不产出 `learn_day`；平台课与考公对话降为旁路；自建课小测错题写入 `wrong_questions`；大纲确认保留、审查默认收起 | 打开产品后第一动作应是开课或继续课。每个新用户都被 `learn_day` 推去 25 天 Agent 课，与主任务相反。审查工厂是质检能力不是每天的第一课。大纲确认是用户唯一能拦质量的步骤，缩短的是表单噪音不是确认本身 | ① 删除 `/ai-learning`：改造面过大；② 跳过大纲确认：质量失控；③ 创建后 GET 触发生成：违反第 15 条；④ 把平台课满分改成 2/3：平台课已降级，不必这周改门控 |
 | D28 | CHANGELOG 只做状态面板 + ADR + 短日志（CHG-039）；规格进 `docs/specs`，战术 bug 进 `BUGFIX_LOG`，验证只留命令与一行结论 | 3600 行无法通读；「必须贴全部输出」会让代理把 spec 再写一遍 | 拆成多年份 changelog：历史链接与提示词会断 |
+| D29 | 资料地图的 ref 标识**沿用真实 anchor** `material:{id}:{seq}`（CHG-040）；索引取自**已落库 chunk**，讲义「refs 精确取块为主 + BM25 补足为辅」 | ① 另造 `m{id}:{seq}` 短名要加翻译层，且 outline 里的 refs 与 `chunk.anchor` 不同名，日后必混；② 重新 `chunk_material` 建索引会与检索语料/取块各自独立，chunker 一改就漂移；③ BM25 补齐保证老课无 refs 时行为与现状完全一致，无需迁移 | ① 短名 + 翻译：多一层映射且两个命名空间；② 只用 BM25：回到「标题召回不稳」；③ 只用 refs 不补 BM25：模型漏块即整块丢失，且老课退化 |
+| D30 | 用户可见额度按「大约还能生成 N 讲」展示（CHG-041）；1 讲 = 1.5 万 token；管理员对账页仍显示 token | 用户路径是开课/生成讲义，token 数字无法决策。折算取实测讲义生成约 1.2 万再上取，避免高估剩余讲数 | ① 改 API 返回 `approx_lessons_remaining`：本期前端能算；② 人民币计价：CHG-033 已否决 |
+| D31 | 进程启动把残留 `generating` 一律收成 failed（有旧大纲则回 draft）；**假定单进程** | FastAPI `BackgroundTasks` 跟进程走，杀进程后占位永不写完；启动收口让用户立刻能重试，不必干等 300s 接管阈值 | ① 等超时接管：用户空等 5 分钟；② 引入任务队列：超出当前规模；③ 多 worker 下做同样收口：会把仍在跑的任务误杀 |
 
 ---
 

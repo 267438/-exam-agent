@@ -15,6 +15,16 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Iterator
 
+#: 把 token 折成「还能生成几讲」的分母。锚点是一次讲义生成实测约 1.2 万 token
+#: （CHG-024），向上取 1.5 万，避免把剩余讲数说高。前端 ``lib/quota.ts`` 必须同值。
+TOKENS_PER_LESSON = 15_000
+
+
+def approx_lessons_remaining(quota: int, used: int) -> int:
+    """剩余额度能覆盖几讲；用尽或不足一讲时为 0。"""
+    remaining = max(0, int(quota) - int(used))
+    return remaining // TOKENS_PER_LESSON
+
 
 @dataclass(frozen=True)
 class UsageScope:
@@ -31,8 +41,10 @@ class QuotaExceededError(Exception):
         self.used = used
         self.quota = quota
         self.next_month = next_month
+        lessons = approx_lessons_remaining(quota, used)
         super().__init__(
-            f"本月额度已用尽（已用 {used} / 上限 {quota}），将于 {next_month} 重置"
+            f"本月额度已用尽（大约还能生成 {lessons} 讲；已用 {used} / 上限 {quota}），"
+            f"将于 {next_month} 重置"
         )
 
 

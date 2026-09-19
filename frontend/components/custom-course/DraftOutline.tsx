@@ -24,6 +24,7 @@ import {
   reviseOutline,
 } from "@/services/customCourseService";
 import { CustomCourseDetail } from "@/types/customCourse";
+import { formatMaterialRef } from "@/lib/materialRefs";
 
 export default function DraftOutline({
   detail,
@@ -217,6 +218,13 @@ export default function DraftOutline({
                   <li key={i}>{o}</li>
                 ))}
               </ul>
+            )}
+            {detail.source_mode === "materials" && (
+              <p className="mt-1 ml-10 text-xs text-muted">
+                {d.material_refs && d.material_refs.length > 0
+                  ? `依据资料：${d.material_refs.map(formatMaterialRef).join("、")}`
+                  : "未映射资料块（讲义将检索补充）"}
+              </p>
             )}
           </div>
         ))}

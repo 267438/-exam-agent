@@ -8,9 +8,10 @@
 
 本测试用 ``httpx.MockTransport`` 接管 HTTP 层，断言**真实序列化后的请求体**：
 1. ``complete_json`` 发出的请求**必须**带 ``response_format=json_object`` 与 ``max_tokens``；
-2. 普通 ``chat_completion``（其余 10+ 个调用点）发出的请求**必须不带**这两个字段——
-   否则就是把 JSON 模式/输出上限泄漏给了对话、判分等无关链路。
+2. 普通 ``chat_completion``（对话等调用点）发出的请求**必须不带**这两个字段——
+   否则就是把 JSON 模式/输出上限泄漏给无关链路。
    （断言的是网线上的报文，而非 SDK 入参对象，因此不依赖 ``NOT_GIVEN`` 的实现细节。）
+   判分已改走 ``complete_json``，不再属于「普通 chat_completion」。
 
 运行：
     cd backend && python tests/test_llm_json_mode.py
@@ -116,6 +117,16 @@ def main() -> int:
         )
         check("temperature 仍然透传", body.get("temperature") == 0.3, 0.3, body.get("temperature"))
         check("仍为非流式", body.get("stream") is False, False, body.get("stream"))
+
+        print("1b) complete_json 可覆盖 max_tokens（判分用更小上限）")
+        bodies = install_capture_client('{"ok": true}')
+        complete_json("系统 prompt", "判分", max_tokens=4096, temperature=0.1)
+        body = bodies[-1]
+        check("覆盖后的 max_tokens", body.get("max_tokens") == 4096, 4096, body.get("max_tokens"))
+        check(
+            "覆盖后仍是 json_object",
+            body.get("response_format") == {"type": "json_object"},
+        )
 
         print("2) 普通 chat_completion 不得被 JSON 模式/输出上限污染")
         bodies = install_capture_client("普通回复")

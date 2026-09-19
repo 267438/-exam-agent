@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -13,8 +15,10 @@ from app.api.auth import router as auth_router
 from app.api.admin_users import router as admin_users_router
 from app.api.today import router as today_router
 from app.core.config import settings, validate_config
-from app.core.database import engine, Base
+from app.core.database import engine, Base, SessionLocal
 import app.models  # noqa: F401 导入所有模型以确保建表
+
+logger = logging.getLogger(__name__)
 
 
 def create_app() -> FastAPI:
@@ -82,6 +86,16 @@ def create_app() -> FastAPI:
                 + "。请参考 backend/.env.example 补齐 backend/.env 后重启。"
             )
         Base.metadata.create_all(bind=engine)
+        db = SessionLocal()
+        try:
+            from app.services.generation_orphan import fail_orphaned_generations
+
+            fail_orphaned_generations(db)
+        except Exception:
+            logger.exception("启动时收口孤儿生成失败")
+            raise
+        finally:
+            db.close()
 
     return app
 

@@ -244,3 +244,12 @@ export async function reviseLesson(id: number, day: number): Promise<CourseLesso
     timeoutMs: REVISE_TIMEOUT_MS,
   });
 }
+
+/** 整单重生成某天讲义（须已就绪且为当前学习天；成功后该天小测需重做） */
+export async function regenerateLesson(id: number, day: number): Promise<CourseLesson> {
+  return requestJson<CourseLesson>(`custom-courses/${id}/lessons/${day}/regenerate`, {
+    method: "POST",
+    fallbackMessage: "重新生成讲义失败",
+    timeoutMs: REVISE_TIMEOUT_MS,
+  });
+}

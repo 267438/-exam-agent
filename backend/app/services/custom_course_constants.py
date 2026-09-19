@@ -17,8 +17,13 @@ MAX_MATERIALS = 3
 MAX_MATERIAL_CHARS = 80_000
 MAX_MATERIALS_TOTAL_CHARS = 200_000
 
-# 注入 prompt 的资料预算（字符）
-OUTLINE_MATERIAL_BUDGET = 8_000
+# 大纲阶段注入 prompt 的「资料块索引」与「开头节选」预算（字符，二者独立计）
+MATERIAL_INDEX_BUDGET = 12_000
+MATERIAL_HEAD_EXCERPT = 2_000
+# 索引行预览长度；超预算时无标题块压到紧凑值（见 custom_course_material_map）
+MATERIAL_PREVIEW_CHARS = 80
+MATERIAL_PREVIEW_COMPACT_CHARS = 40
+# 讲义阶段注入 prompt 的资料预算（字符）
 LESSON_MATERIAL_BUDGET = 6_000
 
 # 小测：固定 3 题，答对 2 题通过（与平台课「满分才过」刻意区分）

@@ -77,7 +77,7 @@ export default function HomeDashboard() {
         <p className="mt-1 text-sm text-secondary">
           {me && (
             <>
-              本月额度 <strong className="font-medium text-ink">{formatQuotaLine(me)}</strong>
+              本月 <strong className="font-medium text-ink">{formatQuotaLine(me)}</strong>
               {me.usage_month ? `（${me.usage_month}）` : ""}
               。{" "}
             </>

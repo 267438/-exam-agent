@@ -39,7 +39,6 @@ from app.services.custom_course_constants import (
     LESSON_MATERIAL_BUDGET,
     LESSON_NOT_GENERATED,
     LESSON_READY,
-    OUTLINE_MATERIAL_BUDGET,
     PASS_SCORE,
     QUIZ_TOTAL,
     SEARCHABLE_SECTIONS,
@@ -59,6 +58,11 @@ from app.services.custom_course_errors import (
     not_found,
 )
 from app.services.custom_course_llm import render
+from app.services.custom_course_material_map import (
+    build_material_index,
+    format_mapped_block,
+    sort_material_blocks,
+)
 from app.services.custom_course_retriever import custom_course_retriever
 from app.services.custom_course_validate import (
     derive_progress,
@@ -104,13 +108,31 @@ class CustomCourseService:
             used += len(block)
         return "\n\n".join(parts)
 
-    def _material_blocks(self, materials: list[CustomCourseMaterial]) -> list[str]:
-        """把已落库资料切成块文本（用于大纲 / 讲义生成时注入）。"""
-        blocks: list[str] = []
-        for m in materials:
-            for b in chunk_material(m.name, m.content):
-                blocks.append(b["content"])
-        return blocks
+    def _material_index(
+        self,
+        db: Session,
+        user_id: str,
+        course_id: int,
+        materials: list[CustomCourseMaterial],
+    ) -> tuple[str, set[str]]:
+        """
+        构建大纲 prompt 的「资料块索引 + 开头节选」（资料地图规格 §3.1）。
+
+        ★ 索引取自**已落库的 material chunk**（与 BM25 语料、讲义按图索骥同一批行），
+        不重新 ``chunk_material``，避免 chunker 行为漂移导致地图与实际语料不一致。
+        返回 ``(注入文本, 合法 ref 集合)``；无资料时文本为空。
+        """
+        chunks = CustomCourseRepository(db).list_chunks(
+            user_id, course_id, section_types=("material",)
+        )
+        blocks = sort_material_blocks(
+            [
+                {"anchor": c.anchor, "title": c.title, "seq": c.seq, "content": c.content}
+                for c in chunks
+            ]
+        )
+        head = materials[0].content if materials else ""
+        return build_material_index(blocks, head_excerpt=head)
 
     @staticmethod
     def _text_or_empty(value: str | None) -> str:
@@ -134,16 +156,19 @@ class CustomCourseService:
         description: str,
         learner_identity: str,
         source_mode: str,
-        material_blocks: list[str],
+        material_excerpts: str,
+        valid_refs: set[str] | None = None,
         user_prompt: str | None = None,
     ) -> tuple[dict, dict]:
         """
         调用 LLM 生成并归一化大纲，返回 ``(原始 JSON, 归一化大纲)``。
 
         Args:
+            material_excerpts: 已渲染好的「块索引 + 开头节选」；空串 → 「（无资料）」。
+            valid_refs: 合法资料块 anchor 集合，用于过滤 ``days[].material_refs``。
             user_prompt: 自定义 user prompt（缺省用 topic；修订时传修订指令）。
         """
-        excerpts = self._join_blocks(material_blocks, OUTLINE_MATERIAL_BUDGET) or "（无资料）"
+        excerpts = material_excerpts or "（无资料）"
         system = render(
             OUTLINE_PROMPT,
             {
@@ -158,7 +183,7 @@ class CustomCourseService:
             },
         )
         raw = self._complete_outline_json(system, user_prompt or topic)
-        outline = normalize_outline(raw, target_days)
+        outline = normalize_outline(raw, target_days, valid_refs)
         return raw, outline
 
     @staticmethod
@@ -374,6 +399,9 @@ class CustomCourseService:
         had_outline = bool((course.outline or {}).get("days"))
         materials = repo.list_materials(user_id, course_id)
         try:
+            material_excerpts, valid_refs = self._material_index(
+                db, user_id, course_id, materials
+            )
             raw, outline = self._generate_outline(
                 topic=course.topic,
                 level=course.level,
@@ -382,7 +410,8 @@ class CustomCourseService:
                 description=course.description or "",
                 learner_identity=course.learner_identity or "",
                 source_mode=course.source_mode,
-                material_blocks=self._material_blocks(materials),
+                material_excerpts=material_excerpts,
+                valid_refs=valid_refs,
                 user_prompt=user_prompt,
             )
         except QuotaExceededError as e:
@@ -468,6 +497,9 @@ class CustomCourseService:
 
         repo = CustomCourseRepository(db)
         materials = repo.list_materials(user_id, course_id)
+        material_excerpts, valid_refs = self._material_index(
+            db, user_id, course_id, materials
+        )
         raw, outline = self._generate_outline(
             topic=course.topic,
             level=course.level,
@@ -477,7 +509,8 @@ class CustomCourseService:
             description=course.description or "",
             learner_identity=course.learner_identity or "",
             source_mode=course.source_mode,
-            material_blocks=self._material_blocks(materials),
+            material_excerpts=material_excerpts,
+            valid_refs=valid_refs,
             # 修订指令：当前大纲原文 + 审查 issues 回喂主模型，只改被指出的点
             user_prompt=render_revision_instruction(course.outline or {}, review),
         )
@@ -598,10 +631,39 @@ class CustomCourseService:
         )
 
         query = f"{day_title} {' '.join(str(o) for o in objectives)}".strip()
-        hits = custom_course_retriever.search(
-            db, query, course.user_id, course.id, top_k=5, sections=("material",)
+
+        # ① 按大纲回填的 material_refs 精确取块（主体），按 refs 顺序重排
+        refs = item.get("material_refs") or []
+        mapped: list[CustomCourseChunk] = []
+        if refs:
+            found = CustomCourseRepository(db).get_chunks_by_anchors(
+                course.user_id, course.id, [str(r) for r in refs]
+            )
+            by_anchor = {c.anchor: c for c in found}
+            mapped = [by_anchor[a] for a in (str(r) for r in refs) if a in by_anchor]
+
+        mapped_text = self._join_blocks(
+            [format_mapped_block(c.anchor, c.title, c.content) for c in mapped],
+            LESSON_MATERIAL_BUDGET,
         )
-        excerpts = self._join_blocks([h["content"] for h in hits], LESSON_MATERIAL_BUDGET) or "（无资料）"
+        remaining = LESSON_MATERIAL_BUDGET - len(mapped_text)
+
+        # ② BM25 补充：填满剩余预算，排除已取块（老课无 refs 时即现状行为）
+        extra_text = ""
+        if remaining > 200:
+            hits = custom_course_retriever.search(
+                db, query, course.user_id, course.id, top_k=5, sections=("material",)
+            )
+            mapped_anchors = {c.anchor for c in mapped}
+            extra = [h["content"] for h in hits if h["anchor"] not in mapped_anchors]
+            extra_text = self._join_blocks(extra, remaining)
+
+        sections: list[str] = []
+        if mapped_text:
+            sections.append("【本天指定参考资料】\n" + mapped_text)
+        if extra_text:
+            sections.append("【补充检索资料】\n" + extra_text)
+        excerpts = "\n\n".join(sections) or "（无资料）"
 
         return render(
             LESSON_PROMPT,
@@ -923,22 +985,112 @@ class CustomCourseService:
 
         # 重置该天小测进度：题目已变，旧成绩对新题无意义。
         # upsert_progress 为部分字段更新（只 setattr 传入的 key），studied_at 自动保留。
-        prev = repo.get_progress_day(user_id, course_id, day)
-        if prev is not None:
-            repo.upsert_progress(
-                {
-                    "user_id": user_id,
-                    "course_id": course_id,
-                    "day": day,
-                    "quiz_score": None,
-                    "quiz_total": QUIZ_TOTAL,
-                    "quiz_taken": False,
-                    "passed": False,
-                    "answers": [],
-                }
-            )
+        self._reset_day_quiz(repo, user_id, course_id, day)
 
         # 切块入库并失效检索桶（与 get_or_create_lesson 生成成功后的写回段一致）
+        self._rebuild_lesson_chunks(
+            repo, user_id, course_id, day, row.lesson_markdown, row.quiz
+        )
+
+        return self._lesson_view(course, row)
+
+    def regenerate_lesson(
+        self, db: Session, user_id: str, course_id: int, day: int
+    ) -> dict:
+        """
+        整单重生成某天已就绪讲义（不依赖审查意见）。
+
+        与 ``revise_lesson`` 同为同步重写、失败不落库。区别：
+        - 不要求已审查；用首次生成的 user prompt，不回喂 issues；
+        - **只允许当前学习天**（``day == current_day``），避免把已通过的天
+          改掉后打乱 2/3 门控链。已通过的当前天（课程最后一天）会重置该天
+          成绩，并把 ``completed`` 收回 ``active``。
+
+        Raises:
+            CustomCourseError: 404 非本人/越界/无讲义；409 非当前天或非 ready；502 LLM。
+        """
+        course, repo = self._require_unlocked_lesson_context(db, user_id, course_id, day)
+        derived = derive_progress(
+            course.outline or {}, repo.list_progress(user_id, course_id), course.status
+        )
+        if day != derived["current_day"]:
+            raise conflict("只能重生成当前正在学习的一天", code="not_current_day")
+
+        row = repo.get_lesson(user_id, course_id, day)
+        if row is None:
+            raise not_found()
+        if row.status != LESSON_READY:
+            raise conflict(
+                f"讲义当前状态为 {row.status}，只有已就绪的讲义可以重生成",
+                code="not_ready",
+            )
+
+        system = self._render_lesson_prompt(db, course, day)
+        try:
+            usage_service.assert_current_quota()
+            raw = custom_course_llm.complete_json(
+                system, f"请生成第 {day} 天的讲义", temperature=0.3
+            )
+            normalized = normalize_lesson(raw)
+        except QuotaExceededError:
+            raise
+        except Exception as e:  # noqa: BLE001
+            if isinstance(e, CustomCourseError):
+                raise
+            logger.exception("讲义整单重生成失败: %s", e)
+            raise llm_failed(str(e))
+
+        row.lesson_markdown = normalized["lesson_markdown"]
+        row.knowledge_points = normalized["knowledge_points"]
+        row.quiz = normalized["quiz"]
+        row.raw_llm_output = json.dumps(raw, ensure_ascii=False)
+        row.error_message = ""
+        self._clear_lesson_ai_review(row)
+        repo.save_lesson(row)
+
+        self._reset_day_quiz(repo, user_id, course_id, day)
+        if course.status == STATUS_COMPLETED:
+            course.status = STATUS_ACTIVE
+            repo.save_course(course)
+
+        self._rebuild_lesson_chunks(
+            repo, user_id, course_id, day, row.lesson_markdown, row.quiz
+        )
+        return self._lesson_view(course, row)
+
+    def _reset_day_quiz(
+        self,
+        repo: CustomCourseRepository,
+        user_id: str,
+        course_id: int,
+        day: int,
+    ) -> None:
+        """题目已变时清空该天成绩；``studied_at`` 由 upsert 的部分更新自动保留。"""
+        prev = repo.get_progress_day(user_id, course_id, day)
+        if prev is None:
+            return
+        repo.upsert_progress(
+            {
+                "user_id": user_id,
+                "course_id": course_id,
+                "day": day,
+                "quiz_score": None,
+                "quiz_total": QUIZ_TOTAL,
+                "quiz_taken": False,
+                "passed": False,
+                "answers": [],
+            }
+        )
+
+    def _rebuild_lesson_chunks(
+        self,
+        repo: CustomCourseRepository,
+        user_id: str,
+        course_id: int,
+        day: int,
+        markdown: str,
+        quiz: list,
+    ) -> None:
         chunk_rows = [
             CustomCourseChunk(
                 course_id=course_id,
@@ -952,12 +1104,10 @@ class CustomCourseService:
                 anchor=b["anchor"],
                 char_count=len(b["content"]),
             )
-            for b in chunk_lesson(day, row.lesson_markdown, row.quiz)
+            for b in chunk_lesson(day, markdown, quiz)
         ]
         repo.upsert_chunks(user_id, course_id, chunk_rows)
         custom_course_retriever.invalidate(user_id, course_id)
-
-        return self._lesson_view(course, row)
 
     # ==================== 小测 ====================
 

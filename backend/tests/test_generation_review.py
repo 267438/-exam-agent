@@ -7,7 +7,7 @@
 |---|---|
 | 纯函数 | ``normalize_review`` 的归一/丢弃/一致性修正；``content_fingerprint`` 的键序无关性 |
 | 客户端契约 | 审查客户端用**独立厂商配置**（不是主模型）；空串不回落；审查路径**不调用** ``complete_json``；审查时钟常量与前端同值 |
-| 数据库副本 | 未配置 503 / 他人 404 / 非 draft 409 / 指纹变化 409 且不落库；大纲与讲义的内容重写清空审查列；``restart_generated`` 清 ``ai_*`` 但**保留**人工 ``reviewed_at``；``set_generated_failed`` / ``save_generated_content`` 清 ``ai_*``；Day 内容审查 409 前置 |
+| 数据库副本 | 未配置 503 / 他人 404 / 非 draft 409 / 指纹变化 409 且不落库；大纲与讲义的内容重写清空审查列；``restart_generated`` 清 ``ai_*`` 但**保留**人工 ``reviewed_at``；``set_generated_failed`` / ``save_generated_content`` 清 ``ai_*``；Day 内容审查 409 前置；大纲/讲义审查注入资料索引或块标题（不含全文） |
 
 ⚠️ 全程**不调用真实审查模型**（用桩替换 ``generation_review_service._review_llm``），
 也**不触碰** backend/exam_agent.db（在副本上跑）。
@@ -57,7 +57,12 @@ from app.models.ai_learning_generated_day import (  # noqa: E402
     STATUS_PENDING_REVIEW,
     AiLearningGeneratedDay,
 )
-from app.models.custom_course import CustomCourse, CustomCourseLesson  # noqa: E402
+from app.models.custom_course import (  # noqa: E402
+    CustomCourse,
+    CustomCourseChunk,
+    CustomCourseLesson,
+    CustomCourseMaterial,
+)
 from app.repositories.ai_learning_repository import AiLearningRepository  # noqa: E402
 from app.services import custom_course_llm  # noqa: E402
 from app.services import generation_review_service as srv_module  # noqa: E402
@@ -921,6 +926,79 @@ def test_day_content_review(db) -> None:
     )
 
 
+def _system_prompt(stub: StubReviewLLM) -> str:
+    """取出最近一次审查请求的 system 内容。"""
+    messages = stub.calls[-1]["messages"]
+    return str(messages[0].get("content") or "")
+
+
+def test_review_injects_material_map(db) -> None:
+    """审查注入资料索引/块标题，不注入块全文；llm 模式给占位。"""
+    print("9) 审查注入资料地图（索引/标题，不含全文）")
+    configure_review_settings()
+
+    llm_course = make_course(db, USER_A, "draft")
+    stub = use_stub()
+    srv.review_outline(db, USER_A, llm_course.id)
+    llm_sys = _system_prompt(stub)
+    check("llm 模式大纲审查注入占位", "（无资料）" in llm_sys)
+    check("llm 模式不注入块全文标记", "本段绝不应出现的资料原文" not in llm_sys)
+
+    mat_course = make_course(db, USER_A, "draft")
+    mat_course.source_mode = "materials"
+    secret = "本段绝不应出现的资料原文XYZ"
+    body = ("预览可见前缀。" * 20) + secret
+    material = CustomCourseMaterial(
+        course_id=mat_course.id,
+        user_id=USER_A,
+        name="宪法讲义",
+        content=body,
+        char_count=len(body),
+    )
+    db.add(material)
+    db.flush()
+    outline = outline_payload()
+    outline["days"][0]["material_refs"] = [f"material:{material.id}:1"]
+    mat_course.outline = outline
+    db.add(
+        CustomCourseChunk(
+            course_id=mat_course.id,
+            user_id=USER_A,
+            origin="material",
+            day=None,
+            section_type="material",
+            seq=1,
+            title="宪法基本原则",
+            content=body,
+            anchor=f"material:{material.id}:1",
+            char_count=len(body),
+        )
+    )
+    db.commit()
+
+    stub = use_stub()
+    srv.review_outline(db, USER_A, mat_course.id)
+    outline_sys = _system_prompt(stub)
+    check(
+        "大纲审查注入块锚点",
+        f"[material:{material.id}:1]" in outline_sys,
+    )
+    check("大纲审查注入块标题", "宪法基本原则" in outline_sys)
+    check("大纲审查不注入块全文", secret not in outline_sys)
+
+    mat_course.status = "active"
+    db.commit()
+    make_lesson(db, mat_course, day=1, status="ready")
+    stub = use_stub()
+    srv.review_lesson(db, USER_A, mat_course.id, 1)
+    lesson_sys = _system_prompt(stub)
+    check(
+        "讲义审查注入本天 refs 标题",
+        f"[material:{material.id}:1] 宪法基本原则" in lesson_sys,
+    )
+    check("讲义审查不注入块全文", secret not in lesson_sys)
+
+
 def main() -> int:
     """跑完全部断言并汇总。"""
     configure_review_settings()
@@ -940,6 +1018,7 @@ def main() -> int:
         test_outline_review(db)
         test_lesson_review(db)
         test_day_content_review(db)
+        test_review_injects_material_map(db)
     finally:
         db.close()
 

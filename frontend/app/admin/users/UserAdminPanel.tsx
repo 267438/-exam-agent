@@ -15,7 +15,7 @@ import Input from "@/components/ui/Input";
 import PageHeader from "@/components/ui/PageHeader";
 import Spinner from "@/components/ui/Spinner";
 import { useAuth } from "@/components/layout/AuthContext";
-import { formatQuotaLine, formatTokens } from "@/lib/quota";
+import { formatQuotaTokensLine, formatTokens } from "@/lib/quota";
 import {
   createAdminUser,
   listAdminUsers,
@@ -274,7 +274,7 @@ export default function UserAdminPanel() {
                     </div>
                   </td>
                   <td className="py-3 pr-3 align-top text-secondary">
-                    {formatQuotaLine(u)}
+                    {formatQuotaTokensLine(u)}
                     {u.usage_month ? (
                       <div className="text-xs text-muted">{u.usage_month}</div>
                     ) : null}

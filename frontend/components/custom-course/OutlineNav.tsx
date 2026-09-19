@@ -9,6 +9,7 @@
 import { useState } from "react";
 
 import { CourseDetailDay } from "@/types/customCourse";
+import { formatMaterialRef } from "@/lib/materialRefs";
 
 /** 状态圆点：绿=已完成，蓝=可学习，灰=未解锁 */
 const DOT_STYLE: Record<string, string> = {
@@ -45,7 +46,13 @@ export default function OutlineNav({
               setHint(null);
               onSelect(d.day);
             }}
-            title={locked ? `请先通过 Day ${d.day - 1}` : d.title}
+            title={
+              locked
+                ? `请先通过 Day ${d.day - 1}`
+                : d.material_refs && d.material_refs.length > 0
+                  ? `${d.title}（${d.material_refs.map(formatMaterialRef).join("、")}）`
+                  : d.title
+            }
             className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs transition-colors ${
               active
                 ? "bg-primary-subtle text-primary"

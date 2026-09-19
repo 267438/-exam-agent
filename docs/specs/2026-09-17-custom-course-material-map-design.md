@@ -1,8 +1,12 @@
 # 自定义课程「资料地图 + 按天映射」设计规格
 
-> 状态：待审阅
+> 状态：已实施（2026-09-19，见 CHG-040）
 > 前置：`docs/specs/2026-09-12-custom-learning-plan-design.md`（自定义课程模块本体）
 > 关联变更：CHG-024（JSON Output）、CHG-026（AI 审查，本次**不动**）、CHG-035（异步生成与时钟）
+>
+> ⚠️ 落地订正：ref 标识沿用库里**真实 anchor** `material:{id}:{seq}`（如 `material:1:3`），
+> 而非本规格初稿写的 `m{id}:{seq}`——索引、`valid_refs`、`get_chunks_by_anchors` 共用同一命名空间，
+> 零翻译层、零数据迁移。下文示例已按真实格式改正。
 
 ## 一、问题与范围
 
@@ -40,7 +44,7 @@ materials 模式下，用户上传的资料（上限 3 份 / 共 20 万字符）
 ## 二、核心机制
 
 ```
-上传资料 ──chunk_material──> custom_course_chunk（已有：title + anchor "m{id}:{seq}"）
+上传资料 ──chunk_material──> custom_course_chunk（已有：title + anchor "material:{id}:{seq}"）
                                    │
 大纲生成 ──注入「块索引+开头节选」──> LLM 输出 days[].material_refs
                                    │
@@ -57,7 +61,7 @@ materials 模式下，用户上传的资料（上限 3 份 / 共 20 万字符）
 
 `_material_blocks` 改造为 `_material_index`（新私有方法），产出两段文本：
 
-1. **块索引**：每块一行，格式 `[m{material_id}:{seq}] {title} | {preview}`；
+1. **块索引**：每块一行，格式 `[material:{material_id}:{seq}] {title} | {preview}`；
    `preview` 取块内容去空白后前 80 字符。索引预算 `MATERIAL_INDEX_BUDGET = 12_000` 字符。
    超预算时的压缩策略（按序应用）：
    - 无标题块（title 形如 `{name} · 第 N 段`）预览从 80 压到 40 字符；
@@ -70,7 +74,7 @@ materials 模式下，用户上传的资料（上限 3 份 / 共 20 万字符）
 ### 3.2 大纲 Prompt（`custom_course_outline_prompt`）
 
 - `{{material_excerpts}}` 渲染值改为「块索引 + 开头节选」；llm 模式仍为 `（无资料）`。
-- 输出字段新增：`days[]` 每项含 `"material_refs": ["m1:3", "m1:4", "m2:1"]`。
+- 输出字段新增：`days[]` 每项含 `"material_refs": ["material:1:3", "material:1:4", "material:2:1"]`。
 - 硬性约束新增两条：
   - materials 模式下，每天尽量给出 `material_refs`，**只能引用索引中出现的块号**，
     禁止编造；资料未覆盖的天允许空数组（配合既有「assumptions 标注」约束）。
@@ -81,7 +85,7 @@ materials 模式下，用户上传的资料（上限 3 份 / 共 20 万字符）
 
 签名扩展：`normalize_outline(raw, target_days, valid_refs=None)`。
 
-- `valid_refs` 为合法块号集合（`{"m1:3", ...}`）；`None` 时不过滤（兼容既有单测）。
+- `valid_refs` 为合法块号集合（`{"material:1:3", ...}`）；`None` 时不过滤（兼容既有单测）。
 - 每条 ref 做格式与合法性双重过滤，**非法值静默丢弃**（宽松策略，与现有
   normalize 对其它字段的收敛风格一致；几条坏 refs 不应让整份大纲生成失败）。
 - 归一化结果中 `days[].material_refs` 恒为 `list[str]`（缺省 `[]`）。
@@ -92,7 +96,8 @@ materials 模式下，用户上传的资料（上限 3 份 / 共 20 万字符）
 
 1. **映射块（主体）**：当天 `material_refs` 按锚点精确取 chunk
    （repository 新增 `get_chunks_by_anchors(user_id, course_id, anchors)`，
-   保持属主条件），占预算全部；
+   保持属主条件），占预算全部；每块注入前带 `[anchor] 标题` 再拼原文，
+   让讲义模型知道出处。
 2. **BM25 补充**：映射块未入预算 / 当天 refs 为空时，用现有检索补足
    （`top_k=5`，排除已取块），query 不变。
 
@@ -147,12 +152,16 @@ prompt 中两段分别标注来源：「【本天指定参考资料】」（refs
 
 | 文件 | 改动 |
 |---|---|
-| `backend/app/services/custom_course_service.py` | `_material_index` 新增；`_generate_outline` / `_render_lesson_prompt` 改造 |
-| `backend/app/prompts/custom_course_outline_prompt.py` | 索引注入、`material_refs` 输出要求与硬性约束 |
-| `backend/app/services/custom_course_validate.py` | `normalize_outline` 扩展 `valid_refs` 参数 |
-| `backend/app/repositories/custom_course_repository.py` | 新增 `get_chunks_by_anchors` |
-| `backend/app/services/custom_course_constants.py` | 新常量：`MATERIAL_INDEX_BUDGET` / `MATERIAL_HEAD_EXCERPT`；`OUTLINE_MATERIAL_BUDGET` 退役 |
-| `backend/tests/` | 新增 / 更新测试（见第五节） |
+| `backend/app/services/custom_course_material_map.py` | **新增**：纯函数 `build_material_index`（索引行 / 预览压缩 / 从末尾丢块 / 开头节选） |
+| `backend/app/services/custom_course_service.py` | 删 `_material_blocks`；`_material_index` 新增；`_generate_outline` 收 `material_excerpts` + `valid_refs`；`_render_lesson_prompt` 改为 refs 精确取块 + BM25 补充并加两段标签 |
+| `backend/app/prompts/custom_course_outline_prompt.py` | days schema 加 `material_refs`；资料模式规则补 refs 约束 |
+| `backend/app/prompts/custom_course_lesson_prompt.py` | 硬性约束 5 补「指定资料为主要依据、补充资料仅作补充」 |
+| `backend/app/services/custom_course_validate.py` | `normalize_outline` 扩展 `valid_refs` 参数 + `days[].material_refs` 归一 |
+| `backend/app/repositories/custom_course_repository.py` | 新增 `get_chunks_by_anchors`（带属主条件） |
+| `backend/app/services/custom_course_constants.py` | 新常量：`MATERIAL_INDEX_BUDGET` / `MATERIAL_HEAD_EXCERPT` / `MATERIAL_PREVIEW_CHARS` / `MATERIAL_PREVIEW_COMPACT_CHARS`；`OUTLINE_MATERIAL_BUDGET` 退役 |
+| `backend/tests/test_custom_course_material_map.py` | **新增**：索引构建纯函数单测 |
+| `backend/tests/test_custom_course_validate.py` | 扩展 `material_refs` 归一用例 |
+| `backend/tests/test_custom_course_personalization.py` | 扩展段 8：materials 注入、两段标签、无 refs 走 BM25 兜底 |
 
 ## 八、规格自审（写作时已处理）
 

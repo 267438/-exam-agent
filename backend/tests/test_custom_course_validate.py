@@ -172,6 +172,43 @@ def main() -> int:
     except Exception as e:  # noqa: BLE001
         check("合法讲义归一成功", False, str(e))
 
+    # 9. material_refs 归一（资料地图）
+    with_refs = make_outline(3)
+    with_refs["days"][0]["material_refs"] = [
+        "material:1:1",
+        "material:1:1",  # 重复
+        "",              # 空值
+        "  material:9:9  ",  # 非法（不在 valid_refs）
+    ]
+    out = normalize_outline(with_refs, 3, {"material:1:1"})
+    check(
+        "refs 去重 + 丢弃非法 + strip",
+        out["days"][0]["material_refs"] == ["material:1:1"],
+        f"实际 {out['days'][0]['material_refs']}",
+    )
+    check("无 refs 的天缺省 []", out["days"][1]["material_refs"] == [], f"实际 {out['days'][1]['material_refs']}")
+
+    out_none = normalize_outline(with_refs, 3)
+    check(
+        "valid_refs=None 仅做格式收敛（不过滤）",
+        out_none["days"][0]["material_refs"] == ["material:1:1", "material:9:9"],
+        f"实际 {out_none['days'][0]['material_refs']}",
+    )
+
+    not_list = make_outline(3)
+    not_list["days"][0]["material_refs"] = "material:1:1"
+    check(
+        "refs 非 list → []",
+        normalize_outline(not_list, 3)["days"][0]["material_refs"] == [],
+        f"实际 {normalize_outline(not_list, 3)['days'][0]['material_refs']}",
+    )
+    p = derive_progress(out, [], "draft")
+    check(
+        "进度推导透出 material_refs",
+        p["days"][0]["material_refs"] == ["material:1:1"],
+        f"实际 {p['days'][0].get('material_refs')}",
+    )
+
     print()
     if FAILURES:
         print(f"❌ {len(FAILURES)} 项失败: {FAILURES}")

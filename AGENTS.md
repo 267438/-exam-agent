@@ -26,6 +26,15 @@
 
 **★ 一键启动前后端：双击仓库根目录的 `start.bat`**（或终端执行 `start.bat`）。
 它会先做环境自检与端口检查，再以独立窗口分别拉起后端（8000）与前端（3000），就绪后自动打开浏览器。
+
+**★ 本地质量门（不含需已启动服务的 `verify_*.py`）：**
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/verify.ps1
+```
+
+前端在 `frontend/` 下也可跑 `npm run check`。本机 `npm` / `npx` 走 shim 会间接触发被封禁的 `wsl.exe` 时，改用 `verify.ps1` 或下面的 Node 二进制。
+
 以下分项命令供单独调试用（均在 `backend/` 下执行）：
 
 ```bash
@@ -61,12 +70,13 @@ python -m scripts.set_password --username huxiaodong      # 修改密码（交�
 python -m scripts.set_admin --username huxiaodong         # 授予平台管理员（额度不限量）
 ```
 
-前端在 `frontend/` 下执行 `npm run dev`；用 `npx tsc --noEmit` 和 `npm run build` 验证；
-`npm run test:markdown` 跑 Markdown 解析器测试（纯 Node，对真实笔记做全量校验）。
+前端在 `frontend/` 下执行 `npm run dev`；统一验证用根目录 `scripts/verify.ps1` 或 `frontend` 的 `npm run check`。
+分项：`npm run typecheck`、`npm run lint`、`npm run test`（Markdown / 资料引用 / 资料校验）。
 
 > ⚠️ 本机 `npm` / `npx` 走 shim 会间接触发被封禁的 `wsl.exe`。若命令报
 > 「PROGRAM BLOCKED BY SECURITY POLICY: wsl.exe」，改为直接调本地二进制：
 > `node ./node_modules/typescript/bin/tsc --noEmit`、
+> `node ./node_modules/eslint/bin/eslint.js .`、
 > `node ./node_modules/next/dist/bin/next build`、
 > `node scripts/test-markdown-blocks.mjs`。
 
@@ -141,7 +151,8 @@ python -m scripts.set_admin --username huxiaodong         # 授予平台管理�
     - 取自定义课讲义状态一律用 `custom_course_service.get_lesson_status`，**禁止**用 `get_lesson`——
       后者在讲义 `ready` 时会写 `custom_course_progress.studied_at`，等于「看一眼首页」就把课程标记成已学。
       验证脚本 `tests/test_today_service.py` / `tests/verify_today_api.py` 有定点断言防止改回去。
-    - CHG-038 起 **`todos` 默认不产出 `learn_day`**（平台课退出今日主清单）；`platform` 段仍返回。不要把 `learn_day` 加回去，除非产品明确改回「平台课也是默认每日任务」。
+    - CHG-048 起：未开始的公开课**不得**产出 `learn_day`；已有进度或播种标记且未学完的**必须**产出。禁止恢复「每个新用户默认一条 Agent 课」。`platform` 段仍是 `agent-learning`。学习错题只在 `next_review_date <= as_of` 时以 `wrong_due` 出现（ADR D37），待办点击不改掌握状态。
+    - 自建课答对题的到期只在交卷和 `POST .../recalls/{id}/complete` 写入。
 16. **生成状态机的两条硬前置**（CHG-023，改动前务必确认）：
     - `approve` **只接受 `pending_review`**；`restart_generated` / `set_generated_failed`
       必须**清空** `content_json` / `quiz`，否则「重新生成失败」之后会把上一版旧稿再物化一遍；

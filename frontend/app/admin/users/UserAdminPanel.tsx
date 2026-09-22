@@ -50,11 +50,10 @@ export default function UserAdminPanel() {
   const [usageItems, setUsageItems] = useState<UsageEventItem[] | null>(null);
 
   const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
     try {
       const res = await listAdminUsers();
       setItems(res.items);
+      setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "加载失败");
     } finally {
@@ -63,8 +62,24 @@ export default function UserAdminPanel() {
   }, []);
 
   useEffect(() => {
-    if (me?.is_platform_admin) void load();
-  }, [me, load]);
+    if (!me?.is_platform_admin) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await listAdminUsers();
+        if (cancelled) return;
+        setItems(res.items);
+        setError(null);
+      } catch (err) {
+        if (!cancelled) setError(err instanceof Error ? err.message : "加载失败");
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [me?.is_platform_admin]);
 
   if (!meLoaded) {
     return (

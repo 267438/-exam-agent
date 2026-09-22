@@ -53,10 +53,8 @@ export default function MessageList({ messages, isLoading, streamingText }: Mess
       <div className="flex flex-1 items-center justify-center p-8 text-muted">
         <div className="text-center">
           <p className="mb-4 text-4xl">📚</p>
-          <p className="text-lg font-medium text-ink">你好！我是你的专属考公助手。</p>
-          <p className="mt-2 text-sm">
-            你可以向我提问行测题目、申论材料、错题复盘，或者让我帮你制定学习计划。
-          </p>
+          <p className="text-lg font-medium text-ink">就今天这一讲提问，或切换模块练习。</p>
+          <p className="mt-2 text-sm">行测、申论仍可在上方模块里切换。</p>
         </div>
       </div>
     );

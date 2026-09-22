@@ -4,6 +4,8 @@
 
 from pydantic import BaseModel, Field
 
+from app.models.ai_learning import DEFAULT_COURSE_SLUG
+
 
 # ==================== 问答 ====================
 
@@ -60,6 +62,9 @@ class ProgressResponse(BaseModel):
     current_day: int
     max_unlocked_day: int
     total_days: int
+    course_slug: str = DEFAULT_COURSE_SLUG
+    course_title: str = ""
+    allow_generated_days: bool = True
     last_study_date: str = ""
     days_since_last: int | None = None
     learned_count: int = 0
@@ -192,6 +197,7 @@ class ReviewItem(BaseModel):
     overdue_days: int = 0
     interval_days: int = 0
     review_count: int = 0
+    course_slug: str = DEFAULT_COURSE_SLUG
 
 
 class DueReviewResponse(BaseModel):
@@ -361,3 +367,13 @@ class GenerationActionResponse(BaseModel):
     materialized_chunks: int = Field(
         default=0, description="approve 时实际物化（替换）的 chunk 条数"
     )
+
+
+class PublicCourseItem(BaseModel):
+    """既定公开课目录项（只读）。"""
+
+    slug: str
+    title: str
+    total_days: int
+    allow_generated_days: bool
+    source: str = ""

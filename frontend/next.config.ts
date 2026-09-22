@@ -14,6 +14,15 @@ const nextConfig: NextConfig = {
    * 换网段后请同步更新这里（通配符按 `.` 分段匹配）。
    */
   allowedDevOrigins: ["192.168.1.17", "192.168.1.*", "127.0.0.1"],
+  async redirects() {
+    return [
+      {
+        source: "/ai-learning",
+        destination: "/public-courses/agent-learning",
+        permanent: true,
+      },
+    ];
+  },
 };
 
 export default nextConfig;

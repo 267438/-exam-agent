@@ -5,8 +5,8 @@ import { verifySession } from "@/app/lib/dal";
 
 // metadata 只能由 Server Component 导出，交互下沉到客户端组件 CourseList。
 export const metadata: Metadata = {
-  title: "课程 · 学习小助手",
-  description: "给一个主题，生成大纲并按天学习；答对 2 题解锁下一天",
+  title: "自建课 · 学习小助手",
+  description: "用主题生成，答对 2 题解锁下一天",
 };
 
 export default async function CoursesPage() {

@@ -43,8 +43,13 @@ class BaseAgent(ABC):
         module = context.get("module", self._module_name)
         stage = context.get("stage")
         history = context.get("history", [])
+        display_name = context.get("display_name") if isinstance(context.get("display_name"), str) else ""
 
-        system_prompt = build_system_prompt(module=module, stage=stage)
+        system_prompt = build_system_prompt(
+            module=module,
+            stage=stage,
+            display_name=display_name,
+        )
         messages = llm_service.build_messages(system_prompt, history)
         messages.append({"role": "user", "content": user_input})
         return messages

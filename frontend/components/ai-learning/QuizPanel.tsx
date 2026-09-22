@@ -52,7 +52,10 @@ export default function QuizPanel({
   onSubmitted,
   maxUnlockedDay,
   gateMap,
+  onGateSkip,
   onEnterNextDay,
+  courseSlug = "agent-learning",
+  allowGeneratedDays = true,
 }: {
   /** 提交判分成功后的回调，用于让看板刷新进度与小测成绩 */
   onSubmitted?: () => void;
@@ -63,13 +66,20 @@ export default function QuizPanel({
    * 未通过的天在「读满时长 + 滑到底部」前不显示题目。
    */
   gateMap?: Record<number, ReadingGateState>;
+  /**
+   * 门禁跳过（CHG-047）：由锁定占位的「我已读完」按钮触发，
+   * 交给看板统一执行「写盘 + 乐观解锁」。
+   */
+  onGateSkip?: (day: number) => void;
   /** 在确认弹框中点「进入下一天」后的回调（让看板把讲义也切过去） */
   onEnterNextDay?: (day: number) => void;
+  courseSlug?: string;
+  allowGeneratedDays?: boolean;
 }) {
   const [quiz, setQuiz] = useState<QuizResponse | null>(null);
   const [answers, setAnswers] = useState<Record<number, string>>({});
   const [result, setResult] = useState<QuizSubmitResponse | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /** 「进入下一天」确认弹框的目标天；null = 未打开（CHG-030） */
@@ -77,28 +87,45 @@ export default function QuizPanel({
 
   /** 取题。不传 day 时由后端按「当前应练习的 Day」决定 */
   const loadQuiz = useCallback(async (day?: number) => {
-    setLoading(true);
-    setError(null);
-    setResult(null);
-    setAnswers({});
     try {
-      setQuiz(await getQuiz(day));
+      setQuiz(await getQuiz(day, courseSlug));
+      setError(null);
+      setResult(null);
+      setAnswers({});
     } catch (err) {
       setError(err instanceof Error ? err.message : "获取小测失败");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [courseSlug]);
 
   useEffect(() => {
-    loadQuiz();
-  }, [loadQuiz]);
+    let cancelled = false;
+    void (async () => {
+      try {
+        const data = await getQuiz(undefined, courseSlug);
+        if (cancelled) return;
+        setQuiz(data);
+        setError(null);
+        setResult(null);
+        setAnswers({});
+      } catch (err) {
+        if (!cancelled) setError(err instanceof Error ? err.message : "获取小测失败");
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [courseSlug]);
 
   /**
    * 生成内容生效后的回调：重新取题（此时新 Day 已有题目），
    * 并通知看板刷新进度——门控上限会随之一并前进。
    */
   const handleGeneratedActivated = useCallback(async () => {
+    setLoading(true);
     await loadQuiz();
     onSubmitted?.();
   }, [loadQuiz, onSubmitted]);
@@ -119,6 +146,7 @@ export default function QuizPanel({
     if (confirmNextDay === null) return;
     const target = confirmNextDay;
     setConfirmNextDay(null);
+    setLoading(true);
     void loadQuiz(target);
     onEnterNextDay?.(target);
   };
@@ -138,7 +166,7 @@ export default function QuizPanel({
         question_index: q.index,
         answer: answers[q.index] ?? "",
       }));
-      setResult(await submitQuiz(quiz.day, payload));
+      setResult(await submitQuiz(quiz.day, payload, courseSlug));
       onSubmitted?.();
     } catch (err) {
       setError(err instanceof Error ? err.message : "提交失败");
@@ -156,7 +184,10 @@ export default function QuizPanel({
           <select
             value={quiz.day}
             disabled={loading}
-            onChange={(e) => loadQuiz(Number(e.target.value))}
+            onChange={(e) => {
+              setLoading(true);
+              void loadQuiz(Number(e.target.value));
+            }}
             className={SELECT_CLASS}
             title="切换要练习的 Day"
           >
@@ -200,24 +231,42 @@ export default function QuizPanel({
         (quiz.generation_status === "active" ? (
           <p className="py-4 text-sm text-muted">
             该 Day 暂无小测题目。
-            <button onClick={() => loadQuiz()} className="ml-2 text-primary hover:underline">
+            <button
+              onClick={() => {
+                setLoading(true);
+                void loadQuiz();
+              }}
+              className="ml-2 text-primary hover:underline"
+            >
               重新取题
             </button>
           </p>
-        ) : (
+        ) : allowGeneratedDays ? (
           <div className="mb-3">
-            <DayGenerationPanel day={quiz.day} onActivated={handleGeneratedActivated} />
+            <DayGenerationPanel
+              key={quiz.day}
+              day={quiz.day}
+              courseSlug={courseSlug}
+              onActivated={handleGeneratedActivated}
+            />
           </div>
+        ) : (
+          <p className="py-4 text-sm text-muted">该 Day 暂无小测题目。</p>
         ))}
 
       {/* 已通过全部已生成的课程：转入「生成下一日」入口 */}
-      {!loading && quiz?.all_done && quiz.day < 25 && (
+      {!loading && allowGeneratedDays && quiz?.all_done && (
         <div className="mb-3 space-y-2">
           <Banner tone="success">
             🎉 你已通过全部已生成的课程（截至 Day {quiz.day}）。可先生成 Day {quiz.day + 1}{" "}
             继续学习，或先处理「到期复习」。
           </Banner>
-          <DayGenerationPanel day={quiz.day + 1} onActivated={handleGeneratedActivated} />
+          <DayGenerationPanel
+            key={quiz.day + 1}
+            day={quiz.day + 1}
+            courseSlug={courseSlug}
+            onActivated={handleGeneratedActivated}
+          />
         </div>
       )}
 
@@ -228,9 +277,13 @@ export default function QuizPanel({
         </Banner>
       )}
 
-      {/* 阅读门禁未满足：题目区整体替换为锁定占位（CHG-030） */}
+      {/* 阅读门禁未满足：题目区整体替换为锁定占位（CHG-030；CHG-047 加入跳过按钮） */}
       {!loading && quiz && quiz.questions.length > 0 && quizLocked && (
-        <QuizGateLocked day={quiz.day} gate={quizGate} />
+        <QuizGateLocked
+          day={quiz.day}
+          gate={quizGate}
+          onSkip={onGateSkip ? () => onGateSkip(quiz.day) : undefined}
+        />
       )}
 
       {!loading && quiz && quiz.questions.length > 0 && !quizLocked && (
@@ -374,7 +427,10 @@ export default function QuizPanel({
                 )}
                 <Button
                   variant="secondary"
-                  onClick={() => loadQuiz(result.next_day ?? undefined)}
+                  onClick={() => {
+                    setLoading(true);
+                    void loadQuiz(result.next_day ?? undefined);
+                  }}
                 >
                   {result.next_day ? `重做 Day ${result.day}` : "再测一次"}
                 </Button>
@@ -385,11 +441,13 @@ export default function QuizPanel({
                   此处跳过，避免出现两张相同的生成卡片。 */}
               {!result.next_day &&
                 result.score >= result.total &&
-                result.day < 25 &&
+                allowGeneratedDays &&
                 !quiz?.all_done && (
                   <div className="mt-3">
                     <DayGenerationPanel
+                      key={result.day + 1}
                       day={result.day + 1}
+                      courseSlug={courseSlug}
                       onActivated={handleGeneratedActivated}
                     />
                   </div>

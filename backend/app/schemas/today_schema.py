@@ -32,6 +32,19 @@ class TodayPlatform(BaseModel):
     generation_status: str = Field(default="", description="当前天的内容就绪状态")
 
 
+class TodayPublicCourse(BaseModel):
+    """用户已开始的一门公开课（含已学完）。未打开过的目录课不出现。"""
+
+    course_slug: str = Field(description="公开课 slug")
+    title: str = Field(description="课程标题")
+    current_day: int = Field(description="当前应学天数")
+    max_unlocked_day: int = Field(description="已满分通过的最大天数，无则 0")
+    total_days: int = Field(description="门控上限：可生成课为 25，既定课为写好的天数")
+    completed: bool = Field(description="是否已学完")
+    status: str = Field(default="", description="未完成时的当前天内容状态")
+    touched_at: str = Field(default="", description="最近活动时间，用于待办排序")
+
+
 class TodayCourse(BaseModel):
     """单门自定义课程的今日事实。"""
 
@@ -55,16 +68,24 @@ class TodoItem(BaseModel):
     ``href`` 与展示文案由前端按 ``kind`` 映射；未使用的字段保持 None / 默认值。
     """
 
-    #: review_due / course_lesson；learn_day 仍在契约里但默认不再产出（平台课已降为旁路）
+    #: learn_day / course_lesson / wrong_due / recall_due / review_due
+    #: learn_day 只在该公开课已开始且未学完时产出
     kind: str = Field(description="待办类型")
     priority: int = Field(description="排序权重，越小越靠前（后端已排序）")
-    count: int | None = Field(default=None, description="review_due：到期张数")
+    count: int | None = Field(
+        default=None, description="review_due / wrong_due / recall_due：到期条数"
+    )
     max_overdue_days: int = Field(default=0, description="review_due：最长逾期天数")
     weak_count: int = Field(default=0, description="review_due：其中薄弱点张数")
     day: int | None = Field(default=None, description="learn_day / course_lesson：目标天数")
     total_days: int | None = Field(default=None, description="目标课程总天数")
-    course_id: int | None = Field(default=None, description="course_lesson：课程 ID")
-    course_title: str = Field(default="", description="course_lesson：课程标题")
+    course_id: int | None = Field(
+        default=None, description="course_lesson / recall_due：课程 ID"
+    )
+    course_title: str = Field(
+        default="", description="course_lesson / recall_due：课程标题"
+    )
+    course_slug: str = Field(default="", description="learn_day / review_due：公开课 slug")
     #: learn_day → generation_status；course_lesson → lesson_status
     status: str = Field(default="", description="内容就绪状态")
 
@@ -76,4 +97,7 @@ class TodayResponse(BaseModel):
     platform: TodayPlatform
     reviews: TodayReview
     courses: list[TodayCourse] = Field(default_factory=list, description="全部自定义课程")
+    public_courses: list[TodayPublicCourse] = Field(
+        default_factory=list, description="已开始的公开课（含已学完）"
+    )
     todos: list[TodoItem] = Field(default_factory=list, description="已排序的待办清单")

@@ -23,12 +23,16 @@ from sqlalchemy.orm import Session
 from app.services.ai_learning_service import TOTAL_DAYS, ai_learning_service
 from app.services.custom_course_constants import STATUS_ACTIVE, STATUS_COMPLETED
 from app.services.custom_course_service import custom_course_service
+from app.services.review_service import review_service
 
 logger = logging.getLogger(__name__)
 
-# 待办排序权重：数字越小越靠前
-# 主任务是自建课：进行中课程排最前；平台课到期复习仅在确有到期卡时出现。
-PRIORITY_COURSE_LESSON_BASE = 10
+# 待办排序权重：数字越小越靠前。
+# 继续学习（已开始的公开课 + 进行中自建课）从 10 起按最近活动排序；
+# 到期错题 30；自建课到期已掌握点 35；公开课到期知识卡 40。
+PRIORITY_CONTINUE_BASE = 10
+PRIORITY_WRONG_DUE = 30
+PRIORITY_RECALL_DUE = 35
 PRIORITY_REVIEW_DUE = 40
 
 
@@ -48,6 +52,7 @@ class TodayService:
         """
         # 到期复习：as_of 取自这里，作为本响应唯一的日期来源
         due = ai_learning_service.list_due_reviews(db, user_id)
+        slugs = {item.get("course_slug") or "" for item in due["items"]}
         reviews = {
             "count": due["count"],
             "max_overdue_days": due["max_overdue_days"],
@@ -55,17 +60,27 @@ class TodayService:
             # 刻意**不**改用 review.is_weak——待办里的数字必须与用户点进去看到的
             # 复习列表一致，换成另一套判据会让两处对不上。
             "weak_count": sum(1 for item in due["items"] if item["is_weak"]),
+            "course_slug": next(iter(slugs)) if len(slugs) == 1 else "",
         }
 
         platform = self._build_platform(db, user_id)
         courses = self._build_courses(db, user_id)
+        public_courses = ai_learning_service.list_started_public_courses(db, user_id)
+        wrong_due_count = review_service.count_due_wrong(db, user_id, due["as_of"])
+        # 只取条数。题目快照走本课 GET .../recalls，不进今日待办响应。
+        recall_groups = custom_course_service.list_due_recalls(
+            db, user_id, due["as_of"]
+        )["courses"]
 
         return {
             "as_of": due["as_of"],
             "platform": platform,
             "reviews": reviews,
             "courses": courses,
-            "todos": self._build_todos(reviews, platform, courses),
+            "public_courses": public_courses,
+            "todos": self._build_todos(
+                reviews, courses, public_courses, wrong_due_count, recall_groups,
+            ),
         }
 
     @staticmethod
@@ -105,6 +120,7 @@ class TodayService:
         要么还没有讲义行，要么不该出现在今日待办里，查询无意义。
         """
         items: list[dict] = []
+        touched = custom_course_service.course_touched_at_map(db, user_id)
         for course in custom_course_service.list_courses(db, user_id):
             total_days = int(course["total_days"] or 0)
             passed_days = int(course["passed_days"] or 0)
@@ -129,38 +145,96 @@ class TodayService:
                     "passed_days": passed_days,
                     "completed": completed,
                     "lesson_status": lesson_status,
+                    "touched_at": touched.get(course["id"], ""),
                 }
             )
         return items
 
     @staticmethod
-    def _build_todos(reviews: dict, platform: dict, courses: list[dict]) -> list[dict]:
+    def _build_todos(
+        reviews: dict,
+        courses: list[dict],
+        public_courses: list[dict],
+        wrong_due_count: int,
+        recall_groups: list[dict],
+    ) -> list[dict]:
         """
         生成今日待办清单（本次唯一的业务规则落点）。
 
-        顺序：进行中自建课（10 起，按课程列表次序）→ 平台课到期复习（40）。
-        **不再默认产出** ``learn_day``：平台课已降为旁路，用户从首页卡片进入即可。
-        ``platform`` 仍由 ``get_today`` 传入（响应里的 platform 段照旧），待办规则不用它。
+        继续学习：已开始且未学完的公开课，以及进行中且未完成的自建课，
+        按 ``touched_at`` 从新到旧，priority 从 10 递增。
+        未打开过的公开课不产出 ``learn_day``。
+        其后是到期错题（30）、自建课到期已掌握点（35，含已完成的课）、
+        再是到期知识卡（40）。
         ``href`` 与展示文案由前端按 ``kind`` 映射，后端不感知前端路由。
         """
-        _ = platform
-        todos: list[dict] = []
+        continue_items: list[tuple[str, dict]] = []
+
+        for course in public_courses:
+            if course["completed"]:
+                continue
+            continue_items.append(
+                (
+                    course.get("touched_at") or "",
+                    {
+                        "kind": "learn_day",
+                        "course_slug": course["course_slug"],
+                        "course_title": course["title"],
+                        "day": course["current_day"],
+                        "total_days": course["total_days"],
+                        "status": course["status"],
+                    },
+                )
+            )
 
         # 只有进行中且未完成的课程进待办；草稿/生成中/失败/已完成属课程管理页职责。
         # ★ 必须同时判 completed：已通过的课程 status 仍是 active，
         # 若只看 status 会给出「继续学第 N 讲」这种指向已完成天数的假待办。
-        for index, course in enumerate(courses):
+        for course in courses:
             if course["status"] != STATUS_ACTIVE or course["completed"]:
                 continue
+            continue_items.append(
+                (
+                    course.get("touched_at") or "",
+                    {
+                        "kind": "course_lesson",
+                        "course_id": course["course_id"],
+                        "course_title": course["title"],
+                        "day": course["current_day"],
+                        "total_days": course["total_days"],
+                        "status": course["lesson_status"],
+                    },
+                )
+            )
+
+        continue_items.sort(key=lambda item: item[0], reverse=True)
+        todos: list[dict] = []
+        for index, (_, item) in enumerate(continue_items):
+            item["priority"] = PRIORITY_CONTINUE_BASE + index
+            todos.append(item)
+
+        if wrong_due_count > 0:
             todos.append(
                 {
-                    "kind": "course_lesson",
-                    "priority": PRIORITY_COURSE_LESSON_BASE + index,
-                    "course_id": course["course_id"],
-                    "course_title": course["title"],
-                    "day": course["current_day"],
-                    "total_days": course["total_days"],
-                    "status": course["lesson_status"],
+                    "kind": "wrong_due",
+                    "priority": PRIORITY_WRONG_DUE,
+                    "count": wrong_due_count,
+                }
+            )
+
+        titles = {c["course_id"]: c["title"] for c in courses}
+        for group in sorted(recall_groups, key=lambda item: item["course_id"]):
+            count = int(group.get("count") or 0)
+            if count <= 0:
+                continue
+            course_id = group["course_id"]
+            todos.append(
+                {
+                    "kind": "recall_due",
+                    "priority": PRIORITY_RECALL_DUE,
+                    "count": count,
+                    "course_id": course_id,
+                    "course_title": titles.get(course_id, ""),
                 }
             )
 
@@ -172,6 +246,7 @@ class TodayService:
                     "count": reviews["count"],
                     "max_overdue_days": reviews["max_overdue_days"],
                     "weak_count": reviews["weak_count"],
+                    "course_slug": reviews.get("course_slug") or "",
                 }
             )
 

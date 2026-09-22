@@ -49,6 +49,9 @@ os.environ.setdefault("AUTH_SECRET_KEY", "generation-review-test-secret")
 
 from app.core.config import settings  # noqa: E402
 from app.core.database import Base, SessionLocal, engine  # noqa: E402
+from app.core.database import align_public_course_schema  # noqa: E402
+
+align_public_course_schema()
 from app.models import User  # noqa: E402
 from app.models.ai_learning_generated_day import (  # noqa: E402
     STATUS_ACTIVE,

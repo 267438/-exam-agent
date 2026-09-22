@@ -17,6 +17,8 @@ from app.models.ai_learning import (
     AiLearningChunk,
     AiLearningProgress,
     AiLearningReview,
+    AiLearningSeed,
+    DEFAULT_COURSE_SLUG,
     PUBLIC_OWNER,
 )
 from app.models.ai_learning_generated_day import (
@@ -106,6 +108,10 @@ class AiLearningRepository:
         """
         return [PUBLIC_OWNER, user_id]
 
+    @staticmethod
+    def _slug(course_slug: str | None) -> str:
+        return (course_slug or "").strip() or DEFAULT_COURSE_SLUG
+
     # ==================== Chunk ====================
 
     def list_chunks(
@@ -114,6 +120,7 @@ class AiLearningRepository:
         day: int | None = None,
         section_type: str | None = None,
         limit: int | None = None,
+        course_slug: str = DEFAULT_COURSE_SLUG,
     ) -> list[AiLearningChunk]:
         """按条件获取**该用户可见**的知识卡（公共课程卡 ∪ 本人私有卡）。
 
@@ -127,7 +134,8 @@ class AiLearningRepository:
             按 (day, seq) 升序排列的知识卡列表。
         """
         query = self.db.query(AiLearningChunk).filter(
-            AiLearningChunk.owner_user_id.in_(self._visible_owners(user_id))
+            AiLearningChunk.owner_user_id.in_(self._visible_owners(user_id)),
+            AiLearningChunk.course_slug == self._slug(course_slug),
         )
         if day is not None:
             query = query.filter(AiLearningChunk.day == day)
@@ -217,6 +225,7 @@ class AiLearningRepository:
         row = AiLearningChunk(
             owner_user_id=user_id,
             origin="user",
+            course_slug=DEFAULT_COURSE_SLUG,
             day=day,
             section_type=section_type,
             sub_types=[],
@@ -248,7 +257,9 @@ class AiLearningRepository:
         self.db.commit()
         return True
 
-    def get_quiz_questions(self, day: int, user_id: str) -> list[AiLearningChunk]:
+    def get_quiz_questions(
+        self, day: int, user_id: str, course_slug: str = DEFAULT_COURSE_SLUG,
+    ) -> list[AiLearningChunk]:
         """获取某天的全部小测题目（按题号排序）。
 
         ★ 必须按可见性过滤:否则会把他人「按需生成的私有题」也出给当前用户。
@@ -266,12 +277,15 @@ class AiLearningRepository:
                 AiLearningChunk.day == day,
                 AiLearningChunk.section_type == "question",
                 AiLearningChunk.owner_user_id.in_(self._visible_owners(user_id)),
+                AiLearningChunk.course_slug == self._slug(course_slug),
             )
             .order_by(AiLearningChunk.seq)
             .all()
         )
 
-    def list_lesson_chunks(self, day: int, user_id: str) -> list[AiLearningChunk]:
+    def list_lesson_chunks(
+        self, day: int, user_id: str, course_slug: str = DEFAULT_COURSE_SLUG,
+    ) -> list[AiLearningChunk]:
         """获取某天的学习内容块（按笔记文档顺序：复习 → 知识点 → 练习目标 → 策略）。
 
         排除 question（小测）与 route（25 天路线表），二者各有独立入口。
@@ -292,12 +306,15 @@ class AiLearningRepository:
                 AiLearningChunk.day == day,
                 AiLearningChunk.section_type.in_(LESSON_SECTION_TYPES),
                 AiLearningChunk.owner_user_id.in_(self._visible_owners(user_id)),
+                AiLearningChunk.course_slug == self._slug(course_slug),
             )
             .order_by(AiLearningChunk.seq)
             .all()
         )
 
-    def list_lesson_days(self, user_id: str) -> list[int]:
+    def list_lesson_days(
+        self, user_id: str, course_slug: str = DEFAULT_COURSE_SLUG,
+    ) -> list[int]:
         """获取「该用户可见且有学习内容」的全部课程天数（升序）。
 
         Args:
@@ -311,6 +328,7 @@ class AiLearningRepository:
             .filter(
                 AiLearningChunk.section_type.in_(LESSON_SECTION_TYPES),
                 AiLearningChunk.owner_user_id.in_(self._visible_owners(user_id)),
+                AiLearningChunk.course_slug == self._slug(course_slug),
             )
             .distinct()
             .order_by(AiLearningChunk.day)
@@ -318,7 +336,9 @@ class AiLearningRepository:
         )
         return [r[0] for r in rows]
 
-    def list_question_days(self, user_id: str) -> list[int]:
+    def list_question_days(
+        self, user_id: str, course_slug: str = DEFAULT_COURSE_SLUG,
+    ) -> list[int]:
         """获取「该用户可见且有题目」的全部课程天数（升序）。
 
         用于判断某一天是否可出题——`docs/ai-learning/` 笔记只覆盖 Day 1-4,
@@ -335,6 +355,7 @@ class AiLearningRepository:
             .filter(
                 AiLearningChunk.section_type == "question",
                 AiLearningChunk.owner_user_id.in_(self._visible_owners(user_id)),
+                AiLearningChunk.course_slug == self._slug(course_slug),
             )
             .distinct()
             .order_by(AiLearningChunk.day)
@@ -342,7 +363,9 @@ class AiLearningRepository:
         )
         return [r[0] for r in rows]
 
-    def list_passed_quiz_days(self, user_id: str) -> list[int]:
+    def list_passed_quiz_days(
+        self, user_id: str, course_slug: str = DEFAULT_COURSE_SLUG,
+    ) -> list[int]:
         """获取「小测满分通过」的全部天数（升序）。
 
         通过判据对齐笔记的学习策略：**3 题全对才进入下一 Day**，
@@ -353,6 +376,7 @@ class AiLearningRepository:
             self.db.query(AiLearningProgress)
             .filter(
                 AiLearningProgress.user_id == user_id,
+                AiLearningProgress.course_slug == self._slug(course_slug),
                 AiLearningProgress.quiz_taken.is_(True),
                 AiLearningProgress.quiz_total.isnot(None),
                 AiLearningProgress.quiz_score.isnot(None),
@@ -366,13 +390,14 @@ class AiLearningRepository:
             if r.quiz_total and r.quiz_score is not None and r.quiz_score >= r.quiz_total
         ]
 
-    def get_day_route(self) -> list[dict]:
+    def get_day_route(self, course_slug: str = DEFAULT_COURSE_SLUG) -> list[dict]:
         """
-        获取 25 天路线（来源：Day1 的 route 块，内含完整表格）。
+        获取路线表（来源：该课的 route 块）。无路线块时按已入库的公共课天数合成。
 
         Returns:
             [{"day": 1, "stage": "基础概念", "topic": "...", "difficulty": "★☆☆"}]
         """
+        slug = self._slug(course_slug)
         chunk = (
             self.db.query(AiLearningChunk)
             .filter(
@@ -380,12 +405,27 @@ class AiLearningRepository:
                 # 路线表只应来自平台课程卡:用户私有资料不允许写入 route,
                 # 固定按 PUBLIC_OWNER 过滤,避免任何私有块影响全局路线。
                 AiLearningChunk.owner_user_id == PUBLIC_OWNER,
+                AiLearningChunk.course_slug == slug,
             )
             .order_by(AiLearningChunk.day)
             .first()
         )
         if not chunk:
-            return []
+            days = (
+                self.db.query(AiLearningChunk.day)
+                .filter(
+                    AiLearningChunk.owner_user_id == PUBLIC_OWNER,
+                    AiLearningChunk.course_slug == slug,
+                    AiLearningChunk.section_type.in_(LESSON_SECTION_TYPES),
+                )
+                .distinct()
+                .order_by(AiLearningChunk.day)
+                .all()
+            )
+            return [
+                {"day": d[0], "stage": "", "topic": "", "difficulty": ""}
+                for d in days
+            ]
 
         rows: list[dict] = []
         stage = ""
@@ -428,31 +468,44 @@ class AiLearningRepository:
 
     # ==================== Progress ====================
 
-    def list_progress(self, user_id: str) -> list[AiLearningProgress]:
+    def list_progress(
+        self, user_id: str, course_slug: str = DEFAULT_COURSE_SLUG,
+    ) -> list[AiLearningProgress]:
         """获取全部学习进度（按天数升序）。"""
         return (
             self.db.query(AiLearningProgress)
-            .filter(AiLearningProgress.user_id == user_id)
+            .filter(
+                AiLearningProgress.user_id == user_id,
+                AiLearningProgress.course_slug == self._slug(course_slug),
+            )
             .order_by(AiLearningProgress.day)
             .all()
         )
 
-    def get_progress(self, day: int, user_id: str) -> AiLearningProgress | None:
+    def get_progress(
+        self, day: int, user_id: str, course_slug: str = DEFAULT_COURSE_SLUG,
+    ) -> AiLearningProgress | None:
         """获取某天的学习进度。"""
         return (
             self.db.query(AiLearningProgress)
             .filter(
                 AiLearningProgress.user_id == user_id,
+                AiLearningProgress.course_slug == self._slug(course_slug),
                 AiLearningProgress.day == day,
             )
             .first()
         )
 
-    def latest_progress(self, user_id: str) -> AiLearningProgress | None:
+    def latest_progress(
+        self, user_id: str, course_slug: str = DEFAULT_COURSE_SLUG,
+    ) -> AiLearningProgress | None:
         """获取最新一天的学习进度。"""
         return (
             self.db.query(AiLearningProgress)
-            .filter(AiLearningProgress.user_id == user_id)
+            .filter(
+                AiLearningProgress.user_id == user_id,
+                AiLearningProgress.course_slug == self._slug(course_slug),
+            )
             .order_by(desc(AiLearningProgress.day))
             .first()
         )
@@ -463,6 +516,7 @@ class AiLearningRepository:
         score: float,
         total: int,
         user_id: str,
+        course_slug: str = DEFAULT_COURSE_SLUG,
     ) -> AiLearningProgress | None:
         """
         记录某天的小测成绩（**upsert**）。
@@ -474,10 +528,12 @@ class AiLearningRepository:
         注意：这里刻意不设置 `study_date`——「答对 3 题」不等于「学完了这一天」，
         门控推进只认已通过的小测（见 `list_passed_quiz_days`）。
         """
-        row = self.get_progress(day, user_id)
+        slug = self._slug(course_slug)
+        row = self.get_progress(day, user_id, course_slug=slug)
         if not row:
             row = AiLearningProgress(
                 user_id=user_id,
+                course_slug=slug,
                 day=day,
                 study_date="",
                 mastery_status="待评估",
@@ -514,6 +570,7 @@ class AiLearningRepository:
         self,
         user_id: str,
         as_of: str | None = None,
+        course_slug: str | None = None,
     ) -> list[tuple[AiLearningReview, AiLearningChunk]]:
         """
         获取到期未复习的知识卡（含 chunk），逾期越久越靠前，薄弱点优先。
@@ -525,20 +582,24 @@ class AiLearningRepository:
         Args:
             user_id: 调用者身份。
             as_of: 截止日期（YYYY-MM-DD），缺省取今天。
+            course_slug: 限定公开课；缺省返回该用户全部课的到期卡。
 
         Returns:
             [(review, chunk)]，按 (是否薄弱点降序, 逾期天数降序) 排列
         """
         as_of = as_of or today_iso()
+        filters = [
+            AiLearningReview.user_id == user_id,
+            AiLearningReview.status == "pending",
+            AiLearningReview.due_date <= as_of,
+            AiLearningChunk.owner_user_id.in_(self._visible_owners(user_id)),
+        ]
+        if course_slug is not None:
+            filters.append(AiLearningChunk.course_slug == self._slug(course_slug))
         rows = (
             self.db.query(AiLearningReview, AiLearningChunk)
             .join(AiLearningChunk, AiLearningReview.chunk_id == AiLearningChunk.id)
-            .filter(
-                AiLearningReview.user_id == user_id,
-                AiLearningReview.status == "pending",
-                AiLearningReview.due_date <= as_of,
-                AiLearningChunk.owner_user_id.in_(self._visible_owners(user_id)),
-            )
+            .filter(*filters)
             .all()
         )
 
@@ -623,7 +684,12 @@ class AiLearningRepository:
     # 本段只负责「生成态记录」与「生成物的物化/清除」两块数据访问。
     # 状态流转、并发分流、LLM 调用一律在 service 层编排（分层不越界）。
 
-    def get_generated_day(self, user_id: str, day: int) -> AiLearningGeneratedDay | None:
+    def get_generated_day(
+        self,
+        user_id: str,
+        day: int,
+        course_slug: str = DEFAULT_COURSE_SLUG,
+    ) -> AiLearningGeneratedDay | None:
         """获取某用户某天的生成记录。
 
         ★ 必须同时带 user_id 与 day 条件:生成物**永远是私有的**,
@@ -640,6 +706,7 @@ class AiLearningRepository:
             self.db.query(AiLearningGeneratedDay)
             .filter(
                 AiLearningGeneratedDay.user_id == user_id,
+                AiLearningGeneratedDay.course_slug == self._slug(course_slug),
                 AiLearningGeneratedDay.day == day,
             )
             .first()
@@ -653,6 +720,7 @@ class AiLearningRepository:
         stage: str = "",
         difficulty: str = "",
         started_at: datetime | None = None,
+        course_slug: str = DEFAULT_COURSE_SLUG,
     ) -> AiLearningGeneratedDay:
         """插入一条 ``generating`` 占位记录并**立即提交**。
 
@@ -676,6 +744,7 @@ class AiLearningRepository:
         """
         row = AiLearningGeneratedDay(
             user_id=user_id,
+            course_slug=self._slug(course_slug),
             day=day,
             status=STATUS_GENERATING,
             topic=topic,
@@ -692,7 +761,9 @@ class AiLearningRepository:
         self.db.refresh(row)
         return row
 
-    def restart_generated(self, user_id: str, day: int) -> AiLearningGeneratedDay | None:
+    def restart_generated(
+        self, user_id: str, day: int, course_slug: str = DEFAULT_COURSE_SLUG,
+    ) -> AiLearningGeneratedDay | None:
         """把记录重置回 ``generating``,用于超时接管、失败重试与手动重新生成。
 
         ★ 会**清空** ``content_json`` / ``quiz`` / ``raw_llm_output``：
@@ -710,7 +781,7 @@ class AiLearningRepository:
         Returns:
             更新后的记录；不存在返回 ``None``。
         """
-        row = self.get_generated_day(user_id, day)
+        row = self.get_generated_day(user_id, day, course_slug=course_slug)
         if row is None:
             return None
         row.status = STATUS_GENERATING
@@ -731,6 +802,7 @@ class AiLearningRepository:
         content_json: dict,
         quiz: list,
         raw_llm_output: str,
+        course_slug: str = DEFAULT_COURSE_SLUG,
     ) -> AiLearningGeneratedDay | None:
         """写入生成结果并把状态推进到 ``pending_review``（待人工审核）。
 
@@ -749,7 +821,7 @@ class AiLearningRepository:
         Returns:
             更新后的记录；不存在返回 ``None``。
         """
-        row = self.get_generated_day(user_id, day)
+        row = self.get_generated_day(user_id, day, course_slug=course_slug)
         if row is None:
             return None
         row.status = STATUS_PENDING_REVIEW
@@ -767,6 +839,7 @@ class AiLearningRepository:
         user_id: str,
         day: int,
         error_message: str,
+        course_slug: str = DEFAULT_COURSE_SLUG,
     ) -> AiLearningGeneratedDay | None:
         """标记生成失败（LLM 调用或校验失败）。下次请求可显式重试。
 
@@ -784,7 +857,7 @@ class AiLearningRepository:
         Returns:
             更新后的记录；不存在返回 ``None``。
         """
-        row = self.get_generated_day(user_id, day)
+        row = self.get_generated_day(user_id, day, course_slug=course_slug)
         if row is None:
             return None
         row.status = STATUS_FAILED
@@ -802,6 +875,7 @@ class AiLearningRepository:
         user_id: str,
         day: int,
         reviewed_at: datetime | None = None,
+        course_slug: str = DEFAULT_COURSE_SLUG,
     ) -> AiLearningGeneratedDay | None:
         """把状态推进到 ``active``（审核通过且已物化）。
 
@@ -813,7 +887,7 @@ class AiLearningRepository:
         Returns:
             更新后的记录；不存在返回 ``None``。
         """
-        row = self.get_generated_day(user_id, day)
+        row = self.get_generated_day(user_id, day, course_slug=course_slug)
         if row is None:
             return None
         row.status = STATUS_ACTIVE
@@ -827,6 +901,7 @@ class AiLearningRepository:
         user_id: str,
         day: int,
         reviewed_at: datetime | None = None,
+        course_slug: str = DEFAULT_COURSE_SLUG,
     ) -> AiLearningGeneratedDay | None:
         """把状态置为 ``rejected``（人工弃用,不自动重生）。
 
@@ -838,7 +913,7 @@ class AiLearningRepository:
         Returns:
             更新后的记录；不存在返回 ``None``。
         """
-        row = self.get_generated_day(user_id, day)
+        row = self.get_generated_day(user_id, day, course_slug=course_slug)
         if row is None:
             return None
         row.status = STATUS_REJECTED
@@ -854,6 +929,7 @@ class AiLearningRepository:
         review: dict,
         model: str,
         reviewed_at: datetime | None = None,
+        course_slug: str = DEFAULT_COURSE_SLUG,
     ) -> AiLearningGeneratedDay | None:
         """写入 AI 审查结论（CHG-026）。
 
@@ -870,7 +946,7 @@ class AiLearningRepository:
         Returns:
             更新后的记录；不存在返回 ``None``。
         """
-        row = self.get_generated_day(user_id, day)
+        row = self.get_generated_day(user_id, day, course_slug=course_slug)
         if row is None:
             return None
         row.ai_review = review or {}
@@ -885,6 +961,7 @@ class AiLearningRepository:
         user_id: str,
         day: int,
         chunks: list[dict],
+        course_slug: str = DEFAULT_COURSE_SLUG,
     ) -> int:
         """把某天的生成物**整体替换**为该用户的私有 chunk,返回写入条数。
 
@@ -905,7 +982,8 @@ class AiLearningRepository:
         Returns:
             实际写入的 chunk 条数。
         """
-        self.delete_generated_chunks(user_id, day, commit=False)
+        slug = self._slug(course_slug)
+        self.delete_generated_chunks(user_id, day, commit=False, course_slug=slug)
         for item in chunks:
             section_type = item["section_type"]
             seq = int(item.get("seq") or 0)
@@ -914,6 +992,7 @@ class AiLearningRepository:
                 AiLearningChunk(
                     owner_user_id=user_id,
                     origin="user",
+                    course_slug=slug,
                     day=day,
                     section_type=section_type,
                     sub_types=list(item.get("sub_types") or []),
@@ -939,6 +1018,7 @@ class AiLearningRepository:
         user_id: str,
         day: int,
         commit: bool = True,
+        course_slug: str = DEFAULT_COURSE_SLUG,
     ) -> int:
         """删除某用户某天的全部生成物 chunk,返回删除条数。
 
@@ -954,6 +1034,7 @@ class AiLearningRepository:
             self.db.query(AiLearningChunk)
             .filter(
                 AiLearningChunk.owner_user_id == user_id,
+                AiLearningChunk.course_slug == self._slug(course_slug),
                 AiLearningChunk.anchor.like(generated_anchor_like(user_id, day)),
             )
             .delete(synchronize_session=False)
@@ -962,7 +1043,9 @@ class AiLearningRepository:
             self.db.commit()
         return int(deleted or 0)
 
-    def list_generated_chunks(self, user_id: str, day: int) -> list[AiLearningChunk]:
+    def list_generated_chunks(
+        self, user_id: str, day: int, course_slug: str = DEFAULT_COURSE_SLUG,
+    ) -> list[AiLearningChunk]:
         """列出某用户某天**由生成物化而来**的 chunk（按 ``gen:`` 前缀识别）。
 
         与 ``list_lesson_chunks`` 的区别：后者返回「该天可见的全部内容」
@@ -980,6 +1063,7 @@ class AiLearningRepository:
             self.db.query(AiLearningChunk)
             .filter(
                 AiLearningChunk.owner_user_id == user_id,
+                AiLearningChunk.course_slug == self._slug(course_slug),
                 AiLearningChunk.anchor.like(generated_anchor_like(user_id, day)),
             )
             .order_by(AiLearningChunk.seq)
@@ -1022,3 +1106,23 @@ class AiLearningRepository:
         )
         self.db.commit()
         return True
+
+    # ==================== 按课播种 ====================
+
+    def get_seed(self, user_id: str, course_slug: str = DEFAULT_COURSE_SLUG) -> AiLearningSeed | None:
+        """该用户该课是否已播种。判据是本表，不是 users.seeded_at。"""
+        return (
+            self.db.query(AiLearningSeed)
+            .filter(
+                AiLearningSeed.user_id == user_id,
+                AiLearningSeed.course_slug == self._slug(course_slug),
+            )
+            .first()
+        )
+
+    def mark_seeded(self, user_id: str, course_slug: str = DEFAULT_COURSE_SLUG) -> AiLearningSeed:
+        """写入播种行（调用方保证尚未存在）。"""
+        row = AiLearningSeed(user_id=user_id, course_slug=self._slug(course_slug))
+        self.db.add(row)
+        self.db.flush()
+        return row

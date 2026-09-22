@@ -59,14 +59,20 @@ class AiLearningAgent(BaseAgent):
         stage = context.get("stage")
         history = context.get("history", [])
         knowledge_block = context.get("knowledge_block", "")
+        display_name = context.get("display_name") if isinstance(context.get("display_name"), str) else ""
 
-        system_prompt = self._build_prompt(module, stage, knowledge_block)
+        system_prompt = self._build_prompt(module, stage, knowledge_block, display_name)
         messages = llm_service.build_messages(system_prompt, history)
         messages.append({"role": "user", "content": user_input})
         return messages
 
     @staticmethod
-    def _build_prompt(module: str, stage: str | None, knowledge_block: str) -> str:
+    def _build_prompt(
+        module: str,
+        stage: str | None,
+        knowledge_block: str,
+        display_name: str = "",
+    ) -> str:
         """组装 system prompt（知识块最后追加）。"""
         from app.services.prompt_service import build_system_prompt
 
@@ -74,4 +80,5 @@ class AiLearningAgent(BaseAgent):
             module=module,
             stage=stage,
             knowledge_block=knowledge_block,
+            display_name=display_name,
         )

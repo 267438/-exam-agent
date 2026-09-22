@@ -23,21 +23,34 @@ import MarkdownView from "@/components/ai-learning/MarkdownView";
 import { askLearning } from "@/services/aiLearningService";
 import { AskResponse } from "@/types/aiLearning";
 
-/** 快捷问题 */
-const SUGGESTIONS = [
+const AGENT_SUGGESTIONS = [
   "什么是 HNSW？和 IVF 什么区别",
   "temperature 该怎么设",
   "怎么控制工具数量",
   "余弦相似度怎么算",
 ];
 
-export default function AskPanel({ onCollapse }: { onCollapse?: () => void }) {
+const JAVA_SUGGESTIONS = [
+  "JDK、JRE、JVM 分别是什么",
+  "包装类型缓存范围是多少",
+  "String 为什么不可变",
+  "BigDecimal 怎么比较相等",
+];
+
+export default function AskPanel({
+  onCollapse,
+  courseSlug = "agent-learning",
+}: {
+  onCollapse?: () => void;
+  courseSlug?: string;
+}) {
   const [question, setQuestion] = useState("");
   const [asked, setAsked] = useState("");
   const [result, setResult] = useState<AskResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const suggestions = courseSlug === "java-basics" ? JAVA_SUGGESTIONS : AGENT_SUGGESTIONS;
   const scrollRef = useRef<HTMLDivElement>(null);
 
   // 新回答到达时把问答区滚回顶部，从问题与回答开头读起。
@@ -56,7 +69,7 @@ export default function AskPanel({ onCollapse }: { onCollapse?: () => void }) {
     setResult(null);
     setAsked(q);
     try {
-      setResult(await askLearning(q));
+      setResult(await askLearning(q, undefined, courseSlug));
     } catch (err) {
       setError(err instanceof Error ? err.message : "提问失败");
     } finally {
@@ -107,7 +120,7 @@ export default function AskPanel({ onCollapse }: { onCollapse?: () => void }) {
 
       {/* 快捷问题（固定） */}
       <div className="flex shrink-0 flex-wrap gap-1.5 px-3 pb-2">
-        {SUGGESTIONS.map((s) => (
+        {suggestions.map((s) => (
           <button
             key={s}
             onClick={() => {

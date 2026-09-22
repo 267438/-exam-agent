@@ -18,6 +18,16 @@
 
 ---
 
+### 2026-09-20 真实 SQLite 备份曾进入 Git 跟踪树
+
+- **现象：** `backend/exam_agent.db.bak-20260916` 被提交到 `nextjs-auth`（含 `origin/nextjs-auth`），`.gitignore` 的 `*.db.bak` 无法匹配带日期后缀的备份名。
+- **排查：** `git ls-files` 命中该文件；`git log --all` 仅 `46717a2`（2026-09-16「自定义课程」）引入。当前运行库 `exam_agent.db` 更新且更大，备份不是唯一数据副本。`.env` 与运行库均未被跟踪。
+- **根因：** 备份命名为 `*.db.bak-YYYYMMDD`，既有忽略规则只覆盖恰好以 `.db.bak` 结尾的文件。
+- **修复：** `.gitignore` 增加 `*.db.bak-*` / `*.sqlite.bak-*`；从当前跟踪树移除该备份（副本已放到仓库外 `exam-agent-private-backups/`）。未改写 Git 历史、未轮换密码。
+- **验证：** `git ls-files` 不再返回数据库或 `.bak`；`git check-ignore -v backend/example.db.bak-20260920` 命中新规则。
+- **遗留：** 远端历史仍含该 blob，须由仓库管理员在维护窗口重写历史并强制更新；在此之前不得宣称泄露已消除。若仓库曾对不受信任人员开放，受影响账号需改密。无需轮换未入库的 LLM/API 密钥。
+
+
 ### 2026-09-17 前端启动编译失败：return( 后紧跟 JSX 注释容器
 - **现象：** `npm run dev` 启动后访问任意页面 500，编译报
   `./app/login/page.tsx:45:11 Expected ',', got 'ident'` 与

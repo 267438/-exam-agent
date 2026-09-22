@@ -40,7 +40,7 @@ os.environ["DATABASE_URL"] = "sqlite:///" + _DB.replace("\\", "/")
 os.environ["APP_ENV"] = "production"
 os.environ.setdefault("AUTH_SECRET_KEY", "today-test-secret")
 
-from datetime import date, timedelta  # noqa: E402
+from datetime import date, datetime, timedelta  # noqa: E402
 
 import app.models  # noqa: E402,F401  导入所有模型以确保建表
 from app.core.database import Base, SessionLocal, engine  # noqa: E402
@@ -49,12 +49,14 @@ from app.models.ai_learning import (  # noqa: E402
     AiLearningChunk,
     AiLearningProgress,
     AiLearningReview,
+    AiLearningSeed,
 )
 from app.models.custom_course import (  # noqa: E402
     CustomCourse,
     CustomCourseLesson,
     CustomCourseProgress,
 )
+from app.models.custom_course_recall import CustomCourseRecall  # noqa: E402
 from app.models.llm_usage_event import LlmUsageEvent  # noqa: E402
 from app.models.user import User  # noqa: E402
 from app.models.wrong_question import WrongQuestion  # noqa: E402
@@ -66,6 +68,7 @@ from app.services.custom_course_constants import (  # noqa: E402
     STATUS_FAILED,
     STATUS_GENERATING,
 )
+from app.services.review_service import review_service  # noqa: E402
 from app.services.today_service import today_service  # noqa: E402
 
 USER_A = "today_a"
@@ -231,9 +234,11 @@ def snapshot(db) -> dict:
         AiLearningChunk,
         AiLearningProgress,
         AiLearningReview,
+        AiLearningSeed,
         CustomCourse,
         CustomCourseLesson,
         CustomCourseProgress,
+        CustomCourseRecall,
         WrongQuestion,
         LlmUsageEvent,
         User,
@@ -256,7 +261,10 @@ def case_new_user(db) -> None:
     add_public_chunk(db, 1, "course:d1:k1")
     db.commit()
 
+    seed_before = db.query(AiLearningSeed).count()
+    progress_before = db.query(AiLearningProgress).count()
     result = today_service.get_today(db, uid)
+    db.expire_all()
 
     check("新用户 platform.current_day=1", result["platform"]["current_day"] == 1, result["platform"])
     check("新用户 platform.max_unlocked_day=0", result["platform"]["max_unlocked_day"] == 0)
@@ -272,6 +280,8 @@ def case_new_user(db) -> None:
     check("新用户无 course_lesson 待办", not todos_of(result, "course_lesson"))
     check("新用户无 review_due 待办", not todos_of(result, "review_due"))
     check("新用户待办为空", result["todos"] == [], result["todos"])
+    check("新用户未写 ai_learning_seed", db.query(AiLearningSeed).count() == seed_before)
+    check("新用户未写 ai_learning_progress", db.query(AiLearningProgress).count() == progress_before)
     check("as_of 为本地日期", result["as_of"] == date.today().isoformat(), result["as_of"])
 
 
@@ -498,6 +508,225 @@ def case_readonly(db) -> None:
     check("聚合仍正常返回待办", len(result["todos"]) >= 1, result["todos"])
 
 
+def case_started_java(db) -> None:
+    """只有 java-basics 进度行时产出一条 learn_day，且不播种。"""
+    reset_db()
+    uid = USER_A
+    make_user(db, uid)
+    db.add(
+        AiLearningProgress(
+            user_id=uid,
+            course_slug="java-basics",
+            day=1,
+            study_date="",
+        )
+    )
+    db.commit()
+    seed_before = db.query(AiLearningSeed).count()
+    progress_before = db.query(AiLearningProgress).count()
+
+    result = today_service.get_today(db, uid)
+    db.expire_all()
+
+    lessons = todos_of(result, "learn_day")
+    check("已开始 Java 产出一条 learn_day", len(lessons) == 1, result["todos"])
+    check("learn_day slug=java-basics", lessons and lessons[0]["course_slug"] == "java-basics", lessons)
+    check("learn_day 指向 Day 1", lessons and lessons[0]["day"] == 1, lessons)
+    check("未开始的 Agent 课不进待办", len(lessons) == 1, lessons)
+    check("public_courses 含 java-basics",
+          any(c["course_slug"] == "java-basics" for c in result["public_courses"]),
+          result["public_courses"])
+    check("调用后 seed 行数不变", db.query(AiLearningSeed).count() == seed_before)
+    check("调用后 progress 行数不变", db.query(AiLearningProgress).count() == progress_before)
+
+
+def case_java_completed(db) -> None:
+    """Java 满分通过到 ceiling 后不再产出 learn_day。"""
+    reset_db()
+    uid = USER_A
+    make_user(db, uid)
+    for day in range(1, 13):
+        db.add(
+            AiLearningProgress(
+                user_id=uid,
+                course_slug="java-basics",
+                day=day,
+                study_date="",
+                quiz_score=3,
+                quiz_total=3,
+                quiz_taken=True,
+            )
+        )
+    db.commit()
+
+    result = today_service.get_today(db, uid)
+    java_todos = [
+        t for t in todos_of(result, "learn_day") if t.get("course_slug") == "java-basics"
+    ]
+    java_fact = next(
+        (c for c in result["public_courses"] if c["course_slug"] == "java-basics"),
+        None,
+    )
+    check("学完的 Java 不进 learn_day", java_todos == [], result["todos"])
+    check("public_courses 仍返回已学完的 Java", java_fact is not None and java_fact["completed"] is True, java_fact)
+
+
+def case_continue_order(db) -> None:
+    """已开始公开课与进行中自建课按 touched_at 从新到旧排。"""
+    reset_db()
+    uid = USER_A
+    make_user(db, uid)
+    db.add(
+        AiLearningProgress(
+            user_id=uid,
+            course_slug="java-basics",
+            day=1,
+            study_date="",
+        )
+    )
+    course = add_course(db, uid, STATUS_ACTIVE, 3, "较新的自建课")
+    db.commit()
+    db.query(AiLearningProgress).filter(
+        AiLearningProgress.user_id == uid,
+        AiLearningProgress.course_slug == "java-basics",
+    ).update({AiLearningProgress.updated_at: datetime(2020, 1, 1)})
+    db.query(CustomCourse).filter(CustomCourse.id == course.id).update(
+        {CustomCourse.updated_at: datetime(2026, 1, 1)}
+    )
+    db.commit()
+
+    result = today_service.get_today(db, uid)
+    continue_items = [
+        t for t in result["todos"] if t["kind"] in ("learn_day", "course_lesson")
+    ]
+    check("两条继续学习待办", len(continue_items) == 2, result["todos"])
+    check(
+        "较新的自建课排在前面",
+        continue_items and continue_items[0]["kind"] == "course_lesson",
+        continue_items,
+    )
+    check(
+        "priority 从 10 递增",
+        [t["priority"] for t in continue_items] == [10, 11],
+        continue_items,
+    )
+
+
+def case_wrong_due(db) -> None:
+    """学习错题到期才进待办；行测与空日期不进；聚合不写错题。"""
+    reset_db()
+    uid = USER_A
+    make_user(db, uid)
+    today = date.today().isoformat()
+    tomorrow = (date.today() + timedelta(days=1)).isoformat()
+
+    def add_wrong(module: str, next_review: str | None, mastery: int = 0) -> None:
+        db.add(
+            WrongQuestion(
+                user_id=uid,
+                question="题",
+                user_answer="a",
+                correct_answer="b",
+                module=module,
+                next_review_date=next_review,
+                mastery_level=mastery,
+            )
+        )
+
+    add_wrong("自定义课程", tomorrow)
+    add_wrong("自定义课程", today)
+    add_wrong("行测", today)
+    add_wrong("自定义课程", None)
+    add_wrong("自定义课程", today, mastery=2)
+    db.commit()
+    before = db.query(WrongQuestion).count()
+
+    result = today_service.get_today(db, uid)
+    db.expire_all()
+    wrongs = todos_of(result, "wrong_due")
+    _, total = review_service.list_due_wrong(db, uid, today)
+
+    check("当天不包含明天的错题，只计 1 条", wrongs and wrongs[0]["count"] == 1, result["todos"])
+    check("wrong_due 优先级 30", wrongs and wrongs[0]["priority"] == 30, wrongs)
+    check("列表与计数同口径", total == 1, total)
+    check("聚合不新增错题行", db.query(WrongQuestion).count() == before)
+
+
+def case_recall_due(db) -> None:
+    """今天到期的答对题产出 recall_due；明天的不产出；聚合不改行。"""
+    reset_db()
+    uid = USER_A
+    make_user(db, uid)
+    today = date.today().isoformat()
+    tomorrow = (date.today() + timedelta(days=1)).isoformat()
+
+    finished = add_course(db, uid, STATUS_COMPLETED, 3, "已完成的课")
+    active = add_course(db, uid, STATUS_ACTIVE, 3, "进行中的课")
+    later = add_course(db, uid, STATUS_ACTIVE, 3, "明天才到期")
+
+    def add_recall(course_id: int, due: str, index: int, status: str = "pending") -> None:
+        db.add(
+            CustomCourseRecall(
+                user_id=uid,
+                course_id=course_id,
+                day=1,
+                question_index=index,
+                question=f"题 {index}",
+                answer="A",
+                due_date=due,
+                interval_days=7,
+                status=status,
+            )
+        )
+
+    add_recall(finished.id, today, 1)
+    add_recall(finished.id, today, 2)
+    add_recall(active.id, today, 1)
+    add_recall(active.id, today, 2, status="done")
+    add_recall(later.id, tomorrow, 1)
+    db.add(
+        WrongQuestion(
+            user_id=uid,
+            question="错题",
+            user_answer="a",
+            correct_answer="b",
+            module="自定义课程",
+            next_review_date=today,
+            mastery_level=0,
+        )
+    )
+    db.commit()
+
+    before = [
+        (row.id, row.due_date, row.status, row.interval_days)
+        for row in db.query(CustomCourseRecall).order_by(CustomCourseRecall.id).all()
+    ]
+    result = today_service.get_today(db, uid)
+    db.expire_all()
+    after = [
+        (row.id, row.due_date, row.status, row.interval_days)
+        for row in db.query(CustomCourseRecall).order_by(CustomCourseRecall.id).all()
+    ]
+    recalls = todos_of(result, "recall_due")
+    kinds = [item["kind"] for item in result["todos"]]
+
+    check("到期两门课各一条 recall_due", len(recalls) == 2, recalls)
+    check(
+        "按 course_id 升序",
+        [item["course_id"] for item in recalls] == sorted(item["course_id"] for item in recalls),
+        recalls,
+    )
+    check("已完成的课也产出，条数为 2", recalls and recalls[0]["course_id"] == finished.id and recalls[0]["count"] == 2, recalls)
+    check("进行中的课不计 done 行", recalls and recalls[1]["count"] == 1, recalls)
+    check("recall_due 优先级 35", recalls and all(item["priority"] == 35 for item in recalls), recalls)
+    check("文案所需课名来自课程", recalls and recalls[0]["course_title"] == "已完成的课", recalls)
+    check("明天到期的课不产出", all(item["course_id"] != later.id for item in recalls), recalls)
+    check("排在 wrong_due 之后", "wrong_due" in kinds and kinds.index("wrong_due") < kinds.index("recall_due"), kinds)
+    check("待办不含题目快照", all("question" not in item and "answer" not in item for item in recalls))
+    check("聚合前后行数与到期日不变", before == after, {"before": before, "after": after})
+    check("已完成的课不进继续学习", all(item.get("course_id") != finished.id for item in todos_of(result, "course_lesson")))
+
+
 def main() -> int:
     """跑全部场景。"""
     print("=" * 72)
@@ -518,6 +747,11 @@ def main() -> int:
             case_course_status_filter,
             case_course_lesson_status,
             case_readonly,
+            case_started_java,
+            case_java_completed,
+            case_continue_order,
+            case_wrong_due,
+            case_recall_due,
         ):
             print(f"\n--- {case.__name__}: {case.__doc__ or ''} ---")
             case(db)

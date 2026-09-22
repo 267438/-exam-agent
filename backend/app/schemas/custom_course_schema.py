@@ -49,3 +49,9 @@ class AskRequest(BaseModel):
     """本课问答请求。"""
 
     question: str = Field(..., min_length=1)
+
+
+class RecallCompleteRequest(BaseModel):
+    """记一笔已掌握点的复习结果。身份只来自登录态，请求体不含 user_id。"""
+
+    remembered: bool

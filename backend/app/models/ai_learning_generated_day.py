@@ -30,6 +30,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
+from app.models.ai_learning import DEFAULT_COURSE_SLUG
 
 # ==================== 生成与审核状态 ====================
 #
@@ -116,7 +117,7 @@ def generated_anchor_like(user_id: str, day: int) -> str:
 
 
 class AiLearningGeneratedDay(Base):
-    """某用户某天的「按需生成」课程内容与审核状态。``(user_id, day)`` 唯一。
+    """某用户某课某天的「按需生成」课程内容与审核状态。``(user_id, course_slug, day)`` 唯一。
 
     状态流转（取值见 services/ai_learning_generation_constants.py）：
     ``generating`` → ``pending_review`` → ``active``；旁路 ``failed``（可自动重试）
@@ -126,7 +127,10 @@ class AiLearningGeneratedDay(Base):
 
     __tablename__ = "ai_learning_generated_day"
     __table_args__ = (
-        UniqueConstraint("user_id", "day", name="uq_ai_learning_generated_day_user_day"),
+        UniqueConstraint(
+            "user_id", "course_slug", "day",
+            name="uq_ai_learning_generated_day_user_slug_day",
+        ),
     )
 
     # 主键
@@ -139,9 +143,17 @@ class AiLearningGeneratedDay(Base):
         String(50), nullable=False, index=True, comment="归属用户"
     )
 
-    # 课程天数 1..25
+    course_slug: Mapped[str] = mapped_column(
+        String(80),
+        nullable=False,
+        default=DEFAULT_COURSE_SLUG,
+        index=True,
+        comment="公开课 slug",
+    )
+
+    # 课程天数 1..N（agent-learning 含生成可到 25）
     day: Mapped[int] = mapped_column(
-        Integer, nullable=False, index=True, comment="课程天数 1..25"
+        Integer, nullable=False, index=True, comment="课程天数"
     )
 
     # 生成与审核状态：generating / pending_review / active / failed / rejected

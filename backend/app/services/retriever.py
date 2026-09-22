@@ -38,7 +38,12 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.models.ai_learning import PUBLIC_OWNER, AiLearningChunk, AiLearningReview
+from app.models.ai_learning import (
+    DEFAULT_COURSE_SLUG,
+    PUBLIC_OWNER,
+    AiLearningChunk,
+    AiLearningReview,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -229,28 +234,45 @@ class Retriever:
     """
 
     def __init__(self) -> None:
-        # 桶键：user_id（每个用户一份「公共 ∪ 私有」语料）
-        self._buckets: dict[str, _Bucket] = {}
+        # 桶键：(user_id, course_slug)——每课一份「公共 ∪ 私有」语料，idf 只在本课内可比
+        self._buckets: dict[tuple[str, str], _Bucket] = {}
+
+    @staticmethod
+    def _key(user_id: str, course_slug: str | None) -> tuple[str, str]:
+        slug = (course_slug or "").strip() or DEFAULT_COURSE_SLUG
+        return (user_id, slug)
 
     # ---------- 索引管理 ----------
 
-    def invalidate(self, user_id: str | None = None) -> None:
+    def invalidate(
+        self, user_id: str | None = None, course_slug: str | None = None,
+    ) -> None:
         """
         使索引失效。
 
         Args:
             user_id: 只失效该用户的桶（私有资料写入后调用）。
-            传 None 表示失效**全部**桶（课程重新入库后调用）。
-
-        ★ 与旧实现的关键区别：旧实现只有一个全局索引，任何写入都要全量重建；
-        新实现可以只失效单个用户，避免一个用户写私有资料就把所有人的缓存清空。
+            course_slug: 只失效该课的桶（ingest 后调用）。
+            两者都缺省表示失效**全部**桶。
         """
-        if user_id is None:
+        if user_id is None and course_slug is None:
             self._buckets.clear()
-        else:
-            self._buckets.pop(user_id, None)
+            return
+        slug = (course_slug or "").strip() or None
+        drop = []
+        for key in self._buckets:
+            uid, cslug = key
+            if user_id is not None and uid != user_id:
+                continue
+            if slug is not None and cslug != slug:
+                continue
+            drop.append(key)
+        for key in drop:
+            self._buckets.pop(key, None)
 
-    def _visible_signature(self, db: Session, user_id: str) -> tuple:
+    def _visible_signature(
+        self, db: Session, user_id: str, course_slug: str,
+    ) -> tuple:
         """
         计算某用户可见集合的版本签名。
 
@@ -261,12 +283,18 @@ class Retriever:
         """
         public_rows = (
             db.query(AiLearningChunk)
-            .filter(AiLearningChunk.owner_user_id == PUBLIC_OWNER)
+            .filter(
+                AiLearningChunk.owner_user_id == PUBLIC_OWNER,
+                AiLearningChunk.course_slug == course_slug,
+            )
             .all()
         )
         private_rows = (
             db.query(AiLearningChunk)
-            .filter(AiLearningChunk.owner_user_id == user_id)
+            .filter(
+                AiLearningChunk.owner_user_id == user_id,
+                AiLearningChunk.course_slug == course_slug,
+            )
             .all()
         )
         review_rows = (
@@ -284,14 +312,15 @@ class Retriever:
 
         return (_sig(public_rows), _sig(private_rows), _sig(review_rows))
 
-    def _ensure_loaded(self, db: Session, user_id: str) -> None:
+    def _ensure_loaded(self, db: Session, user_id: str, course_slug: str) -> None:
         """
-        按需构建该用户的索引；可见集合变化时自动重建。
+        按需构建该用户该课的索引；可见集合变化时自动重建。
 
-        ★ 隔离要点：缓存键是 user_id，绝不复用其它用户的索引。
+        ★ 隔离要点：缓存键是 (user_id, course_slug)，绝不复用其它用户或其它课的索引。
         """
-        signature = self._visible_signature(db, user_id)
-        bucket = self._buckets.get(user_id)
+        key = self._key(user_id, course_slug)
+        signature = self._visible_signature(db, user_id, key[1])
+        bucket = self._buckets.get(key)
         if bucket is not None and bucket.signature == signature:
             return
 
@@ -300,6 +329,7 @@ class Retriever:
             .filter(
                 AiLearningChunk.section_type.in_(SEARCHABLE_SECTIONS),
                 AiLearningChunk.owner_user_id.in_([PUBLIC_OWNER, user_id]),
+                AiLearningChunk.course_slug == key[1],
             )
             .all()
         )
@@ -333,14 +363,15 @@ class Retriever:
         ]
         # 标题权重放大：把标题重复两遍参与索引，让标题命中显著加分
         corpus = [tokenize_zh(f"{d.title} {d.title} {d.content}") for d in docs]
-        self._buckets[user_id] = _Bucket(
+        self._buckets[key] = _Bucket(
             signature=signature,
             docs=docs,
             index=_BM25Index(corpus),
         )
         logger.info(
-            "检索索引已构建：user=%s，可见知识卡 %d 个（公共 %d / 私有 %d），薄弱点 %d 个",
+            "检索索引已构建：user=%s course=%s，可见知识卡 %d 个（公共 %d / 私有 %d），薄弱点 %d 个",
             user_id,
+            key[1],
             len(docs),
             sum(1 for d in docs if d.owner_user_id == PUBLIC_OWNER),
             sum(1 for d in docs if d.owner_user_id != PUBLIC_OWNER),
@@ -356,6 +387,7 @@ class Retriever:
         user_id: str,
         top_k: int | None = None,
         sections: tuple[str, ...] | None = None,
+        course_slug: str = DEFAULT_COURSE_SLUG,
     ) -> list[RetrievedChunk]:
         """
         检索与 query 最相关的知识卡（仅限该用户可见范围）。
@@ -374,8 +406,8 @@ class Retriever:
         if not query:
             return []
 
-        self._ensure_loaded(db, user_id)
-        bucket = self._buckets.get(user_id)
+        self._ensure_loaded(db, user_id, course_slug)
+        bucket = self._buckets.get(self._key(user_id, course_slug))
         if bucket is None or not bucket.docs:
             return []
 
@@ -449,10 +481,12 @@ class Retriever:
 
     # ---------- 调试 ----------
 
-    def stats(self, db: Session, user_id: str) -> dict[str, Any]:
-        """返回某用户索引的统计，便于排查。"""
-        self._ensure_loaded(db, user_id)
-        bucket = self._buckets.get(user_id)
+    def stats(
+        self, db: Session, user_id: str, course_slug: str = DEFAULT_COURSE_SLUG,
+    ) -> dict[str, Any]:
+        """返回某用户该课索引的统计，便于排查。"""
+        self._ensure_loaded(db, user_id, course_slug)
+        bucket = self._buckets.get(self._key(user_id, course_slug))
         if bucket is None:
             return {"indexed_chunks": 0, "by_section": {}, "avgdl": 0, "vocab": 0}
         by_section: dict[str, int] = {}

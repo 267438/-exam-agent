@@ -50,6 +50,9 @@ import app.api.ai_learning as ai_api  # noqa: E402
 import app.api.custom_courses as cc_api  # noqa: E402
 import app.services.ai_learning_service as svc  # noqa: E402
 from app.core.database import Base, SessionLocal, engine  # noqa: E402
+from app.core.database import align_public_course_schema  # noqa: E402
+
+align_public_course_schema()
 from app.main import app  # noqa: E402
 from app.models import AiLearningProgress, User  # noqa: E402
 from app.models.ai_learning_generated_day import (  # noqa: E402

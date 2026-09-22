@@ -24,6 +24,7 @@ LLM 调用被 monkeypatch 成固定输出，无需 API Key、结果确定。
 from __future__ import annotations
 
 import os
+from datetime import date, timedelta
 import re
 import sys
 import tempfile
@@ -202,6 +203,20 @@ def main() -> int:
             .count()
         )
         check("1/3 写入 2 条错题", wrong_after_fail, 2)
+        tomorrow = (date.today() + timedelta(days=1)).isoformat()
+        wrong_rows = (
+            db.query(WrongQuestion)
+            .filter(
+                WrongQuestion.user_id == USER,
+                WrongQuestion.module == "自定义课程",
+            )
+            .all()
+        )
+        check(
+            "错题复习日为本地明天",
+            sorted(r.next_review_date for r in wrong_rows),
+            [tomorrow, tomorrow],
+        )
 
         # 6. submit 2/3 → 通过、current_day=2
         r = custom_course_service.submit_quiz(db, USER, course_id, 1, answers(2))

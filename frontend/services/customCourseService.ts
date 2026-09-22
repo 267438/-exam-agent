@@ -8,6 +8,8 @@ import { ApiError, requestJson, requestStream } from "./http";
 import {
   CourseCreateRequest,
   CourseLesson,
+  CourseRecallItem,
+  CourseRecallList,
   CustomCourseDetail,
   CustomCourseSummary,
   QuizSubmitResult,
@@ -243,6 +245,29 @@ export async function reviseLesson(id: number, day: number): Promise<CourseLesso
     fallbackMessage: "按审查意见修订讲义失败",
     timeoutMs: REVISE_TIMEOUT_MS,
   });
+}
+
+/** 本课已到期的已掌握点。只读，不改到期日。 */
+export async function listDueRecalls(id: number): Promise<CourseRecallList> {
+  return requestJson<CourseRecallList>(`custom-courses/${id}/recalls`, {
+    fallbackMessage: "获取已掌握的点失败",
+  });
+}
+
+/** 记一笔：还记得则拉长间隔，没记住则明天再出现。 */
+export async function completeRecall(
+  id: number,
+  recallId: number,
+  remembered: boolean,
+): Promise<CourseRecallItem> {
+  return requestJson<CourseRecallItem>(
+    `custom-courses/${id}/recalls/${recallId}/complete`,
+    {
+      method: "POST",
+      body: { remembered },
+      fallbackMessage: "记录复习结果失败",
+    },
+  );
 }
 
 /** 整单重生成某天讲义（须已就绪且为当前学习天；成功后该天小测需重做） */

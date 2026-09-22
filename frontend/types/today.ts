@@ -15,7 +15,12 @@ import type { CourseStatus } from "@/types/customCourse";
 export type LessonStatus = "not_generated" | "generating" | "ready" | "failed";
 
 /** 待办类型；href 与展示文案由前端按此映射（后端不感知前端路由） */
-export type TodoKind = "review_due" | "learn_day" | "course_lesson";
+export type TodoKind =
+  | "review_due"
+  | "learn_day"
+  | "course_lesson"
+  | "wrong_due"
+  | "recall_due";
 
 /** 到期复习汇总 */
 export interface TodayReview {
@@ -51,21 +56,34 @@ export interface TodayCourse {
   lesson_status: LessonStatus | "";
 }
 
+/** 已开始的公开课（含已学完）。未打开过的目录课不出现。 */
+export interface TodayPublicCourse {
+  course_slug: string;
+  title: string;
+  current_day: number;
+  max_unlocked_day: number;
+  total_days: number;
+  completed: boolean;
+  status: string;
+  touched_at: string;
+}
+
 /** 一条今日待办（不含 href：前端路由由前端决定） */
 export interface TodayTodoItem {
   kind: TodoKind;
   /** 排序权重，越小越靠前（后端已排序） */
   priority: number;
-  /** review_due：到期张数 */
+  /** review_due / wrong_due / recall_due：到期条数 */
   count?: number | null;
   max_overdue_days: number;
   weak_count: number;
   /** learn_day / course_lesson：目标天数 */
   day?: number | null;
   total_days?: number | null;
-  /** course_lesson：课程 ID */
+  /** course_lesson / recall_due：课程 ID */
   course_id?: number | null;
   course_title: string;
+  course_slug?: string;
   /** learn_day → generation_status；course_lesson → lesson_status */
   status: string;
 }
@@ -77,5 +95,6 @@ export interface TodayResponse {
   platform: TodayPlatform;
   reviews: TodayReview;
   courses: TodayCourse[];
+  public_courses?: TodayPublicCourse[];
   todos: TodayTodoItem[];
 }

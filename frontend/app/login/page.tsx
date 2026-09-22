@@ -16,7 +16,7 @@ import Card from "@/components/ui/Card";
 
 export const metadata: Metadata = {
   title: "登录 · 学习小助手",
-  description: "登录后用一个主题生成课程，按天学习",
+  description: "按天学完一门课。公开课打开就能学，也可以用主题再开一门。",
 };
 
 /** `next` 参数只接受站内相对路径，避免开放重定向。 */
@@ -45,7 +45,9 @@ export default async function LoginPage({
     <main className="flex min-h-screen items-center justify-center bg-white/60 px-4">
       <Card className="w-full max-w-sm">
         <h1 className="text-2xl font-semibold text-ink">登录</h1>
-        <p className="mt-1 text-sm text-secondary">给一个主题，生成你的课程</p>
+        <p className="mt-1 text-sm text-secondary">
+          按天学完一门课。公开课打开就能学，也可以用主题再开一门。
+        </p>
         <LoginForm nextPath={nextPath} />
       </Card>
     </main>

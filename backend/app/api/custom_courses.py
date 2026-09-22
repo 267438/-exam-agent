@@ -25,6 +25,7 @@ from app.schemas.custom_course_schema import (
     AskRequest,
     CourseCreateRequest,
     QuizSubmitRequest,
+    RecallCompleteRequest,
 )
 from app.schemas.generation_review_schema import (
     GenerationReviewResponse,
@@ -359,6 +360,38 @@ def submit_quiz(
     if result.get("passed") and result.get("current_day", 0) > day:
         background_tasks.add_task(pregen_next_lesson, user.id, course_id, day + 1)
     return result
+
+
+# ==================== 答对题召回 ====================
+
+@router.get("/{course_id}/recalls")
+def list_recalls(
+    course_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """本课已到期的已掌握点。只读，不改到期日。"""
+    try:
+        return custom_course_service.list_course_recalls(db, user.id, course_id)
+    except CustomCourseError as e:
+        _raise(e)
+
+
+@router.post("/{course_id}/recalls/{recall_id}/complete")
+def complete_recall(
+    course_id: int,
+    recall_id: int,
+    request: RecallCompleteRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """还记得则拉长间隔，没记住则改为本地明天。他人的行返回 404。"""
+    try:
+        return custom_course_service.complete_recall(
+            db, user.id, course_id, recall_id, request.remembered
+        )
+    except CustomCourseError as e:
+        _raise(e)
 
 
 # ==================== 本课问答（SSE）====================

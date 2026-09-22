@@ -155,6 +155,25 @@ export interface CustomCourseSource {
   truncated: boolean;
 }
 
+/** 自建课已到期的已掌握点（题干 + 正确答案快照） */
+export interface CourseRecallItem {
+  id: number;
+  course_id: number;
+  day: number;
+  question_index: number;
+  question: string;
+  answer: string;
+  due_date: string;
+  interval_days: number;
+  status: "pending" | "done";
+}
+
+/** 本课到期召回列表 */
+export interface CourseRecallList {
+  course_id: number;
+  items: CourseRecallItem[];
+}
+
 // ==================== 请求体 ====================
 
 export interface MaterialInput {

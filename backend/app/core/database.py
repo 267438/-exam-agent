@@ -28,3 +28,10 @@ def get_db():
         yield db
     finally:
         db.close()
+
+
+def align_public_course_schema() -> None:
+    """幂等对齐公开课 course_slug 列与按课唯一键。启动与 ingest 调用；复制库的测试也应调用。"""
+    from app.services.public_course_schema import ensure_public_course_schema
+
+    ensure_public_course_schema(engine)

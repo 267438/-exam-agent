@@ -24,6 +24,7 @@ from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.core.usage_context import QuotaExceededError, usage_scope
 from app.models.user import User
+from app.models.ai_learning import DEFAULT_COURSE_SLUG
 from app.schemas.ai_learning_schema import (
     AskRequest,
     AskResponse,
@@ -37,6 +38,7 @@ from app.schemas.ai_learning_schema import (
     MaterialItem,
     MaterialListResponse,
     ProgressResponse,
+    PublicCourseItem,
     QuizResponse,
     QuizSubmitRequest,
     QuizSubmitResponse,
@@ -44,11 +46,11 @@ from app.schemas.ai_learning_schema import (
 )
 from app.schemas.generation_review_schema import GenerationReviewResponse
 from app.services.ai_learning_service import (
-    TOTAL_DAYS,
     DayLockedError,
     GenerationError,
     ai_learning_service,
 )
+from app.services.public_course_catalog import CatalogError, get_course, list_courses
 from app.services.generation_review_service import (
     GenerationReviewError,
     generation_review_service,
@@ -62,6 +64,16 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/ai-learning", tags=["ai-learning"])
 
 
+def course_slug_param(
+    course_slug: str = Query(default=DEFAULT_COURSE_SLUG, description="公开课 slug"),
+) -> str:
+    """校验 catalog 中的 slug；未知则 404。"""
+    try:
+        return get_course(course_slug).slug
+    except CatalogError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
 def _generation_http_error(exc: GenerationError) -> HTTPException:
     """把生成业务错误转成 HTTPException（detail 形态与自定义课程一致）。"""
     detail: object = exc.message
@@ -70,21 +82,43 @@ def _generation_http_error(exc: GenerationError) -> HTTPException:
     return HTTPException(status_code=exc.status_code, detail=detail)
 
 
-def ensure_seeded(user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> User:
+def ensure_seeded(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    course_slug: str = Depends(course_slug_param),
+) -> User:
     """
-    依赖：确保当前用户的学习基线已播种，返回该用户。
+    依赖：确保当前用户**该课**的学习基线已播种，返回该用户。
 
-    播种是幂等的（以 `users.seeded_at` 为依据），因此可安全地挂在
-    所有「学习态」端点上——新用户第一次访问任意一个入口就会就绪，
-    而不是等到某个特定页面才播种。
+    播种是幂等的（以 `ai_learning_seed` 为依据），因此可安全地挂在
+    所有「学习态」端点上——新用户第一次访问任意一个入口就会就绪。
+    首页禁止挂本依赖（会写库）。
     """
     try:
-        ai_learning_service.ensure_user_seeded(db, user.id)
+        ai_learning_service.ensure_user_seeded(db, user.id, course_slug=course_slug)
     except Exception as e:  # noqa: BLE001
         # 播种失败不应阻塞读接口（进度为空也能正常展示），但必须留痕
         db.rollback()
         logger.exception("学习基线播种失败（user=%s，接口继续）：%s", user.id, e)
     return user
+
+
+@router.get("/courses", response_model=list[PublicCourseItem])
+async def list_public_courses(
+    user: User = Depends(get_current_user),
+) -> list[PublicCourseItem]:
+    """既定公开课目录（只读，不播种）。"""
+    _ = user
+    return [
+        PublicCourseItem(
+            slug=c.slug,
+            title=c.title,
+            total_days=c.total_days,
+            allow_generated_days=c.allow_generated_days,
+            source=c.source,
+        )
+        for c in list_courses()
+    ]
 
 
 # ==================== 检索增强问答 ====================
@@ -94,6 +128,7 @@ async def ask(
     request: AskRequest,
     user: User = Depends(ensure_seeded),
     db: Session = Depends(get_db),
+    course_slug: str = Depends(course_slug_param),
 ) -> AskResponse:
     """
     检索增强问答：检索笔记 → 注入知识块 → 调用 LLM。
@@ -109,6 +144,7 @@ async def ask(
             user_id=user.id,
             top_k=request.top_k,
             with_progress=request.include_progress,
+            course_slug=course_slug,
         )
 
         from app.services.prompt_service import build_system_prompt
@@ -116,6 +152,7 @@ async def ask(
         system_prompt = build_system_prompt(
             module="大模型学习",
             knowledge_block=knowledge_block,
+            display_name=user.display_name if isinstance(user.display_name, str) else "",
         )
         messages = [
             {"role": "system", "content": system_prompt},
@@ -142,6 +179,7 @@ def ask_stream(
     request: AskRequest,
     user: User = Depends(ensure_seeded),
     db: Session = Depends(get_db),
+    course_slug: str = Depends(course_slug_param),
 ) -> StreamingResponse:
     """
     检索增强问答（SSE 流式）。
@@ -162,6 +200,7 @@ def ask_stream(
         user_id=user.id,
         top_k=request.top_k,
         with_progress=request.include_progress,
+        course_slug=course_slug,
     )
     sources = ai_learning_service.extract_sources(chunks)
 
@@ -170,6 +209,7 @@ def ask_stream(
     system_prompt = build_system_prompt(
         module="大模型学习",
         knowledge_block=knowledge_block,
+        display_name=user.display_name if isinstance(user.display_name, str) else "",
     )
     messages = [
         {"role": "system", "content": system_prompt},
@@ -210,10 +250,11 @@ def ask_stream(
 async def get_progress(
     user: User = Depends(ensure_seeded),
     db: Session = Depends(get_db),
+    course_slug: str = Depends(course_slug_param),
 ) -> ProgressResponse:
-    """学习进度总览（含 25 天路线与门控上限）。"""
+    """学习进度总览（含该课路线与门控上限）。"""
     try:
-        return ProgressResponse(**ai_learning_service.get_progress_summary(db, user.id))
+        return ProgressResponse(**ai_learning_service.get_progress_summary(db, user.id, course_slug=course_slug))
     except Exception as e:  # noqa: BLE001
         logger.exception("获取学习进度失败: %s", e)
         raise HTTPException(status_code=500, detail="获取进度失败，请稍后重试")
@@ -223,9 +264,10 @@ async def get_progress(
 async def get_outline(
     user: User = Depends(ensure_seeded),
     db: Session = Depends(get_db),
+    course_slug: str = Depends(course_slug_param),
 ) -> dict:
-    """25 天路线（progress 的 days 字段单独返回，便于前端单独取用）。"""
-    summary = ai_learning_service.get_progress_summary(db, user.id)
+    """该课路线（progress 的 days 字段单独返回，便于前端单独取用）。"""
+    summary = ai_learning_service.get_progress_summary(db, user.id, course_slug=course_slug)
     return {
         "total_days": summary["total_days"],
         "max_unlocked_day": summary["max_unlocked_day"],
@@ -240,6 +282,7 @@ async def get_lesson(
     day: int | None = Query(default=None, ge=1, le=25, description="Day，缺省取当前应学习的 Day"),
     user: User = Depends(ensure_seeded),
     db: Session = Depends(get_db),
+    course_slug: str = Depends(course_slug_param),
 ) -> LessonResponse:
     """
     取某天的学习内容：复习衔接 → 知识点 → 练习目标 → 学习策略。
@@ -253,7 +296,9 @@ async def get_lesson(
     404 只保留给「Day 未解锁」。
     """
     try:
-        result = ai_learning_service.get_lesson(db, user_id=user.id, day=day)
+        result = ai_learning_service.get_lesson(
+            db, user_id=user.id, day=day, course_slug=course_slug,
+        )
     except DayLockedError as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
     except Exception as e:  # noqa: BLE001
@@ -270,6 +315,7 @@ async def get_quiz(
     day: int | None = Query(default=None, ge=1, le=25, description="Day，缺省取当前应练习的那天"),
     user: User = Depends(ensure_seeded),
     db: Session = Depends(get_db),
+    course_slug: str = Depends(course_slug_param),
 ) -> QuizResponse:
     """
     取小测题目。笔记原文不含答案，判分在提交时由 LLM 执行。
@@ -278,7 +324,9 @@ async def get_quiz(
     否则会被长期存在的薄弱点卡在旧 Day 上无法前进。
     """
     try:
-        return QuizResponse(**ai_learning_service.get_quiz(db=db, user_id=user.id, day=day))
+        return QuizResponse(**ai_learning_service.get_quiz(
+            db=db, user_id=user.id, day=day, course_slug=course_slug,
+        ))
     except DayLockedError as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
     except Exception as e:  # noqa: BLE001
@@ -292,6 +340,7 @@ async def submit_quiz(
     background_tasks: BackgroundTasks,
     user: User = Depends(ensure_seeded),
     db: Session = Depends(get_db),
+    course_slug: str = Depends(course_slug_param),
 ) -> QuizSubmitResponse:
     """
     提交小测作答：对照该 Day 知识点原文判分，结果落库。
@@ -312,14 +361,17 @@ async def submit_quiz(
                 user_id=user.id,
                 day=request.day,
                 answers=[a.model_dump() for a in request.answers],
+                course_slug=course_slug,
             )
+        spec = get_course(course_slug)
         if (
-            result.get("total")
+            spec.allow_generated_days
+            and result.get("total")
             and result.get("score", 0) >= result["total"]
-            and request.day < TOTAL_DAYS
+            and request.day < spec.unlock_ceiling()
         ):
             background_tasks.add_task(
-                pregen_next_day, user.id, request.day + 1, TOTAL_DAYS
+                pregen_next_day, user.id, request.day + 1, spec.unlock_ceiling()
             )
         return QuizSubmitResponse(**result)
     except DayLockedError as e:
@@ -337,10 +389,13 @@ async def submit_quiz(
 async def due_reviews(
     user: User = Depends(ensure_seeded),
     db: Session = Depends(get_db),
+    course_slug: str = Depends(course_slug_param),
 ) -> DueReviewResponse:
     """到期复习项（薄弱点优先，逾期越久越靠前）。"""
     try:
-        return DueReviewResponse(**ai_learning_service.list_due_reviews(db, user.id))
+        return DueReviewResponse(
+            **ai_learning_service.list_due_reviews(db, user.id, course_slug=course_slug)
+        )
     except Exception as e:  # noqa: BLE001
         logger.exception("获取到期复习失败: %s", e)
         raise HTTPException(status_code=500, detail="获取到期复习失败，请稍后重试")
@@ -434,15 +489,18 @@ async def get_day_content_status(
     day: int = Query(..., ge=1, le=25, description="要查询的 Day"),
     user: User = Depends(ensure_seeded),
     db: Session = Depends(get_db),
+    course_slug: str = Depends(course_slug_param),
 ) -> GenerationStatusResponse:
     """只读查询某天的生成状态（前端轮询用，**不触发**任何生成）。"""
     try:
-        ai_learning_service.assert_day_accessible(db, user.id, day)
+        ai_learning_service.assert_day_accessible(db, user.id, day, course_slug=course_slug)
     except DayLockedError as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
 
     # ★ 必须用只读方法:不能用 get_lesson（它会按需触发生成,让 GET 产生副作用）
-    status = ai_learning_service.get_generation_status(db, user.id, day)
+    status = ai_learning_service.get_generation_status(
+        db, user.id, day, course_slug=course_slug,
+    )
     record = ai_learning_service.get_generated_day(db, user.id, day)
     return GenerationStatusResponse(
         day=day,
@@ -513,6 +571,7 @@ async def generate_day_content(
     day: int = Path(..., ge=1, le=25, description="目标 Day"),
     user: User = Depends(ensure_seeded),
     db: Session = Depends(get_db),
+    course_slug: str = Depends(course_slug_param),
 ) -> GenerationActionResponse:
     """
     显式触发（首生成 / 重新生成）某天课程内容。
@@ -523,10 +582,12 @@ async def generate_day_content(
     try:
         with usage_scope(user.id, "generate"):
             result = ai_learning_service.generate_day_content(
-                db, user.id, day, run_llm=False
+                db, user.id, day, run_llm=False, course_slug=course_slug,
             )
     except DayLockedError as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
+    except GenerationError as e:
+        raise _generation_http_error(e) from e
     except QuotaExceededError as e:
         raise HTTPException(status_code=429, detail=str(e)) from e
     except Exception as e:  # noqa: BLE001
@@ -570,6 +631,7 @@ async def revise_day_content(
     day: int = Path(..., ge=1, le=25, description="目标 Day"),
     user: User = Depends(ensure_seeded),
     db: Session = Depends(get_db),
+    course_slug: str = Depends(course_slug_param),
 ) -> GenerationActionResponse:
     """
     按审查意见修订某天的生成内容（主模型重写，生成级耗时）。
@@ -580,7 +642,9 @@ async def revise_day_content(
     """
     try:
         with usage_scope(user.id, "revise"):
-            result = ai_learning_service.revise_day_content(db, user.id, day)
+            result = ai_learning_service.revise_day_content(
+                db, user.id, day, course_slug=course_slug,
+            )
     except GenerationError as e:
         raise _generation_http_error(e) from e
     except QuotaExceededError as e:

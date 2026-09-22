@@ -262,7 +262,7 @@ export default function ReviewDetailPage() {
                 onChange={(e) => setEditData({ ...editData, module: e.target.value })}
                 className={SELECT_CLASS}
               >
-                {["自定义课程", "大模型学习", "行测", "申论", "通用", "错题复盘"].map((m) => (
+                {["自定义课程", "大模型学习", "Java 基础学习", "行测", "申论", "通用", "错题复盘"].map((m) => (
                   <option key={m} value={m}>
                     {m}
                   </option>

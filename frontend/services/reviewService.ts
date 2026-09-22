@@ -22,6 +22,7 @@ export async function getWrongQuestions(
     params: {
       module: params.module,
       mastery_level: params.mastery_level,
+      due: params.due,
       page: params.page,
       page_size: params.page_size,
     },

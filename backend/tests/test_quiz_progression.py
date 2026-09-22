@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import os
+from datetime import date, timedelta
 import shutil
 import sys
 import tempfile
@@ -36,7 +37,11 @@ os.environ["DATABASE_URL"] = "sqlite:///" + _TEST_DB.replace("\\", "/")
 os.environ["APP_ENV"] = "production"
 
 from app.core.database import SessionLocal  # noqa: E402
+from app.core.database import align_public_course_schema  # noqa: E402
+
+align_public_course_schema()
 from app.models.ai_learning import AiLearningProgress  # noqa: E402
+from app.models.wrong_question import WrongQuestion  # noqa: E402
 from app.services import llm_service as llm_module  # noqa: E402
 
 # CHG-010：user_id 现为必填参数。本测试断言的是唯一历史学习者（迁移后的真实账号）的数据。
@@ -178,6 +183,21 @@ def main() -> int:
         check("得分", graded["score"], 2.0)
         check("未满分 next_day", graded["next_day"], None)
         check("仍停留在 Day 4", ai_learning_service.get_quiz(db, TEST_USER)["day"], 4)
+        expected_review = (date.today() + timedelta(days=1)).isoformat()
+        wrong_row = (
+            db.query(WrongQuestion)
+            .filter(
+                WrongQuestion.user_id == TEST_USER,
+                WrongQuestion.module == "大模型学习",
+            )
+            .order_by(WrongQuestion.id.desc())
+            .first()
+        )
+        check(
+            "公开课错题复习日为本地明天",
+            None if wrong_row is None else wrong_row.next_review_date,
+            expected_review,
+        )
 
         print("--- 6. Day 4 满分通过：Day 5 已有（用户生成的）题目 → next_day=5 ---")
         # 数据口径更新（CHG-030）：该用户已真实生成并生效 Day 5 内容，

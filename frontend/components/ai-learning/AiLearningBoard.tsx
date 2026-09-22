@@ -19,7 +19,7 @@
  *   这也是 AppShell 方案要解决的核心问题（原设计文档 §1.5「无全局导航」）。
  */
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import AskPanel from "@/components/ai-learning/AskPanel";
 import LessonPanel from "@/components/ai-learning/LessonPanel";
@@ -28,21 +28,30 @@ import ProgressCard from "@/components/ai-learning/ProgressCard";
 import QuizPanel from "@/components/ai-learning/QuizPanel";
 import ReviewDueList from "@/components/ai-learning/ReviewDueList";
 import Banner from "@/components/ui/Banner";
+import BoardDrawer from "@/components/ui/BoardDrawer";
 import Button from "@/components/ui/Button";
 import Spinner from "@/components/ui/Spinner";
 import type { ReadingGateState } from "@/hooks/useReadingGate";
+import { platformReadingGateKey } from "@/lib/readingGate";
+import { markGateUnlocked } from "@/lib/readingGateStorage";
 import { completeReview, getDueReviews, getLearningProgress } from "@/services/aiLearningService";
 import { DueReviewResponse, LearningProgress } from "@/types/aiLearning";
 
-export default function AiLearningBoard() {
+export default function AiLearningBoard({
+  courseSlug = "agent-learning",
+}: {
+  courseSlug?: string;
+}) {
   const [progress, setProgress] = useState<LearningProgress | null>(null);
   const [due, setDue] = useState<DueReviewResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [completingId, setCompletingId] = useState<number | null>(null);
   const [toast, setToast] = useState<string | null>(null);
-  /** 左侧栏是否展开 */
+  /** 左侧栏是否展开（仅桌面） */
   const [coachOpen, setCoachOpen] = useState(true);
+  const [coachDrawerOpen, setCoachDrawerOpen] = useState(false);
+  const coachBtnRef = useRef<HTMLButtonElement>(null);
   /**
    * 内容刷新令牌：按需生成的 Day 内容生效后自增，
    * 用于让常驻的 LessonPanel 重新取课（它自身不订阅 progress）。
@@ -75,11 +84,40 @@ export default function AiLearningBoard() {
     });
   }, []);
 
+  /**
+   * 小测面板的「我已读完」跳过（CHG-047）。两件事都必要：
+   * ① 写盘——刷新 / 重开浏览器后仍解锁，并通过 `subscribeGateChange`
+   *    通知讲义侧 hook 立即重读，从而同步显示为已解锁；
+   * ② 乐观补 `gateMap`——小测天与讲义天可能不同（各有 Day 选择器），
+   *    那一天没有 hook 在跑，不补就会永久锁死。
+   */
+  const handleGateSkip = useCallback(
+    (day: number) => {
+      markGateUnlocked(platformReadingGateKey(courseSlug, day));
+      setGateMap((prev) => ({
+        ...prev,
+        [day]: prev[day]
+          ? { ...prev[day], unlocked: true, dwellDone: true, reachedBottom: true }
+          : {
+              requiredSeconds: 0,
+              dwellSeconds: 0,
+              dwellDone: true,
+              scrollProgress: 1,
+              reachedBottom: true,
+              unlocked: true,
+            },
+      }));
+    },
+    [courseSlug],
+  );
+
   const fetchData = useCallback(async () => {
-    setLoading(true);
     setError(null);
     try {
-      const [p, d] = await Promise.all([getLearningProgress(), getDueReviews()]);
+      const [p, d] = await Promise.all([
+        getLearningProgress(courseSlug),
+        getDueReviews(courseSlug),
+      ]);
       setProgress(p);
       setDue(d);
     } catch (err) {
@@ -87,7 +125,7 @@ export default function AiLearningBoard() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [courseSlug]);
 
   /**
    * 小测提交 / 生成内容生效后的统一刷新：既刷新进度总览，
@@ -99,14 +137,33 @@ export default function AiLearningBoard() {
   }, [fetchData]);
 
   useEffect(() => {
-    fetchData();
-  }, [fetchData]);
+    let cancelled = false;
+    void (async () => {
+      try {
+        const [p, d] = await Promise.all([
+        getLearningProgress(courseSlug),
+        getDueReviews(courseSlug),
+      ]);
+        if (cancelled) return;
+        setProgress(p);
+        setDue(d);
+        setError(null);
+      } catch (err) {
+        if (!cancelled) setError(err instanceof Error ? err.message : "加载失败");
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [courseSlug]);
 
   const handleComplete = async (chunkId: number) => {
     setCompletingId(chunkId);
     setError(null);
     try {
-      const res = await completeReview(chunkId);
+      const res = await completeReview(chunkId, courseSlug);
       setToast(
         `「${res.title}」已复习，下次到期 ${res.next_due_date}（间隔 ${res.interval_days} 天）`,
       );
@@ -127,9 +184,9 @@ export default function AiLearningBoard() {
 
   return (
     <div className="flex h-full overflow-hidden bg-subtle">
-      {/* 左侧常驻栏：进度摘要 + 教练提问（不随正文滚动） */}
+      {/* 桌面常驻侧栏：lg 以下隐藏，改走覆盖式抽屉 */}
       <aside
-        className={`flex shrink-0 flex-col border-r border-line bg-surface transition-[width] duration-200 ${
+        className={`hidden shrink-0 flex-col border-r border-line bg-surface transition-[width] duration-200 lg:flex ${
           coachOpen ? "w-[300px] 2xl:w-[340px]" : "w-12"
         }`}
       >
@@ -137,15 +194,24 @@ export default function AiLearningBoard() {
           <>
             {/* 顶部信息区（固定高度） */}
             <div className="shrink-0 px-4 pt-4 pb-3">
-              <h1 className="text-base leading-tight font-semibold text-ink">🧠 大模型学习</h1>
-              <p className="text-xs text-secondary">25 天 Agent 进阶路线</p>
+              <h1 className="text-base leading-tight font-semibold text-ink">
+                {progress?.course_title || "公开课"}
+              </h1>
+              <p className="text-xs text-secondary">
+                {progress
+                  ? `${progress.total_days} 天学习路线`
+                  : "按课学习 · 满分过关"}
+              </p>
 
               <Button
                 variant="secondary"
                 size="sm"
                 className="mt-3 w-full"
                 loading={loading}
-                onClick={fetchData}
+                onClick={() => {
+                setLoading(true);
+                void fetchData();
+              }}
               >
                 {loading ? "刷新中…" : "🔄 刷新数据"}
               </Button>
@@ -161,7 +227,7 @@ export default function AiLearningBoard() {
 
             {/* 教练提问区（占满剩余高度，内部独立滚动） */}
             <div className="min-h-0 flex-1 border-t border-line">
-              <AskPanel onCollapse={() => setCoachOpen(false)} />
+              <AskPanel onCollapse={() => setCoachOpen(false)} courseSlug={courseSlug} />
             </div>
           </>
         ) : (
@@ -179,9 +245,47 @@ export default function AiLearningBoard() {
         )}
       </aside>
 
-      {/* 正文区（独立滚动轴） */}
-      <main className="min-w-0 flex-1 overflow-y-auto p-6">
+      {/* 正文区（独立滚动轴）；抽屉打开时锁滚动 */}
+      <main
+        className={`min-w-0 flex-1 p-3 sm:p-4 lg:p-6 ${coachDrawerOpen ? "overflow-hidden" : "overflow-y-auto"}`}
+      >
         <div className="mx-auto max-w-4xl space-y-5">
+          <div className="space-y-3 lg:hidden">
+            <h1 className="text-base leading-tight font-semibold text-ink">
+              {progress?.course_title || "公开课"}
+            </h1>
+            <p className="text-xs text-secondary">
+              {progress ? `${progress.total_days} 天学习路线` : "按课学习 · 满分过关"}
+            </p>
+            {progress && (
+              <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-secondary">
+                <span>门控上限 Day {progress.max_unlocked_day}</span>
+                <span>待复习 {progress.review_due}</span>
+                <span>薄弱点 {progress.weak_points.length}</span>
+              </div>
+            )}
+            <div className="flex gap-2">
+              <Button
+                ref={coachBtnRef}
+                variant="secondary"
+                size="sm"
+                onClick={() => setCoachDrawerOpen(true)}
+              >
+                教练
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                loading={loading}
+                onClick={() => {
+                  setLoading(true);
+                  void fetchData();
+                }}
+              >
+                {loading ? "刷新中…" : "🔄 刷新数据"}
+              </Button>
+            </div>
+          </div>
           {error && (
             <Banner tone="danger" onDismiss={() => setError(null)}>
               {error}
@@ -205,12 +309,17 @@ export default function AiLearningBoard() {
                 reloadToken={contentToken}
                 focusDay={focusDay}
                 onGateUpdate={handleGateUpdate}
+                courseSlug={courseSlug}
+                allowGeneratedDays={progress.allow_generated_days !== false}
               />
               <QuizPanel
                 onSubmitted={handleContentChanged}
                 maxUnlockedDay={progress.max_unlocked_day}
                 gateMap={gateMap}
+                onGateSkip={handleGateSkip}
                 onEnterNextDay={setFocusDay}
+                courseSlug={courseSlug}
+                allowGeneratedDays={progress.allow_generated_days !== false}
               />
               <ReviewDueList
                 items={due?.items ?? []}
@@ -225,6 +334,15 @@ export default function AiLearningBoard() {
           )}
         </div>
       </main>
+
+      <BoardDrawer
+        open={coachDrawerOpen}
+        title="向教练提问"
+        onClose={() => setCoachDrawerOpen(false)}
+        returnFocusRef={coachBtnRef}
+      >
+        <AskPanel courseSlug={courseSlug} />
+      </BoardDrawer>
     </div>
   );
 }

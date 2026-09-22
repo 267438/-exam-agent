@@ -24,6 +24,7 @@ import Card from "@/components/ui/Card";
 import Spinner from "@/components/ui/Spinner";
 import { useReadingGate } from "@/hooks/useReadingGate";
 import type { ReadingGateState } from "@/hooks/useReadingGate";
+import { countReadableChars, platformReadingGateKey } from "@/lib/readingGate";
 import { getLesson } from "@/services/aiLearningService";
 import { LearningLesson, LessonSection } from "@/types/aiLearning";
 
@@ -73,6 +74,8 @@ export default function LessonPanel({
   reloadToken,
   focusDay,
   onGateUpdate,
+  courseSlug = "agent-learning",
+  allowGeneratedDays = true,
 }: {
   maxUnlockedDay?: number;
   /** 外部刷新令牌：变化时重新取课（用于「按需生成的内容刚生效」） */
@@ -84,83 +87,85 @@ export default function LessonPanel({
   focusDay?: number;
   /** 阅读门禁状态上报（CHG-030）：看板据此决定小测面板是否解锁 */
   onGateUpdate?: (day: number, gate: ReadingGateState) => void;
+  courseSlug?: string;
+  allowGeneratedDays?: boolean;
 }) {
   const [lesson, setLesson] = useState<LearningLesson | null>(null);
   const [openIds, setOpenIds] = useState<number[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [emptyMessage, setEmptyMessage] = useState<string | null>(null);
 
   /** 取某天的学习内容。不传 day 时由后端按「当前应学习的 Day」决定 */
   const loadLesson = useCallback(async (day?: number) => {
-    setLoading(true);
-    setError(null);
-    setEmptyMessage(null);
     try {
-      const data = await getLesson(day);
+      const data = await getLesson(day, courseSlug);
       setLesson(data);
       setOpenIds(defaultOpenIds(data.sections));
+      setError(null);
+      setEmptyMessage(null);
     } catch (err) {
       const message = err instanceof Error ? err.message : "获取学习内容失败";
       setLesson(null);
-      // 「暂无学习内容」是正常空态（笔记未覆盖该 Day），不当错误展示
       if (message.includes("暂无学习内容")) setEmptyMessage(message);
       else setError(message);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [courseSlug]);
 
   useEffect(() => {
-    loadLesson();
-    // reloadToken 变化表示「生成的内容刚生效」，需要重新取课
-  }, [loadLesson, reloadToken]);
+    let cancelled = false;
+    void (async () => {
+      try {
+        const data = await getLesson(focusDay, courseSlug);
+        if (cancelled) return;
+        setLesson(data);
+        setOpenIds(defaultOpenIds(data.sections));
+        setError(null);
+        setEmptyMessage(null);
+      } catch (err) {
+        if (cancelled) return;
+        const message = err instanceof Error ? err.message : "获取学习内容失败";
+        setLesson(null);
+        if (message.includes("暂无学习内容")) setEmptyMessage(message);
+        else setError(message);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [focusDay, reloadToken, courseSlug]);
 
-  // 小测满分通过并确认「进入下一天」后，讲义同步切到该天
-  useEffect(() => {
-    if (focusDay && focusDay !== lesson?.day) {
-      void loadLesson(focusDay);
-    }
-    // 只在 focusDay 变化时触发；lesson?.day 仅用于避免重复加载
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focusDay]);
-
-  // ==================== 阅读门禁（CHG-030）====================
+  // ==================== 阅读门禁（CHG-030 / CHG-047）====================
   // 只门禁「尚未通过的当前学习天」：回看已通过的天（day <= maxUnlockedDay）
   // 是复习行为，不设障碍。门禁状态上报给看板，由小测面板决定是否显示题目。
   const gated =
     !!lesson && lesson.sections.length > 0 && lesson.day > (maxUnlockedDay ?? 0);
-  const gate = useReadingGate(
-    lesson ? lesson.day : "none",
-    gated ? lesson.total_chars : 0,
-    !gated,
+  /**
+   * 门禁估时用的可读字数（CHG-047）：剥掉 Markdown 记号后计数，
+   * 与自定义课程使用同一量纲。注意不影响展示用的 `lesson.total_chars`。
+   */
+  const readableChars = useMemo(
+    () => (lesson ? lesson.sections.reduce((sum, s) => sum + countReadableChars(s.content), 0) : 0),
+    [lesson],
   );
-  const { unlocked, dwellSeconds, dwellDone, scrollProgress, reachedBottom } = gate;
-  const requiredSeconds = gate.requiredSeconds;
+  const { state, contentRef } = useReadingGate(
+    lesson ? lesson.day : "none",
+    gated ? readableChars : 0,
+    !gated,
+    lesson ? { storageKey: platformReadingGateKey(courseSlug, lesson.day) } : undefined,
+  );
   useEffect(() => {
     if (!gated || !lesson) return;
-    onGateUpdate?.(lesson.day, {
-      requiredSeconds,
-      dwellSeconds,
-      dwellDone,
-      scrollProgress,
-      reachedBottom,
-      unlocked,
-    });
-  }, [
-    gated,
-    lesson,
-    onGateUpdate,
-    requiredSeconds,
-    dwellSeconds,
-    dwellDone,
-    scrollProgress,
-    reachedBottom,
-    unlocked,
-  ]);
+    onGateUpdate?.(lesson.day, state);
+  }, [gated, lesson, onGateUpdate, state]);
 
   /** 生成内容生效后重新取课：此时新 Day 的内容才真正可读 */
   const handleGeneratedActivated = useCallback(async () => {
+    setLoading(true);
     await loadLesson();
   }, [loadLesson]);
 
@@ -191,7 +196,10 @@ export default function LessonPanel({
               variant="secondary"
               size="sm"
               disabled={loading || !lesson.prev_day || lesson.prev_day > currentCap}
-              onClick={() => loadLesson(lesson.prev_day as number)}
+              onClick={() => {
+                setLoading(true);
+                void loadLesson(lesson.prev_day as number);
+              }}
               title="上一个有内容的天"
             >
               ← Day {lesson.prev_day ?? "-"}
@@ -201,7 +209,10 @@ export default function LessonPanel({
               <select
                 value={lesson.day}
                 disabled={loading}
-                onChange={(e) => loadLesson(Number(e.target.value))}
+                onChange={(e) => {
+                  setLoading(true);
+                  void loadLesson(Number(e.target.value));
+                }}
                 className={SELECT_CLASS}
                 title="切换要学习的 Day"
               >
@@ -217,7 +228,10 @@ export default function LessonPanel({
               variant="secondary"
               size="sm"
               disabled={loading || !lesson.next_day || lesson.next_day > currentCap}
-              onClick={() => loadLesson(lesson.next_day as number)}
+              onClick={() => {
+                setLoading(true);
+                void loadLesson(lesson.next_day as number);
+              }}
               title="下一个有内容的天"
             >
               Day {lesson.next_day ?? "-"} →
@@ -243,7 +257,10 @@ export default function LessonPanel({
         <p className="py-4 text-sm text-muted">
           {emptyMessage}
           <button
-            onClick={() => loadLesson()}
+            onClick={() => {
+              setLoading(true);
+              void loadLesson();
+            }}
             className="ml-2 text-primary hover:underline"
           >
             回到当前学习日
@@ -278,8 +295,13 @@ export default function LessonPanel({
           </div>
 
           {/* 内容尚未就绪（生成中 / 待审 / 失败 / 已弃用）：交给生成面板 */}
-          {lesson.sections.length === 0 && lesson.generation_status !== "active" && (
-            <DayGenerationPanel day={lesson.day} onActivated={handleGeneratedActivated} />
+          {allowGeneratedDays && lesson.sections.length === 0 && lesson.generation_status !== "active" && (
+            <DayGenerationPanel
+              key={lesson.day}
+              day={lesson.day}
+              courseSlug={courseSlug}
+              onActivated={handleGeneratedActivated}
+            />
           )}
 
           {/* 内容为空但生成状态正常：平台尚未覆盖该 Day */}
@@ -288,7 +310,7 @@ export default function LessonPanel({
           )}
 
           {/* 内容块（门禁容器：滚动进度按本元素底部是否进入视口测算） */}
-          <div className="space-y-2" ref={gate.contentRef}>
+          <div className="space-y-2" ref={contentRef}>
             {lesson.sections.map((section, index) => {
               const open = openIds.includes(section.chunk_id);
               return (
@@ -334,7 +356,7 @@ export default function LessonPanel({
           </div>
 
           {gated ? (
-            <ReadingGateBadge gate={gate} />
+            <ReadingGateBadge gate={state} />
           ) : (
             <p className="mt-3 text-xs text-muted">
               读完后请在下方「📝 小测」完成本日练习 — 3 题全对即进入下一 Day。

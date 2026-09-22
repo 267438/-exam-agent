@@ -13,11 +13,14 @@
 
 import json
 import os
+import re
 import sys
 import urllib.error
 import urllib.request
 import uuid
 from http.cookiejar import CookieJar
+
+from app.core.config import settings
 
 # ★ 端口口径统一为「前端 3000 / 后端 8000」（见 CHANGELOG CHG-012 第 5.3 节）。
 # 可用环境变量覆盖，便于对临时实例（如 CHG-011 用过的 :3100）跑同一套用例。
@@ -129,6 +132,13 @@ def main() -> int:
     check("下发了 session Cookie", "session=" in set_cookie, set_cookie[:80])
     check("Cookie 标记 HttpOnly", "HttpOnly" in set_cookie, set_cookie[:120])
     check("Cookie 标记 SameSite", "SameSite" in set_cookie, set_cookie[:120])
+    max_age_m = re.search(r"Max-Age=(\d+)", set_cookie, re.I)
+    expected_age = settings.auth_token_ttl_hours * 3600
+    check(
+        "Cookie Max-Age 与后端 expires_in 一致",
+        max_age_m is not None and int(max_age_m.group(1)) == expected_age,
+        f"cookie={set_cookie[:160]} expected={expected_age}",
+    )
 
     st, _, body = request(
         op_b, f"{FRONTEND}/api/auth/register", "POST",

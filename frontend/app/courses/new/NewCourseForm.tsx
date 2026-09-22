@@ -23,10 +23,10 @@ import PageHeader from "@/components/ui/PageHeader";
 import Textarea from "@/components/ui/Textarea";
 import { createCourse } from "@/services/customCourseService";
 import { MaterialInput } from "@/types/customCourse";
-
-const MAX_MATERIALS = 3;
-const MAX_MATERIAL_CHARS = 80_000;
-const MAX_TOTAL_CHARS = 200_000;
+import {
+  MAX_MATERIALS,
+  validateMaterialBatch,
+} from "@/lib/materialValidation";
 /** 与后端 custom_course_constants 的 DESCRIPTION_MAX_LEN / LEARNER_IDENTITY_MAX_LEN 保持一致 */
 const MAX_PERSONAL_TEXT = 500;
 /** 期望天数上限：与后端 custom_course_constants.MAX_TARGET_DAYS / schema 的 le 一致 */
@@ -66,17 +66,16 @@ export default function NewCourseForm() {
 
   const totalChars = materials.reduce((sum, m) => sum + m.text.length, 0);
 
-  const addMaterial = (name: string, text: string): string | null => {
-    if (materials.length >= MAX_MATERIALS) return `资料最多 ${MAX_MATERIALS} 份`;
-    if (!text.trim()) return "资料内容为空";
-    if (text.length > MAX_MATERIAL_CHARS) return `资料「${name}」超过单份上限`;
-    if (totalChars + text.length > MAX_TOTAL_CHARS) return "资料合计超过上限";
-    setMaterials((prev) => [...prev, { name: name || `粘贴-${prev.length + 1}`, text }]);
+  const commitMaterials = (incoming: MaterialInput[]): string | null => {
+    const err = validateMaterialBatch(materials, incoming);
+    if (err) return err;
+    setMaterials((prev) => [...prev, ...incoming]);
     return null;
   };
 
   const handlePasteAdd = () => {
-    const err = addMaterial(pasteName.trim() || `粘贴-${materials.length + 1}`, pasteText);
+    const name = pasteName.trim() || `粘贴-${materials.length + 1}`;
+    const err = commitMaterials([{ name, text: pasteText }]);
     if (err) {
       setError(err);
       return;
@@ -87,19 +86,13 @@ export default function NewCourseForm() {
   };
 
   const handleFiles = async (files: FileList | null) => {
-    if (!files) return;
+    if (!files || files.length === 0) return;
+    const incoming: MaterialInput[] = [];
     for (const file of Array.from(files)) {
-      if (materials.length >= MAX_MATERIALS) {
-        setError(`资料最多 ${MAX_MATERIALS} 份`);
-        break;
-      }
-      const text = await file.text();
-      const err = addMaterial(file.name, text);
-      if (err) {
-        setError(err);
-        break;
-      }
+      incoming.push({ name: file.name, text: await file.text() });
     }
+    const err = commitMaterials(incoming);
+    setError(err);
     if (fileRef.current) fileRef.current.value = "";
   };
 
@@ -148,10 +141,11 @@ export default function NewCourseForm() {
 
       <Card title="课程信息" bodyClassName="space-y-4">
         <div>
-          <label className={LABEL_CLASS}>
+          <label htmlFor="course-topic" className={LABEL_CLASS}>
             学习主题 <span className="text-danger">*</span>
           </label>
           <Input
+            id="course-topic"
             value={topic}
             onChange={(e) => setTopic(e.target.value)}
             maxLength={200}
@@ -171,13 +165,14 @@ export default function NewCourseForm() {
         {showAdvanced && (
           <>
         <div>
-          <label className={LABEL_CLASS}>
+          <label htmlFor="course-description" className={LABEL_CLASS}>
             课程描述
             <span className="ml-1 text-xs font-normal text-muted">
               选填 · 最多 {MAX_PERSONAL_TEXT} 字
             </span>
           </label>
           <Textarea
+            id="course-description"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             maxLength={MAX_PERSONAL_TEXT}
@@ -187,13 +182,14 @@ export default function NewCourseForm() {
         </div>
 
         <div>
-          <label className={LABEL_CLASS}>
+          <label htmlFor="course-identity" className={LABEL_CLASS}>
             自我身份
             <span className="ml-1 text-xs font-normal text-muted">
               选填 · 最多 {MAX_PERSONAL_TEXT} 字
             </span>
           </label>
           <Textarea
+            id="course-identity"
             value={learnerIdentity}
             onChange={(e) => setLearnerIdentity(e.target.value)}
             maxLength={MAX_PERSONAL_TEXT}
@@ -203,10 +199,15 @@ export default function NewCourseForm() {
           <p className="mt-1 text-xs text-muted">以上两项会用于生成更贴合你情况的大纲与讲义。</p>
         </div>
 
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <div>
-            <label className={LABEL_CLASS}>难度</label>
-            <select value={level} onChange={(e) => setLevel(e.target.value)} className={SELECT_CLASS}>
+            <label htmlFor="course-level" className={LABEL_CLASS}>难度</label>
+            <select
+              id="course-level"
+              value={level}
+              onChange={(e) => setLevel(e.target.value)}
+              className={SELECT_CLASS}
+            >
               {LEVEL_OPTIONS.map((o) => (
                 <option key={o.value} value={o.value}>
                   {o.label}
@@ -215,8 +216,9 @@ export default function NewCourseForm() {
             </select>
           </div>
           <div>
-            <label className={LABEL_CLASS}>期望天数</label>
+            <label htmlFor="course-days" className={LABEL_CLASS}>期望天数</label>
             <Input
+              id="course-days"
               type="number"
               min={3}
               max={MAX_TARGET_DAYS}
@@ -226,8 +228,9 @@ export default function NewCourseForm() {
             />
           </div>
           <div>
-            <label className={LABEL_CLASS}>每日分钟</label>
+            <label htmlFor="course-minutes" className={LABEL_CLASS}>每日分钟</label>
             <Input
+              id="course-minutes"
               type="number"
               min={10}
               max={480}
@@ -251,22 +254,27 @@ export default function NewCourseForm() {
         }
         bodyClassName="space-y-3"
       >
-        <div className="flex gap-2">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           {/* 名称输入固定宽度：Input 原语自带 w-full，用外层容器限宽才不会与前缀 / flex-1 抢属性 */}
-          <div className="w-40 shrink-0">
+          <div className="w-full sm:w-40 sm:shrink-0">
             <Input
+              id="course-material-name"
               value={pasteName}
               onChange={(e) => setPasteName(e.target.value)}
               placeholder="名称（可选）"
             />
           </div>
+          <label htmlFor="course-files" className="sr-only">
+            上传资料文件
+          </label>
           <input
+            id="course-files"
             ref={fileRef}
             type="file"
             multiple
             accept=".md,.txt,text/plain,text/markdown"
             onChange={(e) => handleFiles(e.target.files)}
-            className="flex-1 text-xs text-secondary"
+            className="min-w-0 flex-1 text-xs text-secondary"
           />
         </div>
 

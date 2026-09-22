@@ -7,7 +7,7 @@
 
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -26,8 +26,8 @@ type NavItem = {
 
 const NAV_ITEMS: NavItem[] = [
   { href: "/", label: "首页", isActive: (p) => p === "/" },
-  { href: "/courses", label: "课程", isActive: (p) => p.startsWith("/courses") },
-  { href: "/ai-learning", label: "大模型学习", isActive: (p) => p.startsWith("/ai-learning") },
+  { href: "/courses", label: "自建课", isActive: (p) => p.startsWith("/courses") },
+  { href: "/public-courses", label: "公开课", isActive: (p) => p.startsWith("/public-courses") || p.startsWith("/ai-learning") },
   { href: "/review", label: "错题本", isActive: (p) => p.startsWith("/review") },
   { href: "/chat", label: "智能对话", isActive: (p) => p.startsWith("/chat") },
   {
@@ -80,10 +80,11 @@ export default function TopNav() {
   const { me } = useAuth();
   const [loggingOut, setLoggingOut] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-
-  useEffect(() => {
+  const [menuPath, setMenuPath] = useState(pathname);
+  if (menuPath !== pathname) {
+    setMenuPath(pathname);
     setMenuOpen(false);
-  }, [pathname]);
+  }
 
   const handleLogout = async () => {
     setLoggingOut(true);

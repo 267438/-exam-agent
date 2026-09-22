@@ -12,7 +12,7 @@
  * 视觉（CHG-032）：换 Card / Badge / Banner + token。
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import MarkdownView from "@/components/ai-learning/MarkdownView";
 import { ReadingGateBadge } from "@/components/learning/ReadingGate";
@@ -26,6 +26,7 @@ import { useElapsedSeconds } from "@/hooks/useElapsedSeconds";
 import { useReadingGate } from "@/hooks/useReadingGate";
 import type { ReadingGateState } from "@/hooks/useReadingGate";
 import { formatElapsed } from "@/lib/formatElapsed";
+import { countReadableChars, customReadingGateKey } from "@/lib/readingGate";
 import { generateLesson, getLesson, regenerateLesson } from "@/services/customCourseService";
 import { CourseLesson } from "@/types/customCourse";
 
@@ -49,7 +50,7 @@ export default function LessonPanel({
   onRegenerated?: () => void;
 }) {
   const [lesson, setLesson] = useState<CourseLesson | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [retrying, setRetrying] = useState(false);
   const [confirmRegen, setConfirmRegen] = useState(false);
@@ -58,9 +59,6 @@ export default function LessonPanel({
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
-    setError(null);
-    setLesson(null);
     getLesson(courseId, day)
       .then((data) => {
         if (!cancelled) setLesson(data);
@@ -76,40 +74,30 @@ export default function LessonPanel({
     };
   }, [courseId, day]);
 
-  // ==================== 阅读门禁（CHG-030）====================
+  // ==================== 阅读门禁（CHG-030 / CHG-047）====================
+  /**
+   * 门禁估时用的可读字数（CHG-047）：剥掉 Markdown 记号后计数，
+   * 与公开课使用同一量纲（此前直接用 `lesson_markdown.length`，含 # 与空白）。
+   */
+  const readableChars = useMemo(
+    () => (lesson ? countReadableChars(lesson.lesson_markdown) : 0),
+    [lesson],
+  );
   const gated =
     !!lesson &&
     lesson.status === "ready" &&
-    lesson.lesson_markdown.length > 0 &&
+    readableChars > 0 &&
     day > (maxUnlockedDay ?? 0);
-  const gate = useReadingGate(
+  const { state, contentRef } = useReadingGate(
     `${courseId}-${day}`,
-    gated ? lesson.lesson_markdown.length : 0,
+    gated ? readableChars : 0,
     !gated,
+    { storageKey: customReadingGateKey(courseId, day) },
   );
-  const { unlocked, dwellSeconds, dwellDone, scrollProgress, reachedBottom } = gate;
-  const requiredSeconds = gate.requiredSeconds;
   useEffect(() => {
     if (!gated) return;
-    onGateUpdate?.(day, {
-      requiredSeconds,
-      dwellSeconds,
-      dwellDone,
-      scrollProgress,
-      reachedBottom,
-      unlocked,
-    });
-  }, [
-    gated,
-    day,
-    onGateUpdate,
-    requiredSeconds,
-    dwellSeconds,
-    dwellDone,
-    scrollProgress,
-    reachedBottom,
-    unlocked,
-  ]);
+    onGateUpdate?.(day, state);
+  }, [gated, day, onGateUpdate, state]);
 
   return (
     <>
@@ -165,11 +153,11 @@ export default function LessonPanel({
             </div>
           )}
           {/* 门禁容器：滚动进度按本元素底部是否进入视口测算 */}
-          <div ref={gate.contentRef}>
+          <div ref={contentRef}>
             <MarkdownView content={lesson.lesson_markdown} />
           </div>
           {gated ? (
-            <ReadingGateBadge gate={gate} />
+            <ReadingGateBadge gate={state} />
           ) : (
             <p className="mt-4 text-xs text-muted">
               读完后请在下方「📝 小测」完成练习 — 答对 2 题即可进入下一天。

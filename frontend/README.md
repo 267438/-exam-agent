@@ -18,7 +18,19 @@ Open [http://localhost:3000](http://localhost:3000) with your browser to see the
 
 You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+This project uses a system font stack (no Google Fonts at build time). Run the repo quality gate from the workspace root:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File ../scripts/verify.ps1
+```
+
+Or in this directory: `npm run check` (typecheck → ESLint → Node tests → production build). If `npm`/`npx` is blocked by a WSL security policy, call the local binaries instead:
+
+```bash
+node ./node_modules/typescript/bin/tsc --noEmit
+node ./node_modules/eslint/bin/eslint.js .
+node ./node_modules/next/dist/bin/next build
+```
 
 ## Learn More
 

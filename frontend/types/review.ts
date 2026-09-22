@@ -48,6 +48,8 @@ export interface WrongQuestionListResponse {
 export interface WrongQuestionQuery {
   module?: string;
   mastery_level?: 0 | 1 | 2;
+  /** 1 = 只取已到复习日的学习错题 */
+  due?: number;
   page?: number;
   page_size?: number;
 }

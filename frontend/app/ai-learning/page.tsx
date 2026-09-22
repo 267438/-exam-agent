@@ -18,5 +18,5 @@ export default async function AiLearningPage() {
   //  上方再插一条固定高度的 header 会把正文挤出视口）。
   await verifySession();
 
-  return <AiLearningBoard />;
+  return <AiLearningBoard courseSlug="agent-learning" />;
 }

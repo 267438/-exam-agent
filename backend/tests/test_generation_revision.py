@@ -51,6 +51,9 @@ from app.services.generation_revision_prompt import render_revision_instruction 
 
 if HAS_DB:
     from app.core.database import Base, SessionLocal, engine  # noqa: E402
+    from app.core.database import align_public_course_schema  # noqa: E402
+
+    align_public_course_schema()
     from app.models import AiLearningProgress, User  # noqa: E402
     from app.models.ai_learning_generated_day import (  # noqa: E402
         STATUS_ACTIVE,

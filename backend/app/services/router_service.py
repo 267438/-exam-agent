@@ -29,6 +29,7 @@ def prepare_context(
     db: Session | None = None,
     user_id: str | None = None,
     user_input: str = "",
+    display_name: str = "",
 ) -> dict:
     """
     构建 Agent 调用上下文，**在此处完成全部数据库访问**。
@@ -40,6 +41,7 @@ def prepare_context(
         db: 数据库会话（调用方注入，随请求生命周期关闭）
         user_id: ★ 已认证的当前用户，决定检索可见范围
         user_input: 用户输入（作为检索 query）
+        display_name: 当前用户展示名（纯字符串，禁止传入 ORM 对象）
 
     Returns:
         Agent 上下文；`knowledge_block` 已构建完毕，生成器内无需再查库。
@@ -48,6 +50,7 @@ def prepare_context(
         "module": module,
         "stage": stage,
         "history": _trim_history(history),
+        "display_name": display_name if isinstance(display_name, str) else "",
     }
 
     # 大模型学习模块需要注入检索知识（仅当拿到 db 与 user_id 时）
@@ -77,6 +80,7 @@ def route_chat(
     history: list[dict],
     db: Session | None = None,
     user_id: str | None = None,
+    display_name: str = "",
 ) -> str:
     """
     将聊天请求路由到对应的 Agent 处理。
@@ -88,6 +92,7 @@ def route_chat(
         history: 历史消息列表
         db: 数据库会话（用于构建知识块）
         user_id: 已认证的当前用户
+        display_name: 当前用户展示名（纯字符串）
 
     Returns:
         助手回复文本
@@ -99,6 +104,7 @@ def route_chat(
         db=db,
         user_id=user_id,
         user_input=user_input,
+        display_name=display_name,
     )
     return orchestrator.dispatch(module, user_input, context)
 
@@ -110,6 +116,7 @@ def route_chat_stream(
     history: list[dict],
     db: Session | None = None,
     user_id: str | None = None,
+    display_name: str = "",
 ) -> Generator[str, None, None]:
     """
     将聊天请求路由到对应的 Agent 处理（流式）。
@@ -130,5 +137,6 @@ def route_chat_stream(
         db=db,
         user_id=user_id,
         user_input=user_input,
+        display_name=display_name,
     )
     yield from orchestrator.dispatch_stream(module, user_input, context)

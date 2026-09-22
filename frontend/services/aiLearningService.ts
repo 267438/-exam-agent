@@ -22,6 +22,15 @@ import {
 import { GenerationReviewResponse } from "@/types/generationReview";
 import { requestJson } from "./http";
 
+const DEFAULT_SLUG = "agent-learning";
+
+function slugParams(
+  courseSlug?: string,
+  extra?: Record<string, string | number | undefined | null>,
+): Record<string, string | number | undefined | null> {
+  return { course_slug: courseSlug || DEFAULT_SLUG, ...extra };
+}
+
 /**
  * 生成接口的超时上限（毫秒）。
  *
@@ -44,16 +53,36 @@ const REVISE_GENERATE_TIMEOUT_MS = 300_000;
  */
 export const REVIEW_TIMEOUT_MS = 300_000;
 
-/** 获取学习进度总览（含 25 天路线与门控上限） */
-export async function getLearningProgress(): Promise<LearningProgress> {
+/** 既定公开课目录项 */
+export interface PublicCourseItem {
+  slug: string;
+  title: string;
+  total_days: number;
+  allow_generated_days: boolean;
+  source: string;
+}
+
+/** 获取既定公开课目录 */
+export async function listPublicCourses(): Promise<PublicCourseItem[]> {
+  return requestJson<PublicCourseItem[]>("ai-learning/courses", {
+    fallbackMessage: "获取公开课目录失败",
+  });
+}
+
+/** 获取学习进度总览（含路线与门控上限） */
+export async function getLearningProgress(
+  courseSlug?: string,
+): Promise<LearningProgress> {
   return requestJson<LearningProgress>("ai-learning/progress", {
+    params: slugParams(courseSlug),
     fallbackMessage: "获取学习进度失败",
   });
 }
 
 /** 获取到期复习项（薄弱点优先、逾期越久越靠前） */
-export async function getDueReviews(): Promise<DueReviewResponse> {
+export async function getDueReviews(courseSlug?: string): Promise<DueReviewResponse> {
   return requestJson<DueReviewResponse>("ai-learning/review/due", {
+    params: slugParams(courseSlug),
     fallbackMessage: "获取到期复习失败",
   });
 }
@@ -61,25 +90,26 @@ export async function getDueReviews(): Promise<DueReviewResponse> {
 /** 标记某张知识卡复习完成，返回推进后的间隔 */
 export async function completeReview(
   chunkId: number,
+  courseSlug?: string,
 ): Promise<CompleteReviewResponse> {
   return requestJson<CompleteReviewResponse>(
     `ai-learning/review/${chunkId}/complete`,
-    { method: "POST", fallbackMessage: "标记复习完成失败" },
+    { method: "POST", params: slugParams(courseSlug), fallbackMessage: "标记复习完成失败" },
   );
 }
 
 /** 取某天的学习内容。不传 day 时后端取「当前应学习的 Day」 */
-export async function getLesson(day?: number): Promise<LearningLesson> {
+export async function getLesson(day?: number, courseSlug?: string): Promise<LearningLesson> {
   return requestJson<LearningLesson>("ai-learning/lesson", {
-    params: { day },
+    params: slugParams(courseSlug, { day }),
     fallbackMessage: "获取学习内容失败",
   });
 }
 
 /** 取小测题目。不传 day 时后端按「当前应练习的 Day」自动选天 */
-export async function getQuiz(day?: number): Promise<QuizResponse> {
+export async function getQuiz(day?: number, courseSlug?: string): Promise<QuizResponse> {
   return requestJson<QuizResponse>("ai-learning/quiz", {
-    params: { day },
+    params: slugParams(courseSlug, { day }),
     fallbackMessage: "获取小测失败",
   });
 }
@@ -88,9 +118,11 @@ export async function getQuiz(day?: number): Promise<QuizResponse> {
 export async function submitQuiz(
   day: number,
   answers: { question_index: number; answer: string }[],
+  courseSlug?: string,
 ): Promise<QuizSubmitResponse> {
   return requestJson<QuizSubmitResponse>("ai-learning/quiz/submit", {
     method: "POST",
+    params: slugParams(courseSlug),
     body: { day, answers },
     fallbackMessage: "提交小测失败",
   });
@@ -100,9 +132,11 @@ export async function submitQuiz(
 export async function askLearning(
   question: string,
   topK?: number,
+  courseSlug?: string,
 ): Promise<AskResponse> {
   return requestJson<AskResponse>("ai-learning/ask", {
     method: "POST",
+    params: slugParams(courseSlug),
     body: { question, top_k: topK ?? null },
     fallbackMessage: "提问失败",
   });
@@ -149,16 +183,18 @@ export async function deleteMaterial(chunkId: number): Promise<void> {
  */
 export async function getGenerationStatus(
   day: number,
+  courseSlug?: string,
 ): Promise<GenerationStatusResponse> {
   return requestJson<GenerationStatusResponse>("ai-learning/day-content/status", {
-    params: { day },
+    params: slugParams(courseSlug, { day }),
     fallbackMessage: "查询生成状态失败",
   });
 }
 
 /** 查看本人某天生成内容的全文（含小测答案与解析，供审阅） */
-export async function getGeneratedDay(day: number): Promise<GeneratedDay> {
+export async function getGeneratedDay(day: number, courseSlug?: string): Promise<GeneratedDay> {
   return requestJson<GeneratedDay>(`ai-learning/day-content/${day}`, {
+    params: slugParams(courseSlug),
     fallbackMessage: "获取生成内容失败",
   });
 }
@@ -171,11 +207,13 @@ export async function getGeneratedDay(day: number): Promise<GeneratedDay> {
  */
 export async function generateDayContent(
   day: number,
+  courseSlug?: string,
 ): Promise<GenerationActionResponse> {
   return requestJson<GenerationActionResponse>(
     `ai-learning/day-content/${day}/generate`,
     {
       method: "POST",
+      params: slugParams(courseSlug),
       fallbackMessage: "生成课程内容失败",
       timeoutMs: GENERATE_TIMEOUT_MS,
     },

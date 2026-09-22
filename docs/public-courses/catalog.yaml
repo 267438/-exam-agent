@@ -1,0 +1,32 @@
+# 既定公开课目录。slug 一经发布不改；改展示名只改 title。
+# ingest 与看板都读这份文件。程序不得回写。
+
+courses:
+  - slug: agent-learning
+    title: 大模型 Agent 学习
+    title_pattern: "大模型\\s*Agent\\s*学习(?:路线)?"
+    total_days: 4
+    allow_generated_days: true
+    require_progress_block: true
+    docs_dir: docs/ai-learning
+    expected_per_day:
+      knowledge: 3
+      question: 3
+      exercise: 1
+      strategy: 1
+    content_version: 1
+
+  - slug: java-basics
+    title: Java 基础学习
+    title_pattern: "Java\\s*基础学习"
+    total_days: 12
+    allow_generated_days: false
+    require_progress_block: false
+    docs_dir: docs/public-courses/java-basics
+    expected_per_day:
+      knowledge: 3
+      question: 3
+      exercise: 1
+      strategy: 1
+    content_version: 1
+    source: "Snailclimb/JavaGuide (Apache-2.0)，教学改写；对照 Java SE 21"

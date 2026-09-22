@@ -9,10 +9,14 @@
  * 门禁语义：先读讲义再做题。已通过的天不受门禁约束（由调用方用
  * `useReadingGate` 的 disabled 参数处理），这里只负责展示。
  *
+ * CHG-047：`QuizGateLocked` 增加「我已读完，直接开始」逃生舱——内容异常或
+ * 持久化不可用时用户仍能进入小测，避免题目被永久锁死。
+ *
  * 视觉（CHG-032）：改用设计 token。主色只给倒计时数字与进度条，
  * 容器保持中性灰；解锁后用 success 语义色（状态反馈允许用绿）。
  */
 
+import Button from "@/components/ui/Button";
 import type { ReadingGateState } from "@/hooks/useReadingGate";
 
 /** 剩余秒数 → mm:ss（等宽数字，跳秒时不抖动） */
@@ -75,10 +79,13 @@ export function ReadingGateBadge({ gate }: { gate: ReadingGateState }) {
 export function QuizGateLocked({
   day,
   gate,
+  onSkip,
 }: {
   day: number;
   /** 该 Day 的门禁状态；undefined 表示讲义尚未加载（还没开始读） */
   gate: ReadingGateState | undefined;
+  /** 逃生舱：内容已读过或页面异常导致无法解锁时，声明「已读完」即刻解锁（CHG-047） */
+  onSkip?: () => void;
 }) {
   return (
     <div className="space-y-2 rounded-lg border border-line bg-subtle px-4 py-6 text-center">
@@ -97,6 +104,17 @@ export function QuizGateLocked({
         </p>
       ) : (
         <p className="text-xs text-muted">讲义加载后开始计时。</p>
+      )}
+      {/* 逃生舱：次要行动，用 secondary 描边按钮 + 中性灰说明（色彩纪律） */}
+      {onSkip && (
+        <div className="pt-1">
+          <p className="mb-2 text-xs text-muted">
+            若内容已读过或页面异常导致无法解锁，可直接开始。
+          </p>
+          <Button variant="secondary" size="sm" onClick={onSkip}>
+            我已读完，直接开始
+          </Button>
+        </div>
       )}
     </div>
   );

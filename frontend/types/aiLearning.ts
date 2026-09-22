@@ -25,6 +25,9 @@ export interface LearningProgress {
   /** 已通过的最大天数（0 表示还没通过任何一天） */
   max_unlocked_day: number;
   total_days: number;
+  course_slug?: string;
+  course_title?: string;
+  allow_generated_days?: boolean;
   last_study_date: string;
   days_since_last: number | null;
   learned_count: number;
@@ -152,6 +155,7 @@ export interface ReviewItem {
   overdue_days: number;
   interval_days: number;
   review_count: number;
+  course_slug?: string;
 }
 
 /** 到期复习列表 */

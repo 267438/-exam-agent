@@ -1,5 +1,5 @@
 """
-自定义课程仓储层：封装五张表的数据访问。
+自定义课程仓储层：封装课程、资料、讲义、进度与答对题召回的数据访问。
 
 分层约定：Agent 不直接操作数据库，一律经 service / repository。
 
@@ -18,6 +18,11 @@ from app.models.custom_course import (
     CustomCourseLesson,
     CustomCourseMaterial,
     CustomCourseProgress,
+)
+from app.models.custom_course_recall import (
+    RECALL_STATUS_DONE,
+    RECALL_STATUS_PENDING,
+    CustomCourseRecall,
 )
 
 
@@ -62,7 +67,7 @@ class CustomCourseRepository:
         """
         显式级联删除本课全部行。
 
-        顺序：progress → lesson → chunk → material → course。
+        顺序：recall → progress → lesson → chunk → material → course。
         每步都带 ``user_id + course_id``，避免误删他人数据。
         SQLite 默认不开 ``PRAGMA foreign_keys``，不能依赖 FK 级联。
 
@@ -72,6 +77,18 @@ class CustomCourseRepository:
         course = self.get_course(user_id, course_id)
         if course is None:
             return False
+
+        # 召回行走 ORM 删除，避免 synchronize_session=False 把已删对象留在会话里。
+        # SQLite 会复用 rowid，下一次插入会和残留身份撞车。
+        for row in (
+            self.db.query(CustomCourseRecall)
+            .filter(
+                CustomCourseRecall.course_id == course_id,
+                CustomCourseRecall.user_id == user_id,
+            )
+            .all()
+        ):
+            self.db.delete(row)
 
         for model in (
             CustomCourseProgress,
@@ -286,3 +303,151 @@ class CustomCourseRepository:
         """把 upsert 载荷写到已有进度行（部分字段更新）。"""
         for key, value in row_fields.items():
             setattr(row, key, value)
+
+    # ==================== 答对题召回 ====================
+
+    def get_recall(
+        self, user_id: str, course_id: int, recall_id: int
+    ) -> CustomCourseRecall | None:
+        """按主键 + 属主 + 课程取召回行；非属主返回 None。"""
+        return (
+            self.db.query(CustomCourseRecall)
+            .filter(
+                CustomCourseRecall.id == recall_id,
+                CustomCourseRecall.user_id == user_id,
+                CustomCourseRecall.course_id == course_id,
+            )
+            .one_or_none()
+        )
+
+    def get_recall_by_question(
+        self, user_id: str, course_id: int, day: int, question_index: int
+    ) -> CustomCourseRecall | None:
+        """按唯一键 ``(user_id, course_id, day, question_index)`` 取行。"""
+        return (
+            self.db.query(CustomCourseRecall)
+            .filter(
+                CustomCourseRecall.user_id == user_id,
+                CustomCourseRecall.course_id == course_id,
+                CustomCourseRecall.day == day,
+                CustomCourseRecall.question_index == question_index,
+            )
+            .one_or_none()
+        )
+
+    def list_due_recalls(
+        self,
+        user_id: str,
+        as_of: str,
+        course_id: int | None = None,
+    ) -> list[CustomCourseRecall]:
+        """``pending`` 且 ``due_date <= as_of``。只读，不改日期。"""
+        query = self.db.query(CustomCourseRecall).filter(
+            CustomCourseRecall.user_id == user_id,
+            CustomCourseRecall.status == RECALL_STATUS_PENDING,
+            CustomCourseRecall.due_date <= as_of,
+        )
+        if course_id is not None:
+            query = query.filter(CustomCourseRecall.course_id == course_id)
+        return query.order_by(
+            CustomCourseRecall.course_id,
+            CustomCourseRecall.day,
+            CustomCourseRecall.question_index,
+        ).all()
+
+    def apply_quiz_recalls(
+        self,
+        user_id: str,
+        course_id: int,
+        day: int,
+        outcomes: list[dict],
+        today: str,
+        due: str,
+        interval: int,
+    ) -> None:
+        """
+        按本次判分结果写入召回行，并一次提交。
+
+        - 答对：无行则插入；``done`` 重新打开；``pending`` 且已到期则重置为 ``due``；
+          ``pending`` 且 ``due_date`` 仍晚于今天则不动（避免反复交卷把到期日无限后推）。
+        - 答错：已有 ``pending`` 行标成 ``done``；没有行则不建。
+        """
+        for outcome in outcomes:
+            index = int(outcome["question_index"])
+            row = self.get_recall_by_question(user_id, course_id, day, index)
+            if outcome["correct"]:
+                self._open_correct_recall(
+                    row,
+                    user_id,
+                    course_id,
+                    day,
+                    index,
+                    str(outcome.get("question") or ""),
+                    str(outcome.get("answer") or ""),
+                    today,
+                    due,
+                    interval,
+                )
+                continue
+            if row is not None and row.status == RECALL_STATUS_PENDING:
+                row.status = RECALL_STATUS_DONE
+        self.db.commit()
+
+    def _open_correct_recall(
+        self,
+        row: CustomCourseRecall | None,
+        user_id: str,
+        course_id: int,
+        day: int,
+        question_index: int,
+        question: str,
+        answer: str,
+        today: str,
+        due: str,
+        interval: int,
+    ) -> None:
+        """把一道答对的题排到 ``due``。未到期的 pending 行保持原到期日。"""
+        if row is None:
+            self.db.add(
+                CustomCourseRecall(
+                    user_id=user_id,
+                    course_id=course_id,
+                    day=day,
+                    question_index=question_index,
+                    question=question,
+                    answer=answer,
+                    due_date=due,
+                    interval_days=interval,
+                    status=RECALL_STATUS_PENDING,
+                )
+            )
+            return
+        if row.status == RECALL_STATUS_PENDING and row.due_date > today:
+            return
+        row.question = question
+        row.answer = answer
+        row.due_date = due
+        row.interval_days = interval
+        row.status = RECALL_STATUS_PENDING
+
+    def save_recall(self, row: CustomCourseRecall) -> CustomCourseRecall:
+        """持久化召回行的字段改动。"""
+        self.db.add(row)
+        self.db.commit()
+        self.db.refresh(row)
+        return row
+
+    def delete_day_recalls(self, user_id: str, course_id: int, day: int) -> None:
+        """删除某用户某课某天的全部召回行（讲义重写后旧快照作废）。"""
+        rows = (
+            self.db.query(CustomCourseRecall)
+            .filter(
+                CustomCourseRecall.user_id == user_id,
+                CustomCourseRecall.course_id == course_id,
+                CustomCourseRecall.day == day,
+            )
+            .all()
+        )
+        for row in rows:
+            self.db.delete(row)
+        self.db.commit()

@@ -34,6 +34,9 @@ os.environ["DATABASE_URL"] = "sqlite:///" + _TEST_DB.replace("\\", "/")
 os.environ["APP_ENV"] = "production"
 
 from app.core.database import SessionLocal  # noqa: E402
+from app.core.database import align_public_course_schema  # noqa: E402
+
+align_public_course_schema()
 from app.models.ai_learning import AiLearningProgress  # noqa: E402
 from app.repositories.ai_learning_repository import LESSON_SECTION_TYPES  # noqa: E402
 from app.services.ai_learning_service import DayLockedError, ai_learning_service  # noqa: E402

@@ -21,8 +21,26 @@ import { cookies } from "next/headers";
 
 export const SESSION_COOKIE = "session";
 
-/** Cookie 有效期（秒），与后端 AUTH_TOKEN_TTL_HOURS 保持同值（当前 24h）。两处必须同步改，否则会出现「Cookie 未过期但令牌已失效」的错位。 */
+/** Cookie 有效期兜底（秒）。运行时优先使用后端响应的 expires_in。 */
 export const SESSION_MAX_AGE = 60 * 60 * 24;
+
+/** 30 天上限，防止异常 expires_in 把 Cookie 写成超长存活。 */
+const MAX_SESSION_AGE = 60 * 60 * 24 * 30;
+
+/**
+ * 把后端 `expires_in` 收敛为合法 Cookie maxAge。
+ * 非有限正整数时回退 24 小时，登录/注册共用这一处解析。
+ */
+export function sessionMaxAgeFromExpiresIn(expiresIn: unknown): number {
+  if (typeof expiresIn === "number" && Number.isInteger(expiresIn) && expiresIn > 0 && expiresIn <= MAX_SESSION_AGE) {
+    return expiresIn;
+  }
+  if (typeof expiresIn === "string" && /^\d+$/.test(expiresIn)) {
+    const parsed = Number(expiresIn);
+    if (parsed > 0 && parsed <= MAX_SESSION_AGE) return parsed;
+  }
+  return SESSION_MAX_AGE;
+}
 
 /** 会话载荷（后端签发的最小信息集）。 */
 export interface SessionPayload {
@@ -134,14 +152,14 @@ function isSecureCookie(): boolean {
  * 本地 http 开发必须让 secure=false，否则 Cookie 不会生效
  * （表现为「登录看似成功但仍未登录」）。
  */
-export async function createSession(token: string): Promise<void> {
+export async function createSession(token: string, expiresIn?: unknown): Promise<void> {
   const store = await cookies();
   store.set(SESSION_COOKIE, token, {
     httpOnly: true,
     secure: isSecureCookie(),
     sameSite: "lax",
     path: "/",
-    maxAge: SESSION_MAX_AGE,
+    maxAge: sessionMaxAgeFromExpiresIn(expiresIn),
   });
 }
 

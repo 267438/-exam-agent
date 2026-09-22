@@ -179,3 +179,26 @@ SQLite 打开时可能改写文件头/WAL，hash 会因非业务写入漂移，�
 1. 前端删 `<TodayTodo />` 挂载与 `todayService` 调用 → 首页回到 CHG-030 的 4 卡片形态
 2. 后端从 `main.py` 移除 `include_router(today_router)` → 端点下线，删 3 个新文件
 3. 无模型变更、无迁移；`get_lesson_status` 为纯新增方法，删留不影响既有调用
+
+## 2026-09-22 修订（CHG-048）
+
+上文「不再产出 `learn_day`」「错题不纳入」已被本修订替换。
+
+| `kind` | 产生条件 | `priority` |
+|---|---|---|
+| `learn_day` | 该公开课已有进度行或播种标记，且未学完 | 10 起，与自建课按 `touched_at` 从新到旧 |
+| `course_lesson` | `status == active` 且未完成 | 同上 |
+| `wrong_due` | 学习模块错题，`next_review_date <= as_of`，`mastery_level < 2` | 30 |
+| `review_due` | 到期知识卡 `count > 0` | 40 |
+
+未打开过的公开课不产出 `learn_day`。`platform` 段仍表示 `agent-learning`。响应增加 `public_courses`（已开始的公开课，含已学完）。`GET /api/today` 仍然只读，不播种。历史错题日期为空的不回溯。
+
+## 2026-09-22 修订（CHG-049）
+
+自建课答对的小测题进入 `recall_due`，与错题、公开课知识卡分开。
+
+| `kind` | 产生条件 | `priority` |
+|---|---|---|
+| `recall_due` | `custom_course_recall.status=pending` 且 `due_date <= as_of`，按课一条 | 35 |
+
+`active` 与 `completed` 都产出。`GET /api/today` 只读计数，不改到期日。到期日只在交卷答对和 `POST /api/custom-courses/{id}/recalls/{recall_id}/complete` 时写入。

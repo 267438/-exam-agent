@@ -13,9 +13,11 @@
  *   正文主字色因此命名为 `text-ink`（详见该文档第四节与 CHG-032 记录）。
  * ========================================================================== */
 @theme {
-  /* 字体：统一 Geist Sans（--font-geist-sans 由 next/font 挂在 <html> 上） */
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  /* 字体：系统栈，避免生产构建依赖 Google Fonts */
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang SC",
+    "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  --font-mono: ui-monospace, "Cascadia Code", "SFMono-Regular", Consolas, Menlo,
+    monospace;
 
   /* 主色：主 CTA / 选中态 / 链接 */
   --color-primary: #2563eb; /* blue-600 */

@@ -41,11 +41,10 @@ export default function CourseList() {
   const [deletingId, setDeletingId] = useState<number | null>(null);
 
   const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
     try {
       const res = await listCourses();
       setItems(res.items);
+      setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "加载失败");
     } finally {
@@ -54,8 +53,23 @@ export default function CourseList() {
   }, []);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await listCourses();
+        if (cancelled) return;
+        setItems(res.items);
+        setError(null);
+      } catch (err) {
+        if (!cancelled) setError(err instanceof Error ? err.message : "加载失败");
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const hasGenerating = items.some((c) => c.status === "generating");
   useEffect(() => {
@@ -87,8 +101,8 @@ export default function CourseList() {
   return (
     <div className="space-y-5">
       <PageHeader
-        title="我的课程"
-        description="给一个主题，生成大纲并按天学习；小测答对 2 题解锁下一天。"
+        title="自建课"
+        description="用主题生成，答对 2 题解锁下一天。"
         actions={
           <>
             <Button variant="secondary" size="sm" onClick={load} loading={loading}>

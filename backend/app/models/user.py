@@ -26,7 +26,7 @@ class User(Base):
     # 主键 = 用户名（见模块 docstring 的决策 A1）
     id: Mapped[str] = mapped_column(String(50), primary_key=True, comment="用户名（同时是主键）")
 
-    # 展示名，如「胡小冬」
+    # 展示名，如「准备省考的小李」
     display_name: Mapped[str] = mapped_column(String(50), default="", comment="展示名")
 
     # 密码哈希：pbkdf2_sha256$<iterations>$<salt_b64>$<hash_b64>

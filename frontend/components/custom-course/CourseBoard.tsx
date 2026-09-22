@@ -8,10 +8,10 @@
  * 根容器高度由 AppShell 的 immersive 模式给出（CHG-032：由 `h-screen` 改为 `h-full`）。
  *
  * - status=draft：只渲染草稿大纲预览（确认 / 重新生成）。
- * - active|completed：左侧大纲导航 + 提问，右侧讲义 + 小测。
+ * - active|completed：左侧大纲导航 + 提问，右侧先显示到期的已掌握点，再是讲义 + 小测。
  */
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 
 import AskPanel from "@/components/custom-course/AskPanel";
@@ -19,14 +19,18 @@ import DraftOutline from "@/components/custom-course/DraftOutline";
 import LessonPanel from "@/components/custom-course/LessonPanel";
 import OutlineNav from "@/components/custom-course/OutlineNav";
 import QuizPanel from "@/components/custom-course/QuizPanel";
+import RecallDueList from "@/components/custom-course/RecallDueList";
 import type { ReadingGateState } from "@/hooks/useReadingGate";
 import { useElapsedSeconds } from "@/hooks/useElapsedSeconds";
 import { formatElapsed } from "@/lib/formatElapsed";
+import { customReadingGateKey } from "@/lib/readingGate";
+import { markGateUnlocked } from "@/lib/readingGateStorage";
 import GenerationReviewPanel, {
   reviewErrorMessage,
 } from "@/components/generation-review/GenerationReviewPanel";
 import Badge from "@/components/ui/Badge";
 import Banner from "@/components/ui/Banner";
+import BoardDrawer from "@/components/ui/BoardDrawer";
 import Button, { buttonClasses } from "@/components/ui/Button";
 import Spinner from "@/components/ui/Spinner";
 import {
@@ -105,11 +109,10 @@ function LessonReviewSection({
 
   const load = useCallback(
     async (silent = false) => {
-      if (!silent) setLoading(true);
-      setLoadError(null);
       try {
         setData(await getLessonAiReview(courseId, day));
         setMissing(false);
+        setLoadError(null);
       } catch (err) {
         setData(null);
         if (err instanceof ApiError && err.status === 404) {
@@ -125,11 +128,32 @@ function LessonReviewSection({
     [courseId, day],
   );
 
-  // 切 Day 时重置轮询计数并重拉
   useEffect(() => {
-    setPollTick(0);
-    void load();
-  }, [load]);
+    let cancelled = false;
+    void (async () => {
+      try {
+        const next = await getLessonAiReview(courseId, day);
+        if (cancelled) return;
+        setData(next);
+        setMissing(false);
+        setLoadError(null);
+      } catch (err) {
+        if (cancelled) return;
+        setData(null);
+        if (err instanceof ApiError && err.status === 404) {
+          setMissing(true);
+        } else {
+          setMissing(false);
+          setLoadError(err instanceof Error ? err.message : "获取审查结论失败");
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [courseId, day]);
 
   // 讲义行还没落库（LessonPanel 正在同步生成）→ 静默轮询，等它出现
   useEffect(() => {
@@ -243,8 +267,14 @@ export default function CourseBoard({ courseId }: { courseId: number }) {
   const [error, setError] = useState<string | null>(null);
   const [selectedDay, setSelectedDay] = useState(1);
   const [coachOpen, setCoachOpen] = useState(true);
+  const [outlineOpen, setOutlineOpen] = useState(false);
+  const [coachDrawerOpen, setCoachDrawerOpen] = useState(false);
+  const outlineBtnRef = useRef<HTMLButtonElement>(null);
+  const coachBtnRef = useRef<HTMLButtonElement>(null);
   /** 讲义被修订重写后自增，强制重挂 LessonPanel / QuizPanel 拉新内容 */
   const [contentRev, setContentRev] = useState(0);
+  /** 交卷后重挂到期复习列表（答对会改召回行） */
+  const [recallRev, setRecallRev] = useState(0);
   /**
    * 阅读门禁状态表（CHG-030，按 Day 索引）：由 LessonPanel 上报，
    * QuizPanel 据此在「读满时长 + 滑到底部」前隐藏题目。
@@ -271,8 +301,34 @@ export default function CourseBoard({ courseId }: { courseId: number }) {
     });
   }, []);
 
+  /**
+   * 小测面板的「我已读完」跳过（CHG-047）。两件事都必要：
+   * ① 写盘——刷新 / 重开浏览器后仍解锁，并通过 `subscribeGateChange`
+   *    通知讲义侧 hook 立即重读，从而同步显示为已解锁；
+   * ② 乐观补 `gateMap`——小测天与讲义天可能不同（各有 Day 选择器），
+   *    那一天没有 hook 在跑，不补就会永久锁死。
+   */
+  const handleGateSkip = useCallback(
+    (day: number) => {
+      markGateUnlocked(customReadingGateKey(courseId, day));
+      setGateMap((prev) => ({
+        ...prev,
+        [day]: prev[day]
+          ? { ...prev[day], unlocked: true, dwellDone: true, reachedBottom: true }
+          : {
+              requiredSeconds: 0,
+              dwellSeconds: 0,
+              dwellDone: true,
+              scrollProgress: 1,
+              reachedBottom: true,
+              unlocked: true,
+            },
+      }));
+    },
+    [courseId],
+  );
+
   const load = useCallback(async () => {
-    setLoading(true);
     setError(null);
     try {
       const d = await getCourse(courseId);
@@ -289,8 +345,27 @@ export default function CourseBoard({ courseId }: { courseId: number }) {
   }, [courseId]);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    let cancelled = false;
+    void (async () => {
+      try {
+        const d = await getCourse(courseId);
+        if (cancelled) return;
+        setDetail(d);
+        setError(null);
+        setSelectedDay((prev) => {
+          if (prev < 1 || prev > d.current_day) return d.current_day;
+          return prev;
+        });
+      } catch (err) {
+        if (!cancelled) setError(err instanceof Error ? err.message : "加载失败");
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [courseId]);
 
   // 大纲后台生成：静默轮询详情，直到 draft / failed 或超时
   useEffect(() => {
@@ -343,11 +418,17 @@ export default function CourseBoard({ courseId }: { courseId: number }) {
 
   if (!detail) return null;
 
+  const showLearningNav =
+    detail.status !== "draft" &&
+    detail.status !== "generating" &&
+    detail.status !== "failed";
+  const drawerOpen = outlineOpen || coachDrawerOpen;
+
   return (
     <div className="flex h-full overflow-hidden bg-subtle">
-      {/* 左侧常驻栏 */}
+      {/* 桌面常驻侧栏：lg 以下隐藏，改走覆盖式抽屉 */}
       <aside
-        className={`flex shrink-0 flex-col border-r border-line bg-surface transition-[width] duration-200 ${
+        className={`hidden shrink-0 flex-col border-r border-line bg-surface transition-[width] duration-200 lg:flex ${
           coachOpen ? "w-[300px] 2xl:w-[340px]" : "w-12"
         }`}
       >
@@ -418,9 +499,49 @@ export default function CourseBoard({ courseId }: { courseId: number }) {
         )}
       </aside>
 
-      {/* 正文：唯一页面级滚动轴 */}
-      <main className="min-w-0 flex-1 overflow-y-auto p-6">
+      {/* 正文：唯一页面级滚动轴；抽屉打开时锁滚动 */}
+      <main
+        className={`min-w-0 flex-1 p-3 sm:p-4 lg:p-6 ${drawerOpen ? "overflow-hidden" : "overflow-y-auto"}`}
+      >
         <div className="mx-auto max-w-4xl space-y-5">
+          <div className="space-y-3 lg:hidden">
+            <Link
+              href="/courses"
+              className="text-xs text-muted transition-colors hover:text-secondary"
+            >
+              ← 课程列表
+            </Link>
+            <h1 className="text-base leading-tight font-semibold text-ink">{detail.title}</h1>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-secondary">
+              <Badge tone={STATUS_TONES[detail.status] ?? "neutral"}>
+                {STATUS_LABEL[detail.status] ?? detail.status}
+              </Badge>
+              <span>
+                通过 {detail.passed_days}/{detail.total_days}
+              </span>
+              <span>当前 Day {detail.current_day}</span>
+            </div>
+            {showLearningNav && (
+              <div className="flex gap-2">
+                <Button
+                  ref={outlineBtnRef}
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setOutlineOpen(true)}
+                >
+                  大纲
+                </Button>
+                <Button
+                  ref={coachBtnRef}
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setCoachDrawerOpen(true)}
+                >
+                  教练
+                </Button>
+              </div>
+            )}
+          </div>
           {error && (
             <Banner tone="danger" onDismiss={() => setError(null)}>
               {error}
@@ -464,9 +585,13 @@ export default function CourseBoard({ courseId }: { courseId: number }) {
             <DraftOutline detail={detail} onChanged={load} />
           ) : (
             <>
+              <RecallDueList
+                key={`recall-${contentRev}-${recallRev}`}
+                courseId={courseId}
+              />
               {/* 兄弟 key 必须唯一：不能都写成 key={contentRev}（初始 0 会撞）。 */}
               <LessonPanel
-                key={`lesson-${contentRev}`}
+                key={`lesson-${selectedDay}-${contentRev}`}
                 courseId={courseId}
                 day={selectedDay}
                 maxUnlockedDay={detail.max_unlocked_day}
@@ -479,6 +604,7 @@ export default function CourseBoard({ courseId }: { courseId: number }) {
               />
               {/* 内容质检：夹在讲义与小测之间，避免与「学习 → 练习」的主路径混淆 */}
               <LessonReviewSection
+                key={`review-${selectedDay}`}
                 courseId={courseId}
                 day={selectedDay}
                 onChanged={async () => {
@@ -488,18 +614,51 @@ export default function CourseBoard({ courseId }: { courseId: number }) {
                 }}
               />
               <QuizPanel
-                key={`quiz-${contentRev}`}
+                key={`quiz-${selectedDay}-${contentRev}`}
                 courseId={courseId}
                 day={selectedDay}
-                onSubmitted={load}
+                onSubmitted={() => {
+                  setRecallRev((n) => n + 1);
+                  void load();
+                }}
                 onPassed={handlePassed}
                 maxUnlockedDay={detail.max_unlocked_day}
                 gateMap={gateMap}
+                onGateSkip={handleGateSkip}
               />
             </>
           )}
         </div>
       </main>
+
+      {showLearningNav && (
+        <>
+          <BoardDrawer
+            open={outlineOpen}
+            title="课程大纲"
+            onClose={() => setOutlineOpen(false)}
+            returnFocusRef={outlineBtnRef}
+          >
+            <OutlineNav
+              className="min-h-0 flex-1 space-y-0.5 overflow-y-auto px-3 py-2"
+              days={detail.days}
+              selectedDay={selectedDay}
+              onSelect={(day) => {
+                setSelectedDay(day);
+                setOutlineOpen(false);
+              }}
+            />
+          </BoardDrawer>
+          <BoardDrawer
+            open={coachDrawerOpen}
+            title="向本课提问"
+            onClose={() => setCoachDrawerOpen(false)}
+            returnFocusRef={coachBtnRef}
+          >
+            <AskPanel courseId={courseId} />
+          </BoardDrawer>
+        </>
+      )}
     </div>
   );
 }

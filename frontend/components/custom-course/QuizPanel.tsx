@@ -28,6 +28,7 @@ export default function QuizPanel({
   onPassed,
   maxUnlockedDay,
   gateMap,
+  onGateSkip,
 }: {
   courseId: number;
   day: number;
@@ -39,11 +40,16 @@ export default function QuizPanel({
   maxUnlockedDay?: number;
   /** 阅读门禁状态表（CHG-030，按 Day 索引，由讲义面板上报） */
   gateMap?: Record<number, ReadingGateState>;
+  /**
+   * 门禁跳过（CHG-047）：由锁定占位的「我已读完」按钮触发，
+   * 交给看板统一执行「写盘 + 乐观解锁」。
+   */
+  onGateSkip?: (day: number) => void;
 }) {
   const [quiz, setQuiz] = useState<QuizView | null>(null);
   const [answers, setAnswers] = useState<Record<number, string>>({});
   const [result, setResult] = useState<QuizSubmitResult | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /** 「进入下一天」确认弹框的目标天；null = 未打开（CHG-030） */
@@ -51,10 +57,6 @@ export default function QuizPanel({
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
-    setError(null);
-    setResult(null);
-    setAnswers({});
     getQuiz(courseId, day)
       .then((data) => {
         if (!cancelled) setQuiz(data);
@@ -137,9 +139,13 @@ export default function QuizPanel({
         <p className="py-4 text-sm text-muted">本日暂不可作答。</p>
       )}
 
-      {/* 阅读门禁未满足：题目区整体替换为锁定占位（CHG-030） */}
+      {/* 阅读门禁未满足：题目区整体替换为锁定占位（CHG-030；CHG-047 加入跳过按钮） */}
       {!loading && quiz && quiz.questions.length > 0 && quizLocked && (
-        <QuizGateLocked day={day} gate={quizGate} />
+        <QuizGateLocked
+          day={day}
+          gate={quizGate}
+          onSkip={onGateSkip ? () => onGateSkip(day) : undefined}
+        />
       )}
 
       {!loading && quiz && quiz.questions.length > 0 && !quizLocked && (

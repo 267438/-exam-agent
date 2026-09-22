@@ -72,11 +72,13 @@ const STATUS_VIEW: Record<GenerationStatus, { text: string; tone: "neutral" | "b
 export default function DayGenerationPanel({
   day,
   onActivated,
+  courseSlug = "agent-learning",
 }: {
   /** 目标天数（通常是已通过的最后一天 + 1） */
   day: number;
   /** 内容生效后的回调，用于让外层刷新学习内容 / 进度 */
   onActivated?: () => void;
+  courseSlug?: string;
 }) {
   const [status, setStatus] = useState<GenerationStatus>("missing");
   const [errorMessage, setErrorMessage] = useState("");
@@ -111,7 +113,7 @@ export default function DayGenerationPanel({
   /** 只读查询状态（绝不触发生成） */
   const refreshStatus = useCallback(async (): Promise<GenerationStatus | null> => {
     try {
-      const data = await getGenerationStatus(day);
+      const data = await getGenerationStatus(day, courseSlug);
       if (!aliveRef.current) return null;
       setStatus(data.status);
       setErrorMessage(data.error_message);
@@ -123,22 +125,27 @@ export default function DayGenerationPanel({
       setActionError(err instanceof Error ? err.message : "查询生成状态失败");
       return null;
     }
-  }, [day]);
+  }, [day, courseSlug]);
 
-  // 切换 Day 时重置全部本地状态
   useEffect(() => {
-    setStatus("missing");
-    setErrorMessage("");
-    setActionError(null);
-    setTimedOut(false);
-    setReview(null);
-    setReviewOpen(false);
-    setHasRecord(false);
-    setReviewError(null);
-    setReviseError(null);
-    setPollNonce(0);
-    void refreshStatus();
-  }, [day, refreshStatus]);
+    let cancelled = false;
+    void (async () => {
+      try {
+        const data = await getGenerationStatus(day, courseSlug);
+        if (cancelled) return;
+        setStatus(data.status);
+        setErrorMessage(data.error_message);
+        setHasRecord(Boolean(data.updated_at));
+      } catch (err) {
+        if (!cancelled) {
+          setActionError(err instanceof Error ? err.message : "查询生成状态失败");
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [day, courseSlug]);
 
   // generating 期间轮询，直到状态变化或超时
   useEffect(() => {
@@ -173,7 +180,7 @@ export default function DayGenerationPanel({
   const handleGenerate = () =>
     run(async () => {
       setTimedOut(false);
-      const res = await generateDayContent(day);
+      const res = await generateDayContent(day, courseSlug);
       if (aliveRef.current) setStatus(res.status);
     });
 
@@ -260,7 +267,7 @@ export default function DayGenerationPanel({
         setReviewOpen(false);
         return;
       }
-      const data = await getGeneratedDay(day);
+      const data = await getGeneratedDay(day, courseSlug);
       if (!aliveRef.current) return;
       setReview(data);
       setReviewOpen(true);

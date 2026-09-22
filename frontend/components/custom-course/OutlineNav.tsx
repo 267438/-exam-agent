@@ -22,15 +22,17 @@ export default function OutlineNav({
   days,
   selectedDay,
   onSelect,
+  className,
 }: {
   days: CourseDetailDay[];
   selectedDay: number;
   onSelect: (day: number) => void;
+  className?: string;
 }) {
   const [hint, setHint] = useState<string | null>(null);
 
   return (
-    <nav className="max-h-[40%] shrink-0 space-y-0.5 overflow-y-auto px-3 py-2">
+    <nav className={className ?? "max-h-[40%] shrink-0 space-y-0.5 overflow-y-auto px-3 py-2"}>
       <h2 className="px-1 pb-1 text-xs font-medium text-secondary">🗺️ 课程大纲</h2>
       {days.map((d) => {
         const locked = d.status === "locked";

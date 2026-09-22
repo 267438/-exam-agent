@@ -4,7 +4,8 @@
 职责边界：
 - 不直接调用 LLM 之外的 IO；所有落库经 repository。
 - 生成类操作先落占位再调 LLM（大纲 / 讲义均可后台跑）；失败记 failed，不丢已有草稿。
-- 小测判分把答错题写入 ``wrong_questions``（``module=自定义课程``）；落库失败不推翻判分返回。
+- 小测判分把答错题写入 ``wrong_questions``（``module=自定义课程``）；
+  答对题写入 ``custom_course_recall``。两处落库失败都不推翻判分返回。
 - 流式问答：``prepare_ask`` 返回纯数据 dict，API 关闭 Session 后再迭代生成器。
 """
 
@@ -12,7 +13,7 @@ from __future__ import annotations
 
 import json
 import logging
-from datetime import datetime
+from datetime import date, datetime, timedelta
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -24,6 +25,10 @@ from app.models.custom_course import (
     CustomCourseChunk,
     CustomCourseLesson,
     CustomCourseMaterial,
+)
+from app.models.custom_course_recall import (
+    RECALL_STATUS_DONE,
+    RECALL_STATUS_PENDING,
 )
 from app.prompts.custom_course_lesson_prompt import LESSON_PROMPT
 from app.prompts.custom_course_outline_prompt import OUTLINE_PROMPT
@@ -73,6 +78,52 @@ from app.services.custom_course_validate import (
 from app.services.generation_revision_prompt import render_revision_instruction
 from app.services.generation_review_service import review_config_projection
 from app.services.usage_service import usage_service
+
+
+def _iso_stamp(value: object) -> str:
+    """把时间戳收成可比较的字符串。"""
+    if value is None:
+        return ""
+    iso = getattr(value, "isoformat", None)
+    if callable(iso):
+        return iso()
+    return str(value)
+
+
+def _next_learning_review_date() -> str:
+    """小测错题的下次复习日（本地明天）。"""
+    from app.services.review_service import next_learning_review_date
+
+    return next_learning_review_date()
+
+
+# 答对题第一次回来的间隔。还记得之后走 7 → 15 → 30，再一次则毕业。
+_RECALL_INITIAL_INTERVAL = 7
+
+
+def _shift_iso(as_of: str, days: int) -> str:
+    """``as_of``（YYYY-MM-DD）加 ``days`` 天。"""
+    return (date.fromisoformat(as_of) + timedelta(days=days)).isoformat()
+
+
+def _today_iso() -> str:
+    """与错题复习、今日待办共用的本地日期。"""
+    from app.repositories.ai_learning_repository import today_iso
+
+    return today_iso()
+
+
+def _next_remembered_interval(current: int) -> int | None:
+    """还记得之后的新间隔。``None`` 表示走到 30 后再记一次，状态改为 done。"""
+    if current == 1:
+        return _RECALL_INITIAL_INTERVAL
+    if current == _RECALL_INITIAL_INTERVAL:
+        return 15
+    if current == 15:
+        return 30
+    if current == 30:
+        return None
+    return _RECALL_INITIAL_INTERVAL
 
 logger = logging.getLogger(__name__)
 
@@ -582,6 +633,19 @@ class CustomCourseService:
             **derived,
         }
 
+    def course_touched_at_map(self, db: Session, user_id: str) -> dict[int, str]:
+        """每门课最近活动时间：进度行 updated_at 的最大值，否则课程 updated_at。只读。"""
+        repo = CustomCourseRepository(db)
+        result: dict[int, str] = {}
+        for course in repo.list_courses(user_id):
+            touched = _iso_stamp(course.updated_at)
+            for row in repo.list_progress(user_id, course.id):
+                key = _iso_stamp(row.updated_at)
+                if key > touched:
+                    touched = key
+            result[course.id] = touched
+        return result
+
     def list_courses(self, db: Session, user_id: str) -> list[dict]:
         """课程列表（含推导进度）。"""
         repo = CustomCourseRepository(db)
@@ -982,6 +1046,8 @@ class CustomCourseService:
         # 内容被重写 → 旧审查结论立即失效（CHG-026），清完前端质检面板清单会消失
         self._clear_lesson_ai_review(row)
         repo.save_lesson(row)
+        # 题目已变：旧快照与新题的 question_index 会撞唯一键，且内容已脱节。
+        repo.delete_day_recalls(user_id, course_id, day)
 
         # 重置该天小测进度：题目已变，旧成绩对新题无意义。
         # upsert_progress 为部分字段更新（只 setattr 传入的 key），studied_at 自动保留。
@@ -1047,6 +1113,7 @@ class CustomCourseService:
         row.error_message = ""
         self._clear_lesson_ai_review(row)
         repo.save_lesson(row)
+        repo.delete_day_recalls(user_id, course_id, day)
 
         self._reset_day_quiz(repo, user_id, course_id, day)
         if course.status == STATUS_COMPLETED:
@@ -1144,6 +1211,7 @@ class CustomCourseService:
         判分并落进度。``passed = score >= PASS_SCORE``（2/3）。
 
         - 答错题写入 ``wrong_questions``（``module=自定义课程``）；落库失败不推翻本次判分；
+        - 答对题写入 ``custom_course_recall``（本地 +7 天）；落库失败同样不推翻本次判分；
         - 已通过的天的 ``passed`` 不回退（避免 completed 后成绩回退）；
         - 最后一天通过 → 课程 ``completed``。
         """
@@ -1222,6 +1290,19 @@ class CustomCourseService:
             db.rollback()
             logger.exception("自定义课错题落库失败（判分结果仍返回）: %s", e)
 
+        try:
+            self._persist_quiz_recalls(
+                db,
+                user_id,
+                course_id,
+                day,
+                row.quiz or [],
+                items,
+            )
+        except Exception as e:  # noqa: BLE001
+            db.rollback()
+            logger.exception("自定义课答对题召回落库失败（判分结果仍返回）: %s", e)
+
         refreshed = derive_progress(
             course.outline or {}, repo.list_progress(user_id, course_id), course.status
         )
@@ -1276,13 +1357,139 @@ class CustomCourseService:
                         "day": day,
                         "source": "自定义课程小测",
                     },
-                    "next_review_date": None,
+                    "next_review_date": _next_learning_review_date(),
                     "mastery_level": 0,
                     "user_id": user_id,
                 }
             )
             written += 1
         return written
+
+    @staticmethod
+    def _persist_quiz_recalls(
+        db: Session,
+        user_id: str,
+        course_id: int,
+        day: int,
+        quiz: list,
+        items: list[dict],
+    ) -> None:
+        """按本次对错更新召回行。落库失败由调用方捕获，不推翻判分。"""
+        today = _today_iso()
+        due = _shift_iso(today, _RECALL_INITIAL_INTERVAL)
+        outcomes: list[dict] = []
+        for item in items:
+            idx = int(item.get("question_index") or 0)
+            question = next(
+                (q for i, q in enumerate(quiz, start=1) if i == idx),
+                None,
+            )
+            outcomes.append(
+                {
+                    "question_index": idx,
+                    "correct": bool(item.get("correct")),
+                    "question": str((question or {}).get("question") or ""),
+                    "answer": str(item.get("answer") or ""),
+                }
+            )
+        CustomCourseRepository(db).apply_quiz_recalls(
+            user_id,
+            course_id,
+            day,
+            outcomes,
+            today,
+            due,
+            _RECALL_INITIAL_INTERVAL,
+        )
+
+    def list_due_recalls(
+        self,
+        db: Session,
+        user_id: str,
+        as_of: str,
+        course_id: int | None = None,
+    ) -> dict:
+        """
+        只读：``pending`` 且 ``due_date <= as_of``，按课汇总并带题目快照。
+
+        不在这里改到期日。``today_service`` 只用 ``courses[].count``。
+        """
+        rows = CustomCourseRepository(db).list_due_recalls(user_id, as_of, course_id)
+        grouped: dict[int, list[dict]] = {}
+        order: list[int] = []
+        for row in rows:
+            if row.course_id not in grouped:
+                order.append(row.course_id)
+                grouped[row.course_id] = []
+            grouped[row.course_id].append(self._recall_view(row))
+        return {
+            "courses": [
+                {
+                    "course_id": cid,
+                    "count": len(grouped[cid]),
+                    "items": grouped[cid],
+                }
+                for cid in order
+            ]
+        }
+
+    def list_course_recalls(self, db: Session, user_id: str, course_id: int) -> dict:
+        """本课已到期的 pending 行。只读，非属主 404。"""
+        self._require_course(db, user_id, course_id)
+        grouped = self.list_due_recalls(db, user_id, _today_iso(), course_id)
+        items = grouped["courses"][0]["items"] if grouped["courses"] else []
+        return {"course_id": course_id, "items": items}
+
+    def complete_recall(
+        self,
+        db: Session,
+        user_id: str,
+        course_id: int,
+        recall_id: int,
+        remembered: bool,
+    ) -> dict:
+        """
+        记一笔召回结果。非属主或不是 pending 行 → 404。
+
+        还记得：1→7，7→15，15→30，30→done（不再排下一次）。
+        没记住：到期日改为本地明天，间隔为 1，仍是 pending。
+        """
+        self._require_course(db, user_id, course_id)
+        repo = CustomCourseRepository(db)
+        row = repo.get_recall(user_id, course_id, recall_id)
+        if row is None or row.status != RECALL_STATUS_PENDING:
+            raise not_found()
+
+        as_of = _today_iso()
+        if remembered:
+            nxt = _next_remembered_interval(row.interval_days)
+            if nxt is None:
+                row.status = RECALL_STATUS_DONE
+            else:
+                row.interval_days = nxt
+                row.due_date = _shift_iso(as_of, nxt)
+                row.status = RECALL_STATUS_PENDING
+        else:
+            row.interval_days = 1
+            row.due_date = _shift_iso(as_of, 1)
+            row.status = RECALL_STATUS_PENDING
+        repo.save_recall(row)
+        return self._recall_view(row)
+
+    @staticmethod
+    def _recall_view(row) -> dict:
+        """召回行的对外快照（不含 user_id）。"""
+        return {
+            "id": row.id,
+            "course_id": row.course_id,
+            "day": row.day,
+            "question_index": row.question_index,
+            "question": row.question,
+            "answer": row.answer,
+            "due_date": row.due_date,
+            "interval_days": row.interval_days,
+            "status": row.status,
+        }
 
     # ==================== 问答 ====================
 

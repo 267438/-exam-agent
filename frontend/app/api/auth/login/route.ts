@@ -45,8 +45,8 @@ export async function POST(request: NextRequest) {
     return jsonError(502, "后端未返回令牌");
   }
 
-  // 写 httpOnly Cookie（JS 读不到）
-  await createSession(token);
+  // 写 httpOnly Cookie（JS 读不到）；maxAge 跟随后端 expires_in
+  await createSession(token, (data as { expires_in?: unknown }).expires_in);
 
   // ★ 绝不把 token 回给浏览器
   return NextResponse.json({ ok: true, user: (data as { user?: unknown }).user });

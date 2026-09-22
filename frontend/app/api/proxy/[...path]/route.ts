@@ -15,7 +15,6 @@
  * 5. 未登录返回 **401**（不是 302）——否则 fetch/SSE 会收到 HTML 登录页。
  */
 
-import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
 import { SESSION_COOKIE } from "@/app/lib/session";

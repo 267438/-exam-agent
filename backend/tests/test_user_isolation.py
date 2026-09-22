@@ -48,11 +48,16 @@ os.environ.setdefault("AUTH_SECRET_KEY", "isolation-test-secret")
 
 from datetime import date, timedelta  # noqa: E402
 
+from app.core.database import align_public_course_schema  # noqa: E402
+
+align_public_course_schema()
+
 from app.core.database import SessionLocal  # noqa: E402
 from app.models.ai_learning import (  # noqa: E402
     AiLearningChunk,
     AiLearningProgress,
     AiLearningReview,
+    DEFAULT_COURSE_SLUG,
     PUBLIC_OWNER,
 )
 from app.models.user import User  # noqa: E402
@@ -349,7 +354,15 @@ def main() -> int:
             .filter(AiLearningChunk.owner_user_id != PUBLIC_OWNER)
             .count()
         )
-        removed = delete_public_chunks(db)
+        other_public_before = (
+            db.query(AiLearningChunk)
+            .filter(
+                AiLearningChunk.owner_user_id == PUBLIC_OWNER,
+                AiLearningChunk.course_slug != DEFAULT_COURSE_SLUG,
+            )
+            .count()
+        )
+        removed = delete_public_chunks(db, DEFAULT_COURSE_SLUG)
         db.commit()
         prog_after = db.query(AiLearningProgress).count()
         rev_after = db.query(AiLearningReview).count()
@@ -360,10 +373,27 @@ def main() -> int:
         )
         public_after = (
             db.query(AiLearningChunk)
-            .filter(AiLearningChunk.owner_user_id == PUBLIC_OWNER)
+            .filter(
+                AiLearningChunk.owner_user_id == PUBLIC_OWNER,
+                AiLearningChunk.course_slug == DEFAULT_COURSE_SLUG,
+            )
             .count()
         )
-        check("公共卡被清除", removed > 0 and public_after == 0, "0", public_after)
+        other_public_after = (
+            db.query(AiLearningChunk)
+            .filter(
+                AiLearningChunk.owner_user_id == PUBLIC_OWNER,
+                AiLearningChunk.course_slug != DEFAULT_COURSE_SLUG,
+            )
+            .count()
+        )
+        check("本课公共卡被清除", removed > 0 and public_after == 0, "0", public_after)
+        check(
+            "其它课公共卡未被清除",
+            other_public_after == other_public_before,
+            other_public_before,
+            other_public_after,
+        )
         check("用户进度未被清除", prog_after == prog_before, prog_before, prog_after)
         check("用户复习调度未被清除", rev_after == rev_before, rev_before, rev_after)
         check("用户私有资料未被清除", private_after == private_before, private_before, private_after)
@@ -375,17 +405,17 @@ def main() -> int:
         conn = sqlite3.connect(_TEST_DB)
         try:
             conn.execute(
-                "INSERT INTO ai_learning_chunk (owner_user_id, origin, day, section_type, seq,"
+                "INSERT INTO ai_learning_chunk (owner_user_id, origin, course_slug, day, section_type, seq,"
                 " title, content, sub_types, options, java_code, tags, source_file, char_count,"
-                " is_weak, anchor) VALUES ('__public__','course',1,'knowledge',0,'x','y',"
+                " is_weak, anchor) VALUES ('__public__','course','agent-learning',1,'knowledge',0,'x','y',"
                 "'[]','[]','','[]','',1,0,'dup:public:anchor')"
             )
             conn.commit()
             try:
                 conn.execute(
-                    "INSERT INTO ai_learning_chunk (owner_user_id, origin, day, section_type, seq,"
+                    "INSERT INTO ai_learning_chunk (owner_user_id, origin, course_slug, day, section_type, seq,"
                     " title, content, sub_types, options, java_code, tags, source_file, char_count,"
-                    " is_weak, anchor) VALUES ('__public__','course',1,'knowledge',1,'x','y',"
+                    " is_weak, anchor) VALUES ('__public__','course','agent-learning',1,'knowledge',1,'x','y',"
                     "'[]','[]','','[]','',1,0,'dup:public:anchor')"
                 )
                 conn.commit()

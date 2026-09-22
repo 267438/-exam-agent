@@ -39,6 +39,8 @@ class WrongQuestionRepository:
         mastery_level: int | None = None,
         page: int = 1,
         page_size: int = 20,
+        due_as_of: str | None = None,
+        due_modules: list[str] | None = None,
     ) -> tuple[list[WrongQuestion], int]:
         """
         分页获取错题列表。
@@ -49,12 +51,23 @@ class WrongQuestionRepository:
             mastery_level: 按掌握状态筛选（可选）
             page: 页码（从1开始）
             page_size: 每页数量
+            due_as_of: 若给出，只留复习日已到且未掌握（mastery < 2）的记录
+            due_modules: 与 due_as_of 合用，限制模块白名单
 
         Returns:
             (记录列表, 总数量) 的元组
         """
         query = self.db.query(WrongQuestion).filter(WrongQuestion.user_id == user_id)
 
+        if due_as_of is not None:
+            query = query.filter(
+                WrongQuestion.next_review_date.isnot(None),
+                WrongQuestion.next_review_date != "",
+                WrongQuestion.next_review_date <= due_as_of,
+                WrongQuestion.mastery_level < 2,
+            )
+            if due_modules:
+                query = query.filter(WrongQuestion.module.in_(list(due_modules)))
         if module:
             query = query.filter(WrongQuestion.module == module)
         if mastery_level is not None:

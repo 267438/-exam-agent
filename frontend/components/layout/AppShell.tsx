@@ -31,6 +31,7 @@ const BARE_ROUTES = ["/login", "/register"];
 /** immersive 模式：全屏填充的看板页。 */
 function isImmersive(pathname: string): boolean {
   if (pathname === "/ai-learning") return true;
+  if (/^\/public-courses\/[^/]+\/?$/.test(pathname)) return true;
   // /courses/<数字> 是课程看板；/courses 与 /courses/new 仍是 standard
   return /^\/courses\/\d+\/?$/.test(pathname);
 }

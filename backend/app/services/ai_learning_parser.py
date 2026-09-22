@@ -15,8 +15,17 @@ from dataclasses import dataclass, field
 
 # ==================== 正则定义 ====================
 
-# 文档标题：# 大模型 Agent 学习路线 — 第 4 天（进入 RAG 阶段）
-DAY_HEADING = re.compile(r"^#\s*大模型\s*Agent\s*学习路线\s*[—\-–]\s*第\s*(\d+)\s*天")
+# 文档标题：按课配置。agent-learning 兼容「学习路线」后缀（不改已发布 Day 文件）。
+DEFAULT_TITLE_PATTERN = r"大模型\s*Agent\s*学习(?:路线)?"
+
+
+def day_heading_re(title_pattern: str | None = None) -> re.Pattern[str]:
+    """按课程名生成一级标题正则，捕获天数。"""
+    pat = title_pattern or DEFAULT_TITLE_PATTERN
+    return re.compile(rf"^#\s*(?:{pat})\s*[—\-–]\s*第\s*(\d+)\s*天")
+
+
+DAY_HEADING = day_heading_re()
 
 H2 = re.compile(r"^##\s+(.+?)\s*$")
 H3 = re.compile(r"^###\s+(.+?)\s*$")
@@ -79,6 +88,8 @@ TAG_KEYWORDS = (
     "Embedding", "向量", "余弦相似度", "HNSW", "IVF", "RAG", "Chunking", "Rerank",
     "检索", "记忆", "ReAct", "Plan-and-Execute", "Reflexion", "多 Agent", "A2A",
     "评估", "部署", "流式", "重试", "熔断", "限流", "向量数据库", "语义",
+    "装箱", "拆箱", "擦除", "通配符", "PECS", "serialVersionUID", "BigDecimal",
+    "值传递", "hashCode", "StringBuilder", "反射", "动态代理",
 )
 
 
@@ -265,33 +276,37 @@ def _extract_java(content: str) -> str:
 # ==================== 主解析入口 ====================
 
 
-def parse_markdown(text: str, source_file: str = "") -> ParsedDoc:
+def parse_markdown(
+    text: str,
+    source_file: str = "",
+    *,
+    title_pattern: str | None = None,
+    allow_coach_log: bool = True,
+) -> ParsedDoc:
     """
     解析单个 Markdown 文件。
 
     Args:
         text: 文件全文
         source_file: 文件名（写入 chunk.source_file）
-
-    Returns:
-        ParsedDoc；若不是 Day 文档也不是教练日志，chunks 为空
+        title_pattern: 一级标题课程名正则；缺省兼容「大模型 Agent 学习(路线)?」
+        allow_coach_log: 非 Day 文件是否按教练日志解析（仅 agent-learning）
     """
     lines = text.splitlines()
 
-    # 文档类型判定
-    day_match = DAY_HEADING.search(text)
+    heading = day_heading_re(title_pattern)
+    day_match = heading.search(text)
     if day_match:
-        doc = _parse_day_doc(lines, int(day_match.group(1)), source_file)
+        day = int(day_match.group(day_match.lastindex or 1))
+        doc = _parse_day_doc(lines, day, source_file)
     else:
         doc = ParsedDoc(source_file=source_file, day=0)
-        doc.log_hints = _parse_log(lines)
-        # 教练日志中也可能出现「再开启 Day N」的约定
-        m = LOG_NO_ADVANCE.search(text)
-        if m:
-            doc.no_advance_after_day = int(m.group(1)) - 1
+        if allow_coach_log:
+            doc.log_hints = _parse_log(lines)
+            m = LOG_NO_ADVANCE.search(text)
+            if m:
+                doc.no_advance_after_day = int(m.group(1)) - 1
 
-    # 从进度块里补充节奏门控：以「该文档自身已完成的天数」为准。
-    # 教练日志中的显式约定（「学完 Day3 和 Day4 之后再开启 Day5」）优先级最高，不覆盖。
     if doc.progress and doc.no_advance_after_day is None:
         doc.no_advance_after_day = doc.day
 

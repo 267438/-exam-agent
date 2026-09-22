@@ -3,14 +3,34 @@
 """
 
 import logging
+from datetime import date, timedelta
 
 from sqlalchemy.orm import Session
 
+from app.repositories.ai_learning_repository import today_iso
 from app.repositories.wrong_question_repository import WrongQuestionRepository
 from app.services.llm_plan_helper import call_llm_for_plan_review
 from app.services.profile_service import profile_service
 
 logger = logging.getLogger(__name__)
+
+
+def learning_wrong_modules() -> list[str]:
+    """会进入今日错题待办的模块：自建课、大模型学习，以及目录里每门课的标题。"""
+    from app.services.ai_learning_service import MODULE_NAME
+    from app.services.custom_course_constants import WRONG_QUESTION_MODULE
+    from app.services.public_course_catalog import list_courses
+
+    names = {WRONG_QUESTION_MODULE, MODULE_NAME}
+    for spec in list_courses():
+        if spec.title:
+            names.add(spec.title)
+    return sorted(names)
+
+
+def next_learning_review_date() -> str:
+    """小测错题的复习日：本地明天。与到期复习使用同一个 today_iso。"""
+    return (date.fromisoformat(today_iso()) + timedelta(days=1)).isoformat()
 
 
 class ReviewService:
@@ -111,6 +131,36 @@ class ReviewService:
         repo = WrongQuestionRepository(db)
         items, _ = repo.get_list(user_id=user_id)
         return items
+
+    def count_due_wrong(self, db: Session, user_id: str, as_of: str) -> int:
+        """已到复习日、尚未掌握、且属于学习模块的错题条数。只读。"""
+        _, total = self.list_due_wrong(db, user_id, as_of, page=1, page_size=1)
+        return total
+
+    def list_due_wrong(
+        self,
+        db: Session,
+        user_id: str,
+        as_of: str,
+        page: int = 1,
+        page_size: int = 20,
+        module: str | None = None,
+        mastery_level: int | None = None,
+    ) -> tuple[list, int]:
+        """
+        到期学习错题。日期以服务端 ``as_of`` 为准。
+
+        空的 ``next_review_date`` 不计入。行测 / 申论等不在允许模块里的题不计入。
+        """
+        return WrongQuestionRepository(db).get_list(
+            user_id=user_id,
+            module=module,
+            mastery_level=mastery_level,
+            page=page,
+            page_size=page_size,
+            due_as_of=as_of,
+            due_modules=learning_wrong_modules(),
+        )
 
 
 review_service = ReviewService()

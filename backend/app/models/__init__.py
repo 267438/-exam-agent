@@ -4,8 +4,11 @@ from app.models.study_plan import StudyPlan
 from app.models.user import User
 from app.models.ai_learning import (
     AiLearningChunk,
+    AiLearningCourse,
     AiLearningProgress,
     AiLearningReview,
+    AiLearningSeed,
+    DEFAULT_COURSE_SLUG,
 )
 from app.models.ai_learning_generated_day import AiLearningGeneratedDay
 from app.models.custom_course import (
@@ -15,6 +18,7 @@ from app.models.custom_course import (
     CustomCourseMaterial,
     CustomCourseProgress,
 )
+from app.models.custom_course_recall import CustomCourseRecall
 from app.models.llm_usage_event import LlmUsageEvent
 
 __all__ = [
@@ -23,13 +27,17 @@ __all__ = [
     "StudyPlan",
     "User",
     "AiLearningChunk",
+    "AiLearningCourse",
     "AiLearningProgress",
     "AiLearningReview",
+    "AiLearningSeed",
+    "DEFAULT_COURSE_SLUG",
     "AiLearningGeneratedDay",
     "CustomCourse",
     "CustomCourseMaterial",
     "CustomCourseChunk",
     "CustomCourseLesson",
     "CustomCourseProgress",
+    "CustomCourseRecall",
     "LlmUsageEvent",
 ]

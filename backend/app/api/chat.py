@@ -43,6 +43,7 @@ async def chat(
     try:
         history = [{"role": m.role, "content": m.content} for m in request.history]
 
+        display_name = user.display_name if isinstance(user.display_name, str) else ""
         with usage_scope(user.id, "chat"):
             reply = route_chat(
                 module=request.module.value,
@@ -51,6 +52,7 @@ async def chat(
                 history=history,
                 db=db,
                 user_id=user.id,
+                display_name=display_name,
             )
 
         return ChatResponse(reply=reply, module=request.module.value)
@@ -90,6 +92,7 @@ def chat_stream(
     module = request.module.value
     stage = request.stage.value if request.stage else None
     user_id = user.id
+    display_name = user.display_name if isinstance(user.display_name, str) else ""
 
     try:
         with usage_scope(user_id, "chat"):
@@ -101,6 +104,7 @@ def chat_stream(
                 db=db,
                 user_id=user_id,
                 user_input=request.message,
+                display_name=display_name,
             )
     except QuotaExceededError as e:
         raise HTTPException(status_code=429, detail=str(e)) from e

@@ -4,7 +4,7 @@
  * 首页「今日待办」区块（CHG-037）。
  *
  * 把「今天该做什么」从模块目录里提炼成一份带链接的行动清单：
- * 到期复习 → 平台课当前天 → 每门进行中自定义课程的当前讲。
+ * 继续学习 → 到期错题 → 自建课已掌握的点 → 公开课到期知识卡。
  *
  * 设计取舍：
  * - **自包含**：本组件自己拉数据，与首页既有的 4 张模块卡片解耦，
@@ -50,16 +50,30 @@ const KIND_ICONS: Record<TodayTodoItem["kind"], string> = {
   review_due: "🔔",
   learn_day: "🧠",
   course_lesson: "🎓",
+  wrong_due: "📝",
+  recall_due: "🔁",
 };
 
 /** 待办项跳转目标（前端路由由前端决定）。 */
 function todoHref(item: TodayTodoItem): string {
   // 自定义课走动态段；平台课与到期复习都落在 /ai-learning 看板
   // （该看板默认展示后端判定的当前天，因此无需 URL 参数深链）
-  if (item.kind === "course_lesson" && item.course_id != null) {
+  if (
+    (item.kind === "course_lesson" || item.kind === "recall_due") &&
+    item.course_id != null
+  ) {
     return `/courses/${item.course_id}`;
   }
-  return "/ai-learning";
+  if (item.kind === "wrong_due") {
+    return "/review?due=1";
+  }
+  if (item.kind === "learn_day" && item.course_slug) {
+    return `/public-courses/${item.course_slug}`;
+  }
+  if (item.kind === "review_due" && item.course_slug) {
+    return `/public-courses/${item.course_slug}`;
+  }
+  return "/public-courses";
 }
 
 /** 待办项主文案。 */
@@ -67,8 +81,12 @@ function todoText(item: TodayTodoItem): string {
   switch (item.kind) {
     case "review_due":
       return `复习 ${item.count ?? 0} 张到期知识卡`;
+    case "wrong_due":
+      return `复习 ${item.count ?? 0} 道到期错题`;
+    case "recall_due":
+      return `复习《${item.course_title}》${item.count ?? 0} 个已掌握的点`;
     case "learn_day":
-      return `学习大模型课程 Day ${item.day ?? ""}`;
+      return `继续《${item.course_title || "公开课"}》Day ${item.day ?? ""}`;
     case "course_lesson":
       return `继续《${item.course_title}》Day ${item.day ?? ""}`;
     default:
@@ -88,9 +106,9 @@ function todoMeta(item: TodayTodoItem): string {
   return parts.join(" · ");
 }
 
-/** 待办项的列表 key：同类待办至多一条，课程按课程 ID 区分。 */
+/** 待办项的列表 key。公开课按 slug 区分，自建课按课程 ID 区分。 */
 function todoKey(item: TodayTodoItem): string {
-  return `${item.kind}:${item.course_id ?? ""}:${item.day ?? ""}`;
+  return `${item.kind}:${item.course_slug ?? ""}:${item.course_id ?? ""}:${item.day ?? ""}`;
 }
 
 /** 加载态骨架行，风格与首页既有的 StatSkeleton 一致。 */
@@ -113,16 +131,19 @@ export default function TodayTodo({ className }: { className?: string }) {
   const [error, setError] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
 
-  useEffect(() => {
-    let cancelled = false;
+  const retry = useCallback(() => {
     setLoading(true);
     setError(false);
+    setReloadKey((k) => k + 1);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
     getToday()
       .then((res) => {
         if (!cancelled) setData(res);
       })
       .catch(() => {
-        // 401 已由 http.ts 统一跳登录，这里只需处理「取不到待办」
         if (!cancelled) setError(true);
       })
       .finally(() => {
@@ -132,8 +153,6 @@ export default function TodayTodo({ className }: { className?: string }) {
       cancelled = true;
     };
   }, [reloadKey]);
-
-  const retry = useCallback(() => setReloadKey((k) => k + 1), []);
 
   const todos = data?.todos ?? [];
 
@@ -163,19 +182,14 @@ export default function TodayTodo({ className }: { className?: string }) {
       )}
 
       {!loading && !error && todos.length === 0 && (
-        <div className="text-sm text-secondary">
-          {(data?.courses.length ?? 0) === 0 ? (
-            <div className="flex flex-wrap items-center gap-3">
-              <span>还没有课程。给一个主题就能开始。</span>
-              <Link href="/courses/new" className="text-primary hover:underline">
-                用一个主题开课 →
-              </Link>
-            </div>
-          ) : data?.platform.completed ? (
-            <p>{data.platform.total_days} 天平台课已全部学完，休息一下。</p>
-          ) : (
-            <p>今天没有待办。可以从课程列表继续，或再开一门。</p>
-          )}
+        <div className="flex flex-wrap items-center gap-3 text-sm text-secondary">
+          <span>还没有进行中的课。</span>
+          <Link href="/public-courses" className="text-primary hover:underline">
+            从公开课选一门
+          </Link>
+          <Link href="/courses/new" className="text-primary hover:underline">
+            用主题开一门自建课
+          </Link>
         </div>
       )}
 

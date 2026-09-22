@@ -33,6 +33,8 @@ from app.core.database import Base
 # 用户名注册规则（见 schemas/auth_schema.USERNAME_PATTERN：不允许以下划线开头）
 # 保证真实用户名不会与此哨兵冲突。
 PUBLIC_OWNER = "__public__"
+# 存量平台课回填值；写入端把 None 收敛为该值或调用方显式传入的 slug（空串禁止入库）。
+DEFAULT_COURSE_SLUG = "agent-learning"
 
 
 class AiLearningChunk(Base):
@@ -66,8 +68,17 @@ class AiLearningChunk(Base):
         String(20), nullable=False, default="course", comment="来源：course / user"
     )
 
-    # 课程天数 1..25
-    day: Mapped[int] = mapped_column(Integer, nullable=False, index=True, comment="课程天数 1..25")
+    # 课身份（CHG-046）：第二门课不能与第一门撞 (day, anchor)
+    course_slug: Mapped[str] = mapped_column(
+        String(80),
+        nullable=False,
+        default=DEFAULT_COURSE_SLUG,
+        index=True,
+        comment="公开课 slug，默认 agent-learning",
+    )
+
+    # 课程天数 1..N（agent-learning 含生成可到 25）
+    day: Mapped[int] = mapped_column(Integer, nullable=False, index=True, comment="课程天数")
 
     # 块类型：knowledge / review / question / exercise / strategy / route
     section_type: Mapped[str] = mapped_column(
@@ -131,13 +142,24 @@ class AiLearningProgress(Base):
 
     __tablename__ = "ai_learning_progress"
     __table_args__ = (
-        UniqueConstraint("user_id", "day", name="uq_ai_learning_progress_user_day"),
+        UniqueConstraint(
+            "user_id", "course_slug", "day",
+            name="uq_ai_learning_progress_user_slug_day",
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
 
     # 用户标识（第一阶段默认 default）
     user_id: Mapped[str] = mapped_column(String(50), default="default", index=True)
+
+    course_slug: Mapped[str] = mapped_column(
+        String(80),
+        nullable=False,
+        default=DEFAULT_COURSE_SLUG,
+        index=True,
+        comment="公开课 slug",
+    )
 
     # 课程天数
     day: Mapped[int] = mapped_column(Integer, nullable=False, comment="课程天数")
@@ -234,4 +256,35 @@ class AiLearningReview(Base):
     )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime, server_default=func.now(), onupdate=func.now(), comment="更新时间"
+    )
+
+
+class AiLearningCourse(Base):
+    """既定公开课目录（ingest 写入，API 只读）。"""
+
+    __tablename__ = "ai_learning_course"
+
+    slug: Mapped[str] = mapped_column(String(80), primary_key=True)
+    title: Mapped[str] = mapped_column(String(200), nullable=False, default="")
+    total_days: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    allow_generated_days: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    content_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, server_default=func.now(), onupdate=func.now(), comment="最近一次 ingest"
+    )
+
+
+class AiLearningSeed(Base):
+    """按课播种标记。幂等判据是本表而不是 users.seeded_at（CHG-046）。"""
+
+    __tablename__ = "ai_learning_seed"
+    __table_args__ = (
+        UniqueConstraint("user_id", "course_slug", name="uq_ai_learning_seed_user_slug"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    user_id: Mapped[str] = mapped_column(String(50), nullable=False, index=True)
+    course_slug: Mapped[str] = mapped_column(String(80), nullable=False, index=True)
+    seeded_at: Mapped[datetime] = mapped_column(
+        DateTime, server_default=func.now(), comment="该课播种时刻"
     )

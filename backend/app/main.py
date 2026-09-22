@@ -86,6 +86,9 @@ def create_app() -> FastAPI:
                 + "。请参考 backend/.env.example 补齐 backend/.env 后重启。"
             )
         Base.metadata.create_all(bind=engine)
+        from app.core.database import align_public_course_schema
+
+        align_public_course_schema()
         db = SessionLocal()
         try:
             from app.services.generation_orphan import fail_orphaned_generations

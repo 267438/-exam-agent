@@ -78,7 +78,7 @@ export default function RegisterPage() {
       <Card className="w-full max-w-sm">
         <h1 className="text-2xl font-semibold text-ink">注册</h1>
         <p className="mt-1 text-sm text-secondary">
-          给一个主题，生成你的课程；每个账号的进度互相不可见
+          按天学完一门课。公开课打开就能学，也可以用主题再开一门。
         </p>
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
@@ -108,7 +108,7 @@ export default function RegisterPage() {
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
               className="mt-1"
-              placeholder="例如：胡小冬"
+              placeholder="例如：准备省考的小李"
             />
           </div>
 

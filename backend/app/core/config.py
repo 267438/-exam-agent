@@ -47,7 +47,7 @@ class Settings(BaseSettings):
     # 不得使用随机默认值——否则每次重启令牌全失效，且问题极隐蔽。
     auth_secret_key: str = os.getenv("AUTH_SECRET_KEY", "")
     # 令牌有效期（小时）
-    auth_token_ttl_hours: int = int(os.getenv("AUTH_TOKEN_TTL_HOURS", "168"))
+    auth_token_ttl_hours: int = int(os.getenv("AUTH_TOKEN_TTL_HOURS", "24"))
     # 是否开放自助注册
     registration_open: bool = os.getenv("REGISTRATION_OPEN", "true").lower() in ("1", "true", "yes")
     # 登录限流：窗口秒数 / 窗口内最大失败次数 / 锁定时长秒数
@@ -63,9 +63,9 @@ class Settings(BaseSettings):
     # 检索返回的知识卡数量
     ai_learning_top_k: int = int(os.getenv("AI_LEARNING_TOP_K", "4"))
     # 注入 prompt 的知识块总字符上限（控制数据外发面）
-    ai_learning_max_context_chars: int = int(os.getenv("AI_LEARNING_MAX_CONTEXT_CHARS", "8000"))
+    ai_learning_max_context_chars: int = int(os.getenv("AI_LEARNING_MAX_CONTEXT_CHARS", "12000"))
     # 单张知识卡的字符上限，超出则截断（保留首部 + 面试题段）
-    ai_learning_max_chunk_chars: int = int(os.getenv("AI_LEARNING_MAX_CHUNK_CHARS", "2500"))
+    ai_learning_max_chunk_chars: int = int(os.getenv("AI_LEARNING_MAX_CHUNK_CHARS", "4000"))
 
     class Config:
         env_file = ".env"

@@ -19,6 +19,7 @@ from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.core.usage_context import QuotaExceededError, usage_scope
 from app.models.user import User
+from app.repositories.ai_learning_repository import today_iso
 from app.repositories.wrong_question_repository import WrongQuestionRepository
 from app.schemas.review_schema import (
     WrongQuestionCreate,
@@ -39,6 +40,7 @@ router = APIRouter(prefix="/api/review", tags=["review"])
 async def list_questions(
     module: str | None = Query(default=None, description="按模块筛选"),
     mastery_level: int | None = Query(default=None, ge=0, le=2, description="按掌握状态筛选"),
+    due: int = Query(default=0, ge=0, le=1, description="1=只返回已到复习日的学习错题"),
     page: int = Query(default=1, ge=1, description="页码"),
     page_size: int = Query(default=20, ge=1, le=100, description="每页数量"),
     user: User = Depends(get_current_user),
@@ -46,13 +48,24 @@ async def list_questions(
 ) -> WrongQuestionListResponse:
     """获取**当前用户**的错题列表（分页，支持筛选）。"""
     repo = WrongQuestionRepository(db)
-    items, total = repo.get_list(
-        user_id=user.id,
-        module=module,
-        mastery_level=mastery_level,
-        page=page,
-        page_size=page_size,
-    )
+    if due == 1:
+        items, total = review_service.list_due_wrong(
+            db,
+            user.id,
+            today_iso(),
+            page=page,
+            page_size=page_size,
+            module=module,
+            mastery_level=mastery_level,
+        )
+    else:
+        items, total = repo.get_list(
+            user_id=user.id,
+            module=module,
+            mastery_level=mastery_level,
+            page=page,
+            page_size=page_size,
+        )
     return WrongQuestionListResponse(
         items=[WrongQuestionResponse.model_validate(item) for item in items],
         total=total,

@@ -57,19 +57,133 @@
   --color-danger-strong: #b91c1c; /* red-700 */
   --color-danger-subtle: #fef2f2; /* red-50 */
   --color-danger-border: #fecaca; /* red-200 */
+
+  /* /showcase 大屏（docs/specs/2026-09-23-showcase-design.md §4.1）。
+     沿用背景图的灰蓝纸面；蓝复用 primary，书页金只在「揭晓讲解」那条竖线出现一次。 */
+  --color-showcase-paper: #f4f7fb;
+  --color-showcase-ink: #1c2736;
+  --color-showcase-slate: #5b6b80;
+  --color-showcase-mist: #d8e1ec;
+  --color-showcase-page-edge: #e6d3a3;
 }
 
 /* 本期为纯浅色：原先的 `prefers-color-scheme: dark` 只改背景不改组件，
  * 系统暗色用户会看到黑底混浅色组件。删除该媒体查询，从机制上消除这个陷阱；
  * 将来做暗色模式时再系统化补齐双套 token。 */
 body {
-  /* 通用背景图 —— 学习主题淡雅灰蓝色调 */
+  /* 通用背景图 —— 水墨山水；内容区另有半透明白底，保证正文可读 */
   background-color: var(--color-page);
-  background-image: url("/app-bg-v2.png");
+  background-image: url("/app-bg-v4.jpg");
   background-size: cover;
   background-position: center center;
   background-repeat: no-repeat;
   background-attachment: fixed;
   color: var(--color-ink);
   font-family: var(--font-sans);
+}
+
+/* 登录页书桌小物。静止角度在外层，晃动在内层：
+   命中区不跟着转，指针不会在动画中途滑出元素。 */
+.login-ornament__rest {
+  transform: rotate(var(--tilt));
+  filter: drop-shadow(0 10px 12px rgba(90, 116, 140, 0.16));
+  transition: filter 180ms ease;
+}
+
+.login-ornament:hover .login-ornament__rest {
+  filter: drop-shadow(0 14px 16px rgba(90, 116, 140, 0.24));
+}
+
+/* 图形本身偏扁，命中区向外扩一圈，方便鼠标碰到 */
+.login-ornament::before {
+  content: "";
+  position: absolute;
+  inset: -0.75rem;
+}
+
+.login-ornament__body {
+  transform-origin: center center;
+}
+
+.login-ornament:hover .login-ornament__body {
+  animation: login-ornament-wobble var(--wobble-duration, 0.7s) ease-in-out;
+}
+
+.login-ornament:hover .login-ornament__rest.is-lively .login-ornament__body {
+  animation-name: login-ornament-wobble-lively;
+}
+
+/* 只转角，不叠加 translate：构建压缩会把两个变换函数粘成非法声明。 */
+@keyframes login-ornament-wobble {
+  0% {
+    rotate: 0deg;
+  }
+  18% {
+    rotate: -7deg;
+  }
+  36% {
+    rotate: 6deg;
+  }
+  54% {
+    rotate: -3.5deg;
+  }
+  72% {
+    rotate: 2deg;
+  }
+  100% {
+    rotate: 0deg;
+  }
+}
+
+@keyframes login-ornament-wobble-lively {
+  0% {
+    rotate: 0deg;
+  }
+  16% {
+    rotate: -12deg;
+  }
+  34% {
+    rotate: 10deg;
+  }
+  52% {
+    rotate: -6deg;
+  }
+  70% {
+    rotate: 3deg;
+  }
+  100% {
+    rotate: 0deg;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .login-ornament:hover .login-ornament__body,
+  .login-ornament:hover .login-ornament__rest.is-lively .login-ornament__body {
+    animation: none;
+  }
+}
+
+/* 以内缘对齐卡片外侧，宽屏留出空隙，不盖住表单 */
+.login-ornament--pencil {
+  right: calc(50% + 15rem);
+  top: max(1.25rem, calc(50% - 16rem));
+  width: clamp(6.5rem, 12vw, 11rem);
+}
+
+.login-ornament--clip {
+  right: calc(50% + 18.5rem);
+  top: calc(50% + 0.25rem);
+  width: clamp(2rem, 2.6vw, 2.75rem);
+}
+
+.login-ornament--note {
+  left: calc(50% + 15rem);
+  top: max(1.25rem, calc(50% - 14.5rem));
+  width: clamp(5.25rem, 8vw, 7rem);
+}
+
+.login-ornament--tile {
+  left: calc(50% + 18rem);
+  top: calc(50% + 2.75rem);
+  width: clamp(3.25rem, 4.6vw, 4.75rem);
 }

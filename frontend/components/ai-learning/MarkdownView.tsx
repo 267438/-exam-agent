@@ -62,12 +62,12 @@ function renderInline(text: string, keyPrefix: string): ReactNode[] {
 }
 
 const HEADING_CLASS: Record<number, string> = {
-  1: "text-xl font-semibold text-ink mt-5 mb-2",
-  2: "text-lg font-semibold text-ink mt-5 mb-2",
-  3: "text-base font-semibold text-ink mt-4 mb-2",
-  4: "text-sm font-semibold text-ink mt-4 mb-2 pb-1 border-b border-line",
-  5: "text-sm font-semibold text-secondary mt-3 mb-1",
-  6: "text-sm font-semibold text-secondary mt-3 mb-1",
+  1: "text-2xl font-semibold text-ink mt-5 mb-2",
+  2: "text-xl font-semibold text-ink mt-5 mb-2",
+  3: "text-lg font-semibold text-ink mt-4 mb-2",
+  4: "text-base font-semibold text-ink mt-4 mb-2 pb-1 border-b border-line",
+  5: "text-base font-semibold text-secondary mt-3 mb-1",
+  6: "text-base font-semibold text-secondary mt-3 mb-1",
 };
 
 export default function MarkdownView({
@@ -80,7 +80,7 @@ export default function MarkdownView({
   const blocks = useMemo(() => parseMarkdown(content), [content]);
 
   return (
-    <div className={`text-sm leading-relaxed text-secondary ${className}`}>
+    <div className={`text-base leading-7 text-secondary ${className}`}>
       {blocks.map((block, index) => {
         const key = `b${index}`;
         switch (block.kind) {
@@ -103,11 +103,11 @@ export default function MarkdownView({
             return (
               <div key={key} className="my-3 overflow-hidden rounded-lg border border-line">
                 <div className="border-b border-line bg-subtle px-3 py-1">
-                  <span className="font-mono text-[10px] tracking-wide text-muted uppercase">
+                  <span className="font-mono text-xs tracking-wide text-muted uppercase">
                     {block.lang}
                   </span>
                 </div>
-                <pre className="overflow-x-auto bg-surface px-3 py-2.5 text-xs leading-relaxed">
+                <pre className="overflow-x-auto bg-surface px-3 py-2.5 text-sm leading-relaxed">
                   <code className="font-mono text-ink">{block.lines.join("\n")}</code>
                 </pre>
               </div>
@@ -116,7 +116,7 @@ export default function MarkdownView({
           case "table":
             return (
               <div key={key} className="my-3 overflow-x-auto rounded-lg border border-line">
-                <table className="w-full border-collapse text-xs">
+                <table className="w-full border-collapse text-sm">
                   <thead>
                     <tr className="bg-subtle">
                       {block.header.map((cell, ci) => (

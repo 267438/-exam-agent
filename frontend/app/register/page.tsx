@@ -74,7 +74,7 @@ export default function RegisterPage() {
 
   // 半透底让全局背景图透出
   return (
-    <main className="flex min-h-screen items-center justify-center bg-white/60 px-4">
+    <main className="flex min-h-screen items-center justify-center bg-white/40 px-4">
       <Card className="w-full max-w-sm">
         <h1 className="text-2xl font-semibold text-ink">注册</h1>
         <p className="mt-1 text-sm text-secondary">

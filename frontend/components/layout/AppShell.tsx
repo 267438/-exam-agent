@@ -25,8 +25,8 @@ import { usePathname } from "next/navigation";
 import { AuthProvider } from "./AuthContext";
 import TopNav from "./TopNav";
 
-/** 不进骨架的页面（自带全屏容器）。 */
-const BARE_ROUTES = ["/login", "/register"];
+/** 不进骨架的页面（自带全屏容器）。/showcase 是免登录大屏，不挂顶栏与 AuthProvider。 */
+const BARE_ROUTES = ["/login", "/register", "/showcase"];
 
 /** immersive 模式：全屏填充的看板页。 */
 function isImmersive(pathname: string): boolean {
@@ -49,7 +49,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     </div>
   ) : (
     // 半透明白底让全局背景图透出
-    <div className="flex min-h-screen flex-col bg-white/70">
+    <div className="flex min-h-screen flex-col bg-white/55">
       <TopNav />
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8">{children}</main>
     </div>

@@ -326,7 +326,7 @@ export default function LessonPanel({
                       {section.section_label}
                     </Badge>
                     <span className="min-w-0 flex-1">
-                      <span className="block text-sm leading-snug font-medium text-ink">
+                      <span className="block text-base leading-snug font-medium text-ink">
                         {section.title}
                       </span>
                       {section.sub_types.length > 0 && (

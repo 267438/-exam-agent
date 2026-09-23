@@ -24,7 +24,14 @@ import type { NextRequest } from "next/server";
 import { SESSION_COOKIE, verifySessionToken } from "./app/lib/session";
 
 /** 无需登录即可访问的页面。 */
-const PUBLIC_PATHS = ["/login", "/register"];
+const PUBLIC_PATHS = ["/login", "/register", "/showcase"];
+
+/**
+ * 已登录时要跳回首页的页面（只有登录与注册）。
+ * ★ 与 PUBLIC_PATHS 分开：/showcase 是免登录的大屏展示页，
+ * 已登录的运营/调试人员打开它不应被跳走。
+ */
+const AUTH_PAGES = ["/login", "/register"];
 
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -42,7 +49,7 @@ export function proxy(request: NextRequest) {
   }
 
   // 已登录还去登录/注册页 → 直接进首页
-  if (session && isPublic) {
+  if (session && AUTH_PAGES.some((path) => pathname === path || pathname.startsWith(`${path}/`))) {
     return NextResponse.redirect(new URL("/", request.url));
   }
 

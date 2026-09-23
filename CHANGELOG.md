@@ -91,7 +91,8 @@ exam-agent/
 
 | 模块 | 状态 | 说明 |
 |---|---|---|
-| **首页（今日待办）** | ✅ 可用 | `GET /api/today` **只读聚合**。继续学习项（已开始且未学完的公开课 `learn_day`、进行中自建课 `course_lesson`）按最近活动从 10 起排序；到期学习错题 `wrong_due` 为 30；自建课到期已掌握点 `recall_due` 为 35（来自 `custom_course_recall`，`pending` 且 `due_date <= as_of`）；公开课到期知识卡 `review_due` 为 40。错题与公开课知识卡的优先级不变。未打开过的公开课不产出 `learn_day`。`platform` 段仍是 `agent-learning`（`total_days=25`）。`href` 由前端映射。★ 端点用裸 `get_current_user`；讲义状态走 `get_lesson_status`。待办只跳转、不打卡（ADR D26 / D37 / D38） |
+| **首页（今日待办）** | ✅ 可用 | `GET /api/today` **只读聚合**。继续学习项（已开始且未学完的公开课 `learn_day`、进行中自建课 `course_lesson`）按最近活动从 10 起排序；到期学习错题 `wrong_due` 为 30；自建课到期已掌握点 `recall_due` 为 35（来自 `custom_course_recall`，`pending` 且 `due_date <= as_of`）；公开课到期知识卡 `review_due` 为 40。错题与公开课知识卡的优先级不变。未打开过的公开课不产出 `learn_day`。`platform` 段仍是 `agent-learning`（`total_days=25`）。`href` 由前端映射。★ 端点用裸 `get_current_user`；讲义状态走 `get_lesson_status`。待办只跳转、不打卡（ADR D26 / D37 / D38）。首页在待办之下保留公开课、自建课、错题本、智能对话四张入口卡 |
+| **大屏展示 `/showcase`** | ✅ 可用 | 免登录公共页，不请求任何接口。提问 20 秒 → 揭晓讲解 15 秒，两门公开课（Java 基础 12 天、Agent Day 1–4）的静态题库交替轮播；右栏课程路线 + 扫码注册。画布 1920×1080 等比缩放，防烙印偏移，每日 4:00 整页刷新。题库与原文一致性由 `scripts/test-showcase-items.mjs` 校验（ADR D39） |
 | 通用对话 | ✅ 可用 | 默认 Agent；多行输入 + 消息区贴底滚动 + 发送失败可重试（CHG-036）；阶段下拉已隐藏，模块去掉「学习计划」（CHG-038）。CHG-043：称呼来自当前用户 `display_name`，无值时用「你」，不再写死姓名 |
 | 行测 | ✅ 可用 | PracticeAgent（对话旁路，非默认主路径） |
 | 申论 | ✅ 可用 | EssayAgent（对话旁路，非默认主路径） |
@@ -185,6 +186,35 @@ exam-agent/
 ---
 
 ## 三、改动日志（倒序）
+
+### CHG-051 — 新增大屏展示页 `/showcase`：免登录，静态题库轮播
+
+| 项 | 内容 |
+|---|---|
+| **日期** | 2026-09-23 |
+| **范围** | 前端：新页面 `/showcase`、`proxy.ts` 公开路径拆表、`globals.css` showcase token、静态题库与路线、两个脚本；后端零改动、零接口 |
+| **动机** | 在展会/前台等公共屏幕上用一道会自己揭晓的公开课题目吸引路人扫码，而不是展示不存在的使用数据 |
+| **改动** | ① 新增 `/showcase`：提问 20 秒 → 揭晓 15 秒，Java 基础与 Agent 课交替；右栏课程路线 + 二维码；1920×1080 画布等比缩放，防烙印偏移，每日 4:00 整页刷新。② `proxy.ts` 把「免登录」与「已登录跳回首页」拆成 `PUBLIC_PATHS` / `AUTH_PAGES`，`/showcase` 只进前者——已登录的运营打开大屏不再被跳走。③ 内容来自静态题库 `lib/showcase/`，不请求任何接口；`scripts/test-showcase-items.mjs` 校验题库与课程原文一致、字数在 84px 大屏上限内，已并入 `npm run test` / `check`。方案 `docs/specs/2026-09-23-showcase-design.md`。ADR D39。 |
+
+**取舍：** 不显示任何人数或使用量（第一节已定）；不开免登录后端接口，题库是打包进前端的静态数据；Agent 课仅 Day 1–4。二维码为占位地址 `http://localhost:3000/register`，部署时按 `SHOWCASE_QR_URL` 重跑 `scripts/generate-showcase-qr.mjs`。
+
+**验证：**
+```text
+$ node ./node_modules/typescript/bin/tsc --noEmit
+exit 0；前端类型检查通过
+$ node ./node_modules/eslint/bin/eslint.js app/showcase components/showcase lib/showcase proxy.ts
+exit 0；无 lint 问题
+$ node scripts/test-showcase-items.mjs
+exit 0；17 条题库与课程原文一致、字数达标
+$ node ./node_modules/next/dist/bin/next build
+exit 0；/showcase 静态预渲染（○）
+$ curl -s -o NUL -w "%{http_code}" http://localhost:3000/showcase
+200；未登录可开，HTML 无 TopNav、无 /api/auth/me 请求、含二维码
+$ curl http://localhost:3000/chat
+307 → /login；受保护页仍拦截
+```
+
+**遗留：** 「已登录打开 /showcase 不跳走」与「已登录打开 /login 跳首页」的分支差异极小，但本机后端未运行，真实 Cookie 流程未在浏览器里走查。不需要 `sync_schema`。
 
 ### CHG-049 — 自建课答对的点，7 天后回到今日待办
 
@@ -3795,6 +3825,7 @@ app.main 导入回归        → 18 routes，OK
 | D36 | 阅读门禁的解锁标记持久化到 localStorage，并配「我已读完」逃生舱（CHG-047）；变更通知用 `useSyncExternalStore` + 自定义事件 | CHG-030 的「刷新即重置」把门禁从「督促阅读」变成「惩罚刷新」——用户已读过、重等期间不会再读，恰说明该门禁计量的是停留时间而非阅读；而讲义内容异常时无跳过入口会**永久锁死**小测。用订阅而非「父组件重渲染带动」，是因为后者是隐晦耦合（LessonPanel 一旦被 memo 即失效），且订阅顺带解决跨标签页 | ① 保持不持久化：刷新惩罚与永久锁死仍在；② effect 里读盘 + 传版本号：被 `react-hooks/set-state-in-effect` 拦下（React 亦不推荐）；③ 给后端加阅读时长字段：扩大写入面，且仍解决不了「计时≠阅读」——门禁本就是体验层不是安全边界（CHG-030） |
 | D37 | 今日待办里的错题必须同时满足：学习模块、`next_review_date <= as_of`、`mastery_level < 2`（CHG-048）。小测写入时把复习日设为本地明天。空日期不召回。待办本身不写入 | 小测错题需要隔天回来，但没有日期的记录不能恒列为每天的任务 | 把所有未掌握错题都放进今日待办：没有「今日」含义，这是 D26 否决过的做法 |
 | D38 | 自建课答对的小测题第一次 7 天后回到今日待办；还记得走到 30 天后结束（没记住过一次则重置为 7）；没记住则明天再出现，且不新写错题。答错不进 `custom_course_recall`。已完成的课仍产出 `recall_due`。先错后对与错题本双轨并存、两套判定独立（CHG-049） | 答对的点需要再见到一次，同时「错题」不能收对题 | ① 把答对题塞进错题本：「错题」失去含义；② 照搬公开课 1/2/4 天：与「错题明天回来」叠在同一天 |
+| D39 | `/showcase` 是免登录公共页，只展示打包进前端的公开课文字（静态题库），不开免登录接口、不读用户数据；Agent 课仅 Day 1–4，第 5 天起的用户私有生成内容不上屏（CHG-051） | 公共屏幕上没有身份；页面只读公共课程内容，静态题库够，不必为展示破例 BFF 白名单或开免登录后端端点；私有生成内容出现在公共屏会泄漏用户数据 | ① 新增免登录接口 `GET /api/showcase`：后端要破例放行，且内容仍得按大屏字数截断；② 展示学习人数等跨用户统计：等于把真实使用量公开，且需要跨用户查询 |
 
 ---
 

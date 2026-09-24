@@ -425,7 +425,7 @@ export default function CourseBoard({ courseId }: { courseId: number }) {
   const drawerOpen = outlineOpen || coachDrawerOpen;
 
   return (
-    <div className="flex h-full overflow-hidden bg-white/45">
+    <div className="bg-board flex h-full overflow-hidden">
       {/* 桌面常驻侧栏：lg 以下隐藏，改走覆盖式抽屉 */}
       <aside
         className={`hidden shrink-0 flex-col border-r border-line bg-surface transition-[width] duration-200 lg:flex ${

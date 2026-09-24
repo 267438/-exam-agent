@@ -16,6 +16,7 @@ import { cn } from "@/components/ui/cn";
 import { formatQuotaLine } from "@/lib/quota";
 
 import { useAuth } from "./AuthContext";
+import BackgroundMenu from "./BackgroundMenu";
 
 type NavItem = {
   href: string;
@@ -60,11 +61,13 @@ function NavLinks({
             aria-current={active ? "page" : undefined}
             onClick={onNavigate}
             className={cn(
-              "rounded-md px-3 py-1.5 text-sm whitespace-nowrap transition-colors",
-              stacked ? "block" : "shrink-0",
+              "rounded-md px-3 text-sm whitespace-nowrap transition-colors",
+              stacked ? "block py-1.5" : "relative flex h-full shrink-0 items-center",
               active
-                ? "bg-primary-subtle font-medium text-primary"
-                : "text-secondary hover:bg-hover",
+                ? stacked
+                  ? "bg-primary-subtle font-medium text-primary"
+                  : "font-semibold text-ink after:absolute after:inset-x-3 after:-bottom-px after:h-0.5 after:bg-primary"
+                : "text-secondary hover:bg-hover hover:text-ink",
             )}
           >
             {item.label}
@@ -98,19 +101,25 @@ export default function TopNav() {
 
   const visibleNav = NAV_ITEMS.filter((item) => !item.adminOnly || me?.is_platform_admin);
 
-  // 半透明毛玻璃顶栏，让背景图透出
   return (
-    <header className="relative sticky top-0 z-30 h-14 shrink-0 border-b border-line bg-white/80 backdrop-blur-md">
+    <header className="sticky top-0 z-30 h-14 shrink-0 border-b border-line bg-[color-mix(in_srgb,var(--paper)_86%,transparent)] backdrop-blur-md">
       <div className="relative flex h-full items-center gap-4 px-4 sm:px-6">
-        <Link href="/" className="shrink-0 text-base font-semibold text-ink">
+        <Link href="/" className="flex shrink-0 items-center gap-2 text-[15px] font-semibold text-ink">
+          <span
+            aria-hidden="true"
+            className="font-kai grid h-[26px] w-[26px] place-items-center rounded-[5px] bg-seal text-[17px] leading-none text-white"
+          >
+            学
+          </span>
           学习小助手
         </Link>
 
-        <nav className="hidden min-w-0 flex-1 items-center gap-1 overflow-x-auto md:flex">
+        <nav className="hidden h-full min-w-0 flex-1 items-center gap-1 overflow-x-auto md:flex">
           <NavLinks items={visibleNav} pathname={pathname} />
         </nav>
 
         <div className="ml-auto flex shrink-0 items-center gap-2">
+          <BackgroundMenu />
           {me && (
             <span
               className="hidden max-w-[14rem] truncate text-xs text-muted sm:inline"

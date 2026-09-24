@@ -6,31 +6,33 @@
  *
  * 约定：
  * - 组件代码中**不再出现裸色号**（text-gray-500 等），一律使用下列语义类；
- * - 蓝（primary）只给主 CTA 与选中态；绿/红/琥珀只给判分与状态反馈；
+ * - 黛蓝（primary）只给主 CTA 与选中态；绿/红/琥珀只给判分与状态反馈；
  *   提示类横幅一律中性灰（neutral）。
  * - ★ `--color-primary`（蓝）与 `--color-ink`（正文主字色 gray-900）必须分开：
  *   Tailwind v4 中 `text-primary` 只能解析到 `--color-primary`，
  *   正文主字色因此命名为 `text-ink`（详见该文档第四节与 CHG-032 记录）。
  * ========================================================================== */
 @theme {
-  /* 字体：系统栈，避免生产构建依赖 Google Fonts */
+  /* 字体：系统栈，避免生产构建依赖 Google Fonts。
+     楷体只用于卷首和课程名，正文仍是无衬线。 */
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang SC",
     "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  --font-kai: "Kaiti SC", "STKaiti", "KaiTi", "楷体", serif;
   --font-mono: ui-monospace, "Cascadia Code", "SFMono-Regular", Consolas, Menlo,
     monospace;
 
-  /* 主色：主 CTA / 选中态 / 链接 */
-  --color-primary: #2563eb; /* blue-600 */
-  --color-primary-hover: #1d4ed8; /* blue-700 */
-  --color-primary-subtle: #eff6ff; /* blue-50，选中项底色 */
-  /* 蓝色浅底容器的描边（结果面板等）。文档未列此档，但只有底色没有描边
-     会让浅蓝面板与页面几乎融为一体，故补齐一档。 */
-  --color-primary-border: #bfdbfe; /* blue-200 */
+  /* 主色：黛蓝。四张背景图共有的冷调墨色，只给主按钮、选中和进度。
+     印章红只出现在 Logo，不进这套主色。 */
+  --color-primary: #2f5d8a;
+  --color-primary-hover: #244a70;
+  --color-primary-subtle: #e7eef6;
+  --color-primary-border: #c5d6e8;
+  --color-seal: #b23a2b;
 
-  /* 文字层级 */
-  --color-ink: #111827; /* gray-900，正文主字色 */
-  --color-secondary: #4b5563; /* gray-600，次要说明 */
-  --color-muted: #9ca3af; /* gray-400，占位与 meta */
+  /* 文字层级。最淡一档仍要在白底上达到约 5:1。 */
+  --color-ink: #1e2733;
+  --color-secondary: #465163;
+  --color-muted: #5f6776;
 
   /* 背景三层：页面 / 卡片 / 轻量底（另有 hover 态底色） */
   --color-page: #ffffff;
@@ -70,16 +72,178 @@
 /* 本期为纯浅色：原先的 `prefers-color-scheme: dark` 只改背景不改组件，
  * 系统暗色用户会看到黑底混浅色组件。删除该媒体查询，从机制上消除这个陷阱；
  * 将来做暗色模式时再系统化补齐双套 token。 */
+/* 背景 5 值。默认是水墨山水，首屏脚本会按本机选择盖掉。 */
+:root {
+  --bg-url: url("/app-bg-v4.jpg");
+  --bg-pos: 50% 32%;
+  --paper: #eeeae2;
+  --paper-deep: #e2dcd0;
+  --wash: rgba(240, 236, 228, 0.92);
+}
+
 body {
-  /* 通用背景图 —— 水墨山水；内容区另有半透明白底，保证正文可读 */
-  background-color: var(--color-page);
-  background-image: url("/app-bg-v4.jpg");
-  background-size: cover;
-  background-position: center center;
-  background-repeat: no-repeat;
-  background-attachment: fixed;
+  background-color: var(--paper);
   color: var(--color-ink);
   font-family: var(--font-sans);
+  transition: background-color 240ms ease;
+}
+
+/* 卷首：图在上层，向下化进纸面；标题区加一层洗白，换哪张图都能读 */
+.bg-scene {
+  position: relative;
+  background-color: var(--paper-deep);
+  background-image: var(--bg-url);
+  background-position: var(--bg-pos);
+  background-size: cover;
+  background-repeat: no-repeat;
+}
+
+.bg-scene::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(180deg, transparent 40%, var(--paper) 100%),
+    radial-gradient(ellipse 760px 240px at 28% 36%, var(--wash) 0%, transparent 72%);
+}
+
+.band-tall {
+  height: 312px;
+}
+
+html[data-bg="plain"] .band-tall {
+  height: 220px;
+}
+
+.home-pull {
+  margin-top: -104px;
+}
+
+html[data-bg="plain"] .home-pull {
+  margin-top: -64px;
+}
+
+/* 登录 / 注册：整幅背景，卡片自己盖一层半透白 */
+.bg-scene-full {
+  background-color: var(--paper);
+  background-image: var(--bg-url);
+  background-position: var(--bg-pos);
+  background-size: cover;
+  background-repeat: no-repeat;
+  background-attachment: fixed;
+}
+
+/* 课程看板：图压在纸色下，只从白色正文块两侧透出 */
+.bg-board {
+  background-color: var(--paper);
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--paper) 72%, transparent), color-mix(in srgb, var(--paper) 72%, transparent)),
+    var(--bg-url);
+  background-position: center, var(--bg-pos);
+  background-size: cover;
+  background-repeat: no-repeat;
+}
+
+.day-tiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.day-tile {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  border-radius: 5px;
+  background: var(--paper);
+  color: var(--color-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.day-tile.is-done {
+  background: var(--color-primary);
+  color: #fff;
+}
+
+.day-tile.is-now {
+  background: var(--color-surface);
+  color: var(--color-primary);
+  font-weight: 700;
+  box-shadow: inset 0 0 0 2px var(--color-primary);
+}
+
+.day-tiles.is-hero .day-tile.is-done,
+.day-tiles.is-hero .day-tile.is-now {
+  animation: day-tile-in 360ms ease both;
+  animation-delay: calc(var(--i) * 40ms);
+}
+
+.day-tiles.is-mini {
+  flex-wrap: nowrap;
+  gap: 3px;
+}
+
+.day-tiles.is-mini .day-tile {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  background: var(--paper-deep);
+  font-size: 0;
+}
+
+.day-tiles.is-mini .day-tile.is-done {
+  background: var(--color-primary);
+}
+
+.day-tiles.is-mini .day-tile.is-now {
+  background: var(--color-surface);
+  box-shadow: inset 0 0 0 1.5px var(--color-primary);
+}
+
+@keyframes day-tile-in {
+  from {
+    opacity: 0.2;
+  }
+}
+
+@media (max-width: 640px) {
+  .band-tall {
+    height: auto;
+    min-height: 220px;
+    padding-bottom: 4.5rem;
+  }
+
+  html[data-bg="plain"] .band-tall {
+    height: auto;
+    min-height: 168px;
+  }
+
+  .home-pull {
+    margin-top: -72px;
+  }
+
+  html[data-bg="plain"] .home-pull {
+    margin-top: -48px;
+  }
+
+  .day-tile {
+    width: 26px;
+    height: 26px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body {
+    transition: none;
+  }
+
+  .day-tiles.is-hero .day-tile.is-done,
+  .day-tiles.is-hero .day-tile.is-now {
+    animation: none;
+  }
 }
 
 /* 登录页书桌小物。静止角度在外层，晃动在内层：

@@ -41,9 +41,9 @@ export default async function LoginPage({
   const params = await searchParams;
   const nextPath = safeNextPath(params?.next);
 
-  // 半透底让全局背景图透出；小物叠在背景上、卡片之下
   return (
-    <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-white/40 px-4">
+    <main className="bg-scene-full relative flex min-h-screen items-center justify-center overflow-hidden px-4">
+      <div className="absolute inset-0 bg-white/40" aria-hidden="true" />
       <LoginOrnaments />
       <Card className="relative z-10 w-full max-w-sm">
         <h1 className="text-2xl font-semibold text-ink">登录</h1>

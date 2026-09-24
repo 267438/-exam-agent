@@ -72,10 +72,10 @@ export default function RegisterPage() {
     }
   }
 
-  // 半透底让全局背景图透出
   return (
-    <main className="flex min-h-screen items-center justify-center bg-white/40 px-4">
-      <Card className="w-full max-w-sm">
+    <main className="bg-scene-full relative flex min-h-screen items-center justify-center px-4">
+      <div className="absolute inset-0 bg-white/40" aria-hidden="true" />
+      <Card className="relative z-10 w-full max-w-sm">
         <h1 className="text-2xl font-semibold text-ink">注册</h1>
         <p className="mt-1 text-sm text-secondary">
           按天学完一门课。公开课打开就能学，也可以用主题再开一门。

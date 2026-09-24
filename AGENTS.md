@@ -17,10 +17,9 @@
 
 ## 项目状态
 
-个人考公备考智能体，已从单体 Streamlit 重构为 **Next.js 前端 + FastAPI 后端**。
+个人按天学习工作台（公开课 + 自建课，考公对话是旁路），**Next.js 前端 + FastAPI 后端**。
 完整架构、数据表、模块能力与阶段规划见 `CHANGELOG.md` 第一、二节。
-
-⚠️ 根目录的 `app.py`、`prompts/`、`services/`、`memory/`、`utils/` 是**旧 Streamlit 单体的迁移参考，不是主流程**。
+旧 Streamlit 单体已于 CHG-053 删除，需要时从 git 历史找。
 
 ## 开发命令
 
@@ -199,7 +198,6 @@ python -m scripts.set_admin --username huxiaodong         # 授予平台管理�
 ## 注意事项
 
 - `frontend/` 使用的 Next.js 版本有破坏性变更。**写前端代码前先读 `frontend/node_modules/next/dist/docs/` 对应指南**，不要照搬旧版 App Router 习惯。
-- `backend/.env` 与 `frontend/.env.local` 含明文密钥，且工作区根目录**当前不是 git 仓库**。
-  `git init` 前需先决定这两个文件的处理方式。
+- `backend/.env` 与 `frontend/.env.local` 含明文密钥，已被 `.gitignore` 排除，不得入库。
 - 大模型学习模块有**教学节奏门控**约定（「不提前推进到下一 Day」），须在 prompt 层保持。
 

@@ -1,5 +1,7 @@
 # Java 基础公开课 Implementation Plan
 
+> **实施状态：** 已落地（CHG-046）。下文保留当时的实施计划。
+
 > Goal: 在既定公开课引擎上新增一门可本地维护的「Java 基础学习」，学员打开就能学；不走 LLM 开课，不与大模型课撞 `(day, anchor)`。
 >
 > Architecture: 内容真相源是 `docs/public-courses/java-basics/*.md`（git 可 diff）。入库走 ingest + `course_slug=java-basics` 公共卡。现网平台课仍是隐式单课，第二门课能学之前必须先落地 [`2026-09-20-curated-public-courses-design.md`](../specs/2026-09-20-curated-public-courses-design.md) 方案 B（全表加 slug、按课播种、按课检索桶）。

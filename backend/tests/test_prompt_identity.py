@@ -19,7 +19,6 @@ from app.agents.ai_learning_agent import AiLearningAgent  # noqa: E402
 from app.prompts.ai_learning_prompt import AI_LEARNING_PROMPT  # noqa: E402
 from app.prompts.common_prompt import get_common_prompt  # noqa: E402
 from app.prompts.essay_prompt import ESSAY_PROMPT  # noqa: E402
-from app.prompts.material_prompt import MATERIAL_PROMPT  # noqa: E402
 from app.prompts.planning_prompt import PLANNING_PROMPT  # noqa: E402
 from app.prompts.practice_prompt import PRACTICE_PROMPT  # noqa: E402
 from app.prompts.review_prompt import REVIEW_PROMPT  # noqa: E402
@@ -68,7 +67,6 @@ blobs = [
     ESSAY_PROMPT,
     PLANNING_PROMPT,
     REVIEW_PROMPT,
-    MATERIAL_PROMPT,
 ]
 check("模块 Prompt 不再硬编码胡小冬", all("胡小冬" not in blob for blob in blobs))
 

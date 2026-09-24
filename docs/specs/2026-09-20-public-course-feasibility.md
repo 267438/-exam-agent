@@ -6,7 +6,7 @@
 > **前置：** `AGENTS.md` 第 7–16 条；`CHANGELOG.md` 第二节 / ADR D3、D5、D13、D19、D20、D22、D27；
 > [`2026-09-12-custom-learning-plan-design.md`](2026-09-12-custom-learning-plan-design.md)
 >
-> **实施状态：** 只做评估，**本期不改代码、不改路由、不写 CHG**。批准落地时再拆 `docs/plans/`。
+> **实施状态：** 评估已结束，结论由 [`2026-09-20-curated-public-courses-design.md`](2026-09-20-curated-public-courses-design.md) 承接并于 CHG-046 落地。本文件只作决策背景。
 
 ---
 

@@ -6,7 +6,7 @@
  *
  * 关键约束：
  * 1. **路径白名单**（`isAllowedPath`）：只放行 ai-learning / custom-courses /
- *    chat / review / plan / profile / material / admin / today，
+ *    chat / review / plan / profile / admin / today，
  *    绝不做开放转发器（权威清单见 `app/api/_lib/backend.ts` 的 ALLOWED_PREFIXES）。
  * 2. **补回 `/api` 前缀**（`buildUpstreamUrl`）：漏掉会整批 404。
  * 3. **SSE 原样透传**：直接把后端的 ReadableStream 作为响应体返回，

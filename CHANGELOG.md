@@ -17,7 +17,7 @@
 > | 阅读 | 日常只读第二节 + 第四节；按编号搜第三节，不通读历史 |
 > | 模板 | 第六节 |
 
-**最近更新：** 2026-09-21　|　**当前阶段：** CHG-046 既定公开课按 slug 隔离；CHG-045 会话 TTL 与 Cookie 同源。产品主路径仍是 CHG-038 的通用自建课。
+**最近更新：** 2026-09-24　|　**当前阶段：** CHG-053 删除旧 Streamlit 单体与「资料总结」空壳，关闭向量检索等三项未开工路线；CHG-052 首页卷首。主路径是「今天学完计划中的那一讲」（公开课 + 自建课，CHG-048）。
 
 ---
 
@@ -33,7 +33,7 @@
 exam-agent/
 ├── backend/                     # FastAPI 应用（AI 能力主战场）
 │   ├── app/
-│   │   ├── api/                 # 路由层：chat / plan / review / material / profile
+│   │   ├── api/                 # 路由层：chat / plan / review / profile / ai-learning / custom-courses / today / auth / admin
 │   │   ├── agents/              # 自研 Agent 编排（Orchestrator + 6 个专项 Agent）
 │   │   ├── prompts/             # Prompt 资产（公共层 + 模块层）
 │   │   ├── services/            # 业务服务 + LLM 封装 + 检索
@@ -48,9 +48,9 @@ exam-agent/
 ├── frontend/                    # Next.js + TypeScript + Tailwind
 ├── docs/
 │   ├── ai-learning/             # ★ 大模型学习笔记（Day1-4 + 教练日志），后端运行时依赖
+│   ├── public-courses/          # 既定公开课 Markdown（按 course_slug ingest）
 │   ├── plans/                   # 实施方案文档
 │   └── specs/                   # 规格与模板
-├── app.py / prompts/ / services/ / memory/ / utils/   # ⚠️ 旧 Streamlit 单体，迁移参考，非主流程
 └── CHANGELOG.md                 # 本文件
 ```
 
@@ -98,7 +98,6 @@ exam-agent/
 | 申论 | ✅ 可用 | EssayAgent（对话旁路，非默认主路径） |
 | 学习计划 | ⚠️ 后端可用、无独立页 | `POST /api/plan/generate` 可落库；**聊天下拉已去掉「学习计划」**（CHG-038），避免名实不符。暂不新增页面 |
 | 错题复盘 | ✅ 可用 | ReviewAgent + LLM 分析 + 落库；筛选项含「自定义课程」「大模型学习」「Java 基础学习」（CHG-038 / CHG-021 / CHG-046） |
-| 资料总结 | ❌ 空壳 | API 与对话入口均返回「功能开发中」，不再调 LLM（CHG-021） |
 | **公开课** | ✅ 可用 | 顶栏「公开课」。既定课走 `docs/public-courses/` + ingest，`course_slug` 隔离（CHG-046）。现有两门：`agent-learning`（大模型 Agent，可生成到 Day 25）与 `java-basics`（Java 基础 12 天，不生成）。`/ai-learning` 301 到 `/public-courses/agent-learning`。检索桶 `(user_id, course_slug)`。已有进度或播种标记且未学完时进入今日待办 |
 | **自定义课程** | ✅ 可用 | 顶栏文案「自建课」。主题出大纲 / 按天讲义与小测 / **2/3 过关** / 本课问答。小测错题的 `next_review_date` 为本地明天，到期后进今日待办。答对的题 7 天后以 `recall_due` 回到今日待办（还记得则拉长间隔，没记住则明天再出现）。CHG-038：新建默认只问主题；大纲主按钮「开始学习」；审查/质检默认收起；**小测答错写入错题本**（`module=自定义课程`）。CHG-040：materials 模式大纲注入**资料块索引 + 开头节选**，`days[].material_refs` 驱动讲义**按图索骥**（BM25 补足）。CHG-041：大纲预览展示每天依据的资料块。CHG-042：当前学习天可**整单重生成**讲义（同步、失败保留旧稿、重置该天小测）；进程启动把残留 `generating` 收成可重试的失败态。CHG-044：lg 以下侧栏改为覆盖式「大纲 / 教练」抽屉 |
 | **生成内容 AI 审查** | ⚙️ 可用（需配置） | 由**第二家模型**审查大纲 / 讲义 / Day N+1 的语义质量，结论**仅建议、不门控、不自动重生成**（CHG-026）；支持**按审查意见修订**：原文 + issues 回喂主模型定向改稿，修订成功即清旧结论，形成「审 → 改 → 再审」手动循环（CHG-027）。CHG-042：大纲审查注入资料块索引、讲义审查注入本天 refs 标题，**不注入全文、不改 REVIEW 四时钟**。★ 需在 `backend/.env` 填 `REVIEW_LLM_*`；**未配置时三处都不渲染按钮**（详情 GET 的 `ai_review_available=false`），接口直接调用会 503 |
@@ -140,15 +139,15 @@ exam-agent/
 | P3 | 前端 `/ai-learning` 看板 + 聊天页模块下拉 | ✅ 完成（CHG-005） |
 | P3.5 | 「学」的入口：`/lesson` 接口 + 学习内容阅读面板 + 自研 Markdown 渲染 | ✅ 完成（CHG-008） |
 | P3.6 | 看板布局改造：提问面板常驻左侧栏，正文独立滚动轴 | ✅ 完成（CHG-009） |
-| P4 | 向量检索替换 | ⏳ 未开工 |
-| **P4.5** | **Day N+1 按需生成**：满分通过后生成下一日课程（私有 → 待审 → 确认生效）；公共课晋升 CLI 留待二期 | ✅ 一期完成（CHG-023）；二期 CLI 未开工 |
+| P4 | 向量检索替换 | ❌ 关闭（CHG-053）：BM25 够用，且限制数据外发面（ADR D2）；`search()` 替换位保留 |
+| **P4.5** | **Day N+1 按需生成**：满分通过后生成下一日课程（私有 → 待审 → 确认生效） | ✅ 完成（CHG-023）。「生成物晋升公共课 CLI」已关闭（CHG-053）：公开课走 `docs/public-courses/`（ADR D35） |
 | **P5** | **用户登录与多用户数据隔离**（13 个隔离风险点 L1-L13 全部修复） | ✅ **已落地实现并验证通过**（CHG-010） |
 | **P6** | **自定义课程**：主题出大纲 → 确认 → 按天生成讲义与小测 → 2/3 解锁 → 本课问答 | ✅ **已落地实现并验证通过**（CHG-015） |
-| **P7** | **生成内容 AI 审查**：第二家模型审查大纲 / 讲义 / Day N+1（仅建议，不门控） | ✅ 一期完成（CHG-026）；**按意见修订**手动闭环已落地（CHG-027）；自动/批量审查、讲义整单重生成留待二期 |
+| **P7** | **生成内容 AI 审查**：第二家模型审查大纲 / 讲义 / Day N+1（仅建议，不门控） | ✅ 完成（CHG-026）；**按意见修订**手动闭环（CHG-027）；讲义整单重生成（CHG-042）。自动/批量审查已关闭（CHG-053，与 ADR D24 冲突） |
 | **P8** | **前端设计系统（视觉统一）**：设计 token + 手写零依赖 UI 原语 + 全局顶栏骨架 | ✅ **已落地并全量替换**（CHG-032，纯前端；依据 `docs/specs/2026-09-16-frontend-design-system-design.md`）。暗色模式、组件库引入、看板信息架构重排明确不做 |
 | **P9** | **用户 Token 额度 + 两级角色菜单**：月额度记账与超额拦截；管理员用户管理 | ✅ **一期完成**（CHG-033；依据 `docs/specs/2026-09-17-quota-and-admin-roles-design.md`）。角色表/菜单树、分池计费、人民币计价明确不做 |
 | **P10** | **生成等待异步化**：大纲 / 讲义 / Day N+1 生成改为后台任务 + 轮询 | ✅ **一期完成**（CHG-035；依据 `docs/specs/2026-09-17-async-generation-design.md`）。缩短讲义、关闭思考模式（方案 A）与修订异步化明确不做 |
-| **P11** | **首页行动化（今日待办）**：`GET /api/today` 只读聚合 + 首页行动清单 | ✅ **一期完成**（CHG-037）。CHG-038 起默认不产出 `learn_day`。打卡/勾选、错题项、连续学习天数、`?day=N` 深链明确不做（ADR D26） |
+| **P11** | **首页行动化（今日待办）**：`GET /api/today` 只读聚合 + 首页行动清单 | ✅ **一期完成**（CHG-037）。CHG-048 起只为已开始未学完的公开课产出 `learn_day`，到期学习错题进待办（ADR D37）。打卡/勾选、连续学习天数、`?day=N` 深链明确不做（ADR D26） |
 | **P12** | **通用自建课作为产品主任务**：入口改锚 + 缩短开课 + 小测错题接入 | ✅ **一期完成**（CHG-038；依据 `docs/plans/2026-09-17-custom-course-north-star.md`）。跳过大纲确认、删除 `/ai-learning`、把平台课满分改成 2/3、对话人设去「胡小冬」明确不做 |
 
 > ✅ **系统现已支持多用户**：每个账号拥有独立的学习进度、小测成绩、错题、复习调度与私有资料。
@@ -186,6 +185,27 @@ exam-agent/
 ---
 
 ## 三、改动日志（倒序）
+
+### CHG-053 — 清理遗留计划：删除旧单体与「资料总结」空壳，关闭三项未开工路线
+
+| 项 | 内容 |
+|---|---|
+| **日期** | 2026-09-24 |
+| **范围** | 仓库结构；对话模块枚举与 `/api/material` 契约；BFF 白名单；路线图与计划文档状态 |
+| **动机** | 路线图上挂着多年不会做的项，仓库里留着不再运行的旧单体和只回「开发中」的模块，读者分不清哪些是真待办 |
+| **改动** | ① 删除旧 Streamlit 单体（`app.py`、`prompts/`、`services/`、`memory/`、`utils/`、根目录 `requirements.txt` / `.env.example`），后端无引用。② 删除「资料总结」：`/api/material` 路由、`MaterialAgent`、service、prompt，`ModuleType` 去掉该值，BFF 白名单去掉 `material`；传 `module=资料总结` 现返回 422。③ 关闭 P4 向量检索、P4.5 生成物晋升公共课 CLI、P7 自动/批量审查。④ 已落地的计划与规格文件头改为「已落地 CHG-xxx」，不删文件（第三节有路径链接）。ADR D41。 |
+
+**取舍：** 「学习计划」接口保留（无前端入口，暂不动）。`study_plans` 表不动。自建课的 materials 模式与资料总结无关，不受影响。旧单体可从 git 历史找回。
+
+**验证：**
+```text
+$ powershell -ExecutionPolicy Bypass -File scripts/verify.ps1
+exit 0；后端全部 test_*.py、前端 tsc / eslint / 纯 Node 测试 / next build 通过
+$ rg -n "资料总结|MaterialAgent|api/material" backend frontend/app frontend/types
+exit 1；无残留引用
+```
+
+**遗留：** 远端 `origin/nextjs-auth` 历史仍含数据库备份，须管理员重写历史（09-20 整改计划 Task 1）。不需要 `sync_schema`。
 
 ### CHG-052 — 首页改成卷首：今天只突出一讲，背景图可以换
 
@@ -3849,6 +3869,7 @@ app.main 导入回归        → 18 routes，OK
 | D38 | 自建课答对的小测题第一次 7 天后回到今日待办；还记得走到 30 天后结束（没记住过一次则重置为 7）；没记住则明天再出现，且不新写错题。答错不进 `custom_course_recall`。已完成的课仍产出 `recall_due`。先错后对与错题本双轨并存、两套判定独立（CHG-049） | 答对的点需要再见到一次，同时「错题」不能收对题 | ① 把答对题塞进错题本：「错题」失去含义；② 照搬公开课 1/2/4 天：与「错题明天回来」叠在同一天 |
 | D39 | `/showcase` 是免登录公共页，只展示打包进前端的公开课文字（静态题库），不开免登录接口、不读用户数据；Agent 课仅 Day 1–4，第 5 天起的用户私有生成内容不上屏（CHG-051） | 公共屏幕上没有身份；页面只读公共课程内容，静态题库够，不必为展示破例 BFF 白名单或开免登录后端端点；私有生成内容出现在公共屏会泄漏用户数据 | ① 新增免登录接口 `GET /api/showcase`：后端要破例放行，且内容仍得按大屏字数截断；② 展示学习人数等跨用户统计：等于把真实使用量公开，且需要跨用户查询 |
 | D40 | 首页只排「今天这一讲 / 其他在学 / 该复习了」，模块入口留在顶栏；背景图是可切换的卷首，不铺满阅读区，课程看板侧栏结构不动（CHG-052） | 四张入口卡和顶栏重复，又和待办抢注意力；全屏水墨盖住正文。全局再加一条侧栏会把看板正文挤到约 700px | ① 保留四张卡：和导航重复；② 240px 全局侧栏：看板已有大纲栏；③ 统计时长 / 连续天数 / 打卡：没有数据源，D26 已否决 |
+| D41 | 路线图只留会做的事：删除旧 Streamlit 单体与「资料总结」空壳；关闭向量检索、生成物晋升公共课、自动/批量审查（CHG-053） | 空壳模块和永不开工的阶段让人误判待办；自建课 materials 模式已覆盖「按资料学」；三项路线分别与 D2（限制外发）、D35（公开课由作者维护）、D24（审查手动触发）冲突 | ① 保留空壳：名实不符，CHG-021 已只能返回「开发中」；② 把旧单体移到 `legacy/`：无人运行，git 历史已足够 |
 
 ---
 
@@ -3869,7 +3890,7 @@ app.main 导入回归        → 18 routes，OK
 - `docs/ai-learning/` 笔记**含个人环境与公司技术选型信息**，已决定纳入版本管理。
   若要推送到外部远端，须先评估**仓库侧**可见性。
 - LLM 检索层只注入 Top-K 段落（≤ 8000 字符），是**请求侧**外发面的控制措施。
-- `.env` 含明文 API Key。**工作区当前不是 git 仓库**，`git init` 前须决定是否忽略 `.env`。
+- `backend/.env` 与 `frontend/.env.local` 含明文密钥，均已被 `.gitignore` 排除，不得入库。
 
 ### 5.3 环境事实
 
@@ -3900,10 +3921,10 @@ app.main 导入回归        → 18 routes，OK
   `/_next/*` 开发资源与 HMR WebSocket 的请求，用局域网 IP 打开会出现 chunk 403
   → React 不 hydrate → 页面永远停在「加载中…」（CHG-006）。
   确需局域网 IP 访问，须把该地址写入 `frontend/next.config.ts` 的 `allowedDevOrigins` 并**重启 dev server**。
-- **★ 存在两个 `.env`，后端只认 `backend/.env`**：后端 `app/core/config.py` 的
-  `load_dotenv()` 从自身目录（`backend/app/core/`）向上找，**在 `backend/.env` 就命中并停止**，
-  永远读不到仓库根的 `.env`（根 `.env` 供旧 Streamlit 单体使用）。
-  把密钥填进根 `.env` 对后端无效——表现为上游报 `401 ... api key ****xxxx is invalid`（CHG-019）。
+- **★ 后端只认 `backend/.env`**：后端 `app/core/config.py` 的
+  `load_dotenv()` 从自身目录（`backend/app/core/`）向上找，**在 `backend/.env` 就命中并停止**。
+  仓库根目录不再有 `.env`（旧 Streamlit 单体已于 CHG-053 删除）；把密钥写到别处对后端无效——
+  表现为上游报 `401 ... api key ****xxxx is invalid`（CHG-019）。
   改完 `.env` **必须重启 uvicorn**：`Settings` 字段在导入时求值、`LLMService` 是模块级单例，
   `--reload` 不会感知 `.env` 变化。
 - **后端端口＝8000（唯一口径）**：`frontend/.env.local` 的 `BACKEND_URL` 与

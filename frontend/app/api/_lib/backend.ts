@@ -30,7 +30,6 @@ export const ALLOWED_PREFIXES = [
   "review",
   "plan",
   "profile",
-  "material",
   "admin",
   // 首页今日待办只读聚合（CHG-037）
   "today",

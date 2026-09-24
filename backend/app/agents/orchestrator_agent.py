@@ -10,7 +10,6 @@ from app.agents.practice_agent import PracticeAgent
 from app.agents.essay_agent import EssayAgent
 from app.agents.planning_agent import PlanningAgent
 from app.agents.review_agent import ReviewAgent
-from app.agents.material_agent import MaterialAgent
 from app.agents.ai_learning_agent import AiLearningAgent
 
 # 模块到 Agent 的映射
@@ -20,7 +19,6 @@ _AGENT_MAP: dict[str, BaseAgent] = {
     "申论": EssayAgent(),
     "学习计划": PlanningAgent(),
     "错题复盘": ReviewAgent(),
-    "资料总结": MaterialAgent(),
     "大模型学习": AiLearningAgent(),
 }
 

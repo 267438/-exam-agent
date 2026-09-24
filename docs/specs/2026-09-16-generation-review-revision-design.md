@@ -13,8 +13,7 @@
 > **前置阅读：** `AGENTS.md`、`CHANGELOG.md` CHG-015 / CHG-023 / CHG-024 / CHG-026、ADR D23、
 > `docs/specs/2026-09-15-generation-review-agent-design.md`
 >
-> **实施状态：** 规格待用户确认。确认后由 writing-plans 拆到
-> `docs/plans/2026-09-16-generation-review-revision.md`。
+> **实施状态：** 已落地（CHG-027），实施计划见 `docs/plans/2026-09-16-generation-review-revision.md`。
 
 ---
 

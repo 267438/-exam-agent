@@ -1,5 +1,7 @@
 # 项目审查问题修复计划
 
+> **实施状态：** Task 2–9 已落地（Task 4/5/6 见 CHG-043 / CHG-044 / CHG-045；Task 2/3/7/8/9 随提交 `3b493ac` 落地，质量门为 `scripts/verify.ps1`）。**Task 1 仍未完成**：当前树与 `.gitignore` 已修好，但 `origin/nextjs-auth` 历史仍含数据库备份，须仓库管理员重写历史并让受影响账号改密（见 `docs/BUGFIX_LOG.md`）。
+
 > Goal: 在不破坏多用户隔离、GET 只读、生成状态机与教学门控的前提下，消除已发现的数据泄露与构建阻断，统一多用户产品语义，并补齐移动端与交付质量门。
 
 Architecture: 修复分为三批。第一批只处理安全事件和构建基线，完成前不继续发布；第二批处理会影响真实用户路径的身份、响应式布局和配置契约；第三批收口表单体验、Lint 与自动化验证。后端继续使用 FastAPI + SQLAlchemy + SQLite，Agent 仍只通过 service / repository 访问数据，本计划不引入任务队列、Agent 框架或数据库迁移框架。

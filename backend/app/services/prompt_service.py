@@ -7,7 +7,6 @@ from app.prompts.practice_prompt import PRACTICE_PROMPT, PRACTICE_MODULE_INSTRUC
 from app.prompts.essay_prompt import ESSAY_PROMPT, ESSAY_MODULE_INSTRUCTION
 from app.prompts.planning_prompt import PLANNING_PROMPT, PLANNING_MODULE_INSTRUCTION
 from app.prompts.review_prompt import REVIEW_PROMPT, REVIEW_MODULE_INSTRUCTION
-from app.prompts.material_prompt import MATERIAL_PROMPT, MATERIAL_MODULE_INSTRUCTION
 from app.prompts.ai_learning_prompt import (
     AI_LEARNING_PROMPT,
     AI_LEARNING_MODULE_INSTRUCTION,
@@ -19,7 +18,6 @@ _MODULE_PROMPTS: dict[str, tuple[str, str]] = {
     "申论": (ESSAY_PROMPT, ESSAY_MODULE_INSTRUCTION),
     "学习计划": (PLANNING_PROMPT, PLANNING_MODULE_INSTRUCTION),
     "错题复盘": (REVIEW_PROMPT, REVIEW_MODULE_INSTRUCTION),
-    "资料总结": (MATERIAL_PROMPT, MATERIAL_MODULE_INSTRUCTION),
     "大模型学习": (AI_LEARNING_PROMPT, AI_LEARNING_MODULE_INSTRUCTION),
 }
 

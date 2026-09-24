@@ -7,7 +7,6 @@ from fastapi.responses import JSONResponse
 from app.api.chat import router as chat_router
 from app.api.plan import router as plan_router
 from app.api.review import router as review_router
-from app.api.material import router as material_router
 from app.api.profile import router as profile_router
 from app.api.ai_learning import router as ai_learning_router
 from app.api.custom_courses import router as custom_courses_router
@@ -54,7 +53,6 @@ def create_app() -> FastAPI:
     app.include_router(chat_router)
     app.include_router(plan_router)
     app.include_router(review_router)
-    app.include_router(material_router)
     app.include_router(profile_router)
     app.include_router(ai_learning_router)
     app.include_router(custom_courses_router)

@@ -13,7 +13,6 @@ class ModuleType(str, Enum):
     ESSAY = "申论"
     REVIEW = "错题复盘"
     PLANNING = "学习计划"
-    MATERIAL = "资料总结"
     AI_LEARNING = "大模型学习"
 
 

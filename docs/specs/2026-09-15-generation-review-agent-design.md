@@ -13,8 +13,7 @@
 > **文档日期：** 2026-09-15　| **版本：** v2（2026-09-16 按设计审查改写）
 > **前置阅读：** `AGENTS.md`、`CHANGELOG.md` 第 1.5 / 2 / 四节、CHG-010、CHG-023、CHG-024、ADR D23
 >
-> **实施状态：** 规格待用户确认。确认后由 writing-plans 拆到
-> `docs/plans/2026-09-16-generation-review-service.md`。
+> **实施状态：** 已落地（CHG-026），实施计划见 `docs/plans/2026-09-16-generation-review-service.md`。
 
 ---
 

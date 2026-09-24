@@ -5,7 +5,7 @@
 > **文档日期：** 2026-09-20　| **版本：** v2（设计评审修订：补齐按课播种幂等判据、进度表重建与解析器兼容的落地设计）
 > **前置：** [`2026-09-20-public-course-feasibility.md`](2026-09-20-public-course-feasibility.md)、ADR D5 / D13 / D19 / D20 / D22 / D27
 >
-> **实施状态：** 设计仍待引擎落地（`course_slug` / 表重建 / 目录页）。内容试点已开始：计划 [`2026-09-21-java-basics-public-course.md`](../plans/2026-09-21-java-basics-public-course.md)，第一门新课 `docs/public-courses/java-basics/`（slug=`java-basics`，12 天）。未 ingest 前产品行为不变。
+> **实施状态：** 已落地（CHG-046，方案 B）。计划见 [`2026-09-21-java-basics-public-course.md`](../plans/2026-09-21-java-basics-public-course.md)，第一门新课 `docs/public-courses/java-basics/`（slug=`java-basics`，12 天）。
 
 ---
 

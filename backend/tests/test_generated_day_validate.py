@@ -117,6 +117,7 @@ def main() -> int:
         ["A", "B", "C", "D"],
         [o["key"] for o in result["quiz"][0]["options"]],
     )
+    check("漏写 role 仍通过且产物不含 role", "role" not in result["quiz"][0], True, "role" in result["quiz"][0])
     check(
         "content_json 只含四类正文块",
         set(result["content_json"].keys())
@@ -225,6 +226,27 @@ def main() -> int:
         else:
             payload[section] = [block("标题", "见正确答案 B。")]
         expect_error(f"{section} 正文含「正确答案」", payload, 5)
+
+    # ==================== 4b. 三题角色按位置兜底，显式错乱才拒绝 ====================
+    print("\n--- 4b. 三题角色 ---")
+    payload = good(5)
+    payload["quiz"] = [
+        quiz(1, role="concept"),
+        quiz(2, role="scenario"),
+        quiz(3, role="exercise"),
+    ]
+    result = normalize_generated_day(payload, 5)
+    check("显式角色与位置一致时通过", len(result["quiz"]) == 3, 3, len(result["quiz"]))
+    check("归一化后丢弃 role", all("role" not in item for item in result["quiz"]), True)
+
+    payload = good(5)
+    payload["quiz"][2] = quiz(3, role="concept")
+    expect_error("第 3 题显式标成 concept", payload, 5)
+
+    payload = good(5)
+    payload["quiz"][0] = quiz(1, role="")
+    result = normalize_generated_day(payload, 5)
+    check("空白 role 按位置兜底", "role" not in result["quiz"][0], True)
 
     # ==================== 5. 非 dict 输入 ====================
     print("\n--- 5. 非对象输入被拒绝 ---")

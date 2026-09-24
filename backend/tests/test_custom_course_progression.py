@@ -61,6 +61,7 @@ TOTAL_DAYS = 3
 
 FAILURES: list[str] = []
 CALLS = {"outline": 0, "lesson": 0}
+VARIANT = {"prefix": ""}
 
 
 def check(label: str, actual, expected) -> None:
@@ -88,7 +89,20 @@ def outline_payload() -> dict:
     }
 
 
+def _quiz_items(day: int, prefix: str) -> list[dict]:
+    return [
+        {
+            "question": f"{prefix}Day {day} 第 {i} 题",
+            "options": [{"key": k, "text": f"{k} 选项"} for k in ("A", "B", "C", "D")],
+            "answer": ans,
+            "explanation": f"因为 {ans}",
+        }
+        for i, ans in enumerate(("A", "B", "C"), start=1)
+    ]
+
+
 def lesson_payload(day: int) -> dict:
+    quiz = _quiz_items(day, VARIANT["prefix"])
     return {
         "lesson_markdown": (
             f"## 今日目标\n\n完成 Day {day} 目标。\n\n"
@@ -96,17 +110,8 @@ def lesson_payload(day: int) -> dict:
             f"## 动手练习\n\n写一段代码。"
         ),
         "knowledge_points": [f"要点 {day}"],
-        "quiz": [
-            {
-                "question": f"Day {day} 第 {i} 题",
-                "options": [
-                    {"key": k, "text": f"{k} 选项"} for k in ("A", "B", "C", "D")
-                ],
-                "answer": ans,
-                "explanation": f"因为 {ans}",
-            }
-            for i, ans in enumerate(("A", "B", "C"), start=1)
-        ],
+        "quiz": quiz,
+        "quiz_spares": _quiz_items(day, f"备用：{VARIANT['prefix']}"),
     }
 
 
@@ -132,6 +137,180 @@ def answers(correct_count: int) -> list[dict]:
             }
         )
     return out
+
+
+def _reload_lesson(db, course_id: int, day: int):
+    db.expire_all()
+    return CustomCourseRepository(db).get_lesson(USER, course_id, day)
+
+
+def _new_course(db) -> int:
+    course = custom_course_service.create_course(
+        db, USER, CourseCreateRequest(topic="对齐测试", target_days=TOTAL_DAYS)
+    )
+    custom_course_service.confirm(db, USER, course.id)
+    return course.id
+
+
+def check_spare_and_prior(db) -> None:
+    """未通过只换做错的题；下一天讲义只读带上一天错题。"""
+    print("--- 12. 未通过只替换做错的位置 ---")
+    course_id = _new_course(db)
+    custom_course_service.get_or_create_lesson(db, USER, course_id, 1)
+    row = _reload_lesson(db, course_id, 1)
+    original = [q["question"] for q in row.quiz]
+    spares = [q["question"] for q in row.quiz_spares]
+    check("生成含 3 道备用", len(spares), 3)
+
+    custom_course_service.submit_quiz(db, USER, course_id, 1, answers(1))
+    row = _reload_lesson(db, course_id, 1)
+    check("做对的题干不变", row.quiz[0]["question"], original[0])
+    check("第 2 题换成备用", row.quiz[1]["question"], spares[1])
+    check("第 3 题换成备用", row.quiz[2]["question"], spares[2])
+    left = [s for s in (row.quiz_spares or []) if isinstance(s, dict)]
+    check("备用只剩 1 道", len(left), 1)
+    check("剩下的是做对那位的备用", left[0]["question"], spares[0])
+    wrong_texts = [
+        item.question
+        for item in db.query(WrongQuestion).filter(WrongQuestion.user_id == USER).all()
+        if int((item.similar_training or {}).get("course_id") or 0) == course_id
+    ]
+    check("错题本仍是替换前的旧题", original[1] in wrong_texts and original[2] in wrong_texts, True)
+    check("错题本没有写入备用题", any(text.startswith("备用：") for text in wrong_texts), False)
+
+    custom_course_service.submit_quiz(db, USER, course_id, 1, answers(0))
+    row = _reload_lesson(db, course_id, 1)
+    check("最后一道备用也被用掉", row.quiz[0]["question"], spares[0])
+    check("已换过的题干保持", [q["question"] for q in row.quiz[1:]], [spares[1], spares[2]])
+    check(
+        "备用用尽",
+        [s for s in (row.quiz_spares or []) if isinstance(s, dict)],
+        [],
+    )
+    before_calls = CALLS["lesson"]
+    frozen = [q["question"] for q in row.quiz]
+    custom_course_service.submit_quiz(db, USER, course_id, 1, answers(0))
+    row = _reload_lesson(db, course_id, 1)
+    check("备用用尽后题干不再变", [q["question"] for q in row.quiz], frozen)
+    check("备用用尽后没有新的讲义生成", CALLS["lesson"], before_calls)
+    check("Day 1 讲义没有上一天错题", custom_course_service.get_lesson(db, USER, course_id, 1)["prior_misses"], [])
+
+    print("--- 13. 通过不换题；下一天只读错题条 ---")
+    passed_id = _new_course(db)
+    custom_course_service.get_or_create_lesson(db, USER, passed_id, 1)
+    before = _reload_lesson(db, passed_id, 1)
+    quiz_before = [q["question"] for q in before.quiz]
+    spare_before = [q["question"] for q in before.quiz_spares]
+    result = custom_course_service.submit_quiz(db, USER, passed_id, 1, answers(2))
+    check("2/3 通过", result["passed"], True)
+    after = _reload_lesson(db, passed_id, 1)
+    check("通过后 quiz 不变", [q["question"] for q in after.quiz], quiz_before)
+    check("通过后备用不变", [q["question"] for q in after.quiz_spares], spare_before)
+
+    custom_course_service.get_or_create_lesson(db, USER, passed_id, 2)
+    lesson2 = custom_course_service.get_lesson(db, USER, passed_id, 2)
+    check("下一天带 1 条上一天错题", [item["question"] for item in lesson2["prior_misses"]], [quiz_before[2]])
+    check("自建课错题条不展示知识点字段", lesson2["prior_misses"][0]["knowledge_point"], "")
+    check("错题条不含答案", "answer" in lesson2["prior_misses"][0], False)
+
+    db.add(
+        WrongQuestion(
+            question=quiz_before[2],
+            user_id=USER,
+            module="自定义课程",
+            similar_training={"course_id": passed_id, "day": 1, "source": "自定义课程小测"},
+            mastery_level=0,
+            next_review_date="2099-01-01",
+            knowledge_point="Day 1",
+        )
+    )
+    db.add(
+        WrongQuestion(
+            question="已掌握不该出现",
+            user_id=USER,
+            module="自定义课程",
+            similar_training={"course_id": passed_id, "day": 1, "source": "自定义课程小测"},
+            mastery_level=2,
+            next_review_date="2099-01-01",
+            knowledge_point="Day 1",
+        )
+    )
+    db.add(
+        WrongQuestion(
+            question="别的天不该出现",
+            user_id=USER,
+            module="自定义课程",
+            similar_training={"course_id": passed_id, "day": 3, "source": "自定义课程小测"},
+            mastery_level=0,
+            next_review_date="2099-01-01",
+            knowledge_point="Day 3",
+        )
+    )
+    db.add(
+        WrongQuestion(
+            question="别的课不该出现",
+            user_id=USER,
+            module="自定义课程",
+            similar_training={"course_id": course_id, "day": 1, "source": "自定义课程小测"},
+            mastery_level=0,
+            next_review_date="2099-01-01",
+            knowledge_point="Day 1",
+        )
+    )
+    long_stem = "额外错题" + ("很长" * 40)
+    for i in range(4):
+        db.add(
+            WrongQuestion(
+                question=f"{i}-{long_stem}",
+                user_id=USER,
+                module="自定义课程",
+                similar_training={"course_id": passed_id, "day": 1, "source": "自定义课程小测"},
+                mastery_level=0,
+                next_review_date="2099-01-02",
+                knowledge_point="Day 1",
+            )
+        )
+    db.commit()
+
+    snap = [
+        (item.id, item.next_review_date)
+        for item in db.query(WrongQuestion).filter(WrongQuestion.user_id == USER).order_by(WrongQuestion.id).all()
+    ]
+    first = custom_course_service.get_lesson(db, USER, passed_id, 2)
+    second = custom_course_service.get_lesson(db, USER, passed_id, 2)
+    again = [
+        (item.id, item.next_review_date)
+        for item in db.query(WrongQuestion).filter(WrongQuestion.user_id == USER).order_by(WrongQuestion.id).all()
+    ]
+    questions = [item["question"] for item in second["prior_misses"]]
+    check("重复题干被去掉", len(questions), len(set(questions)))
+    check("错题条最多 3 条", len(questions) <= 3, True)
+    check("错题条仍不超过 3", len(questions), 3)
+    check("已掌握的不出现", "已掌握不该出现" in questions, False)
+    check("别的天不出现", "别的天不该出现" in questions, False)
+    check("别的课不出现", "别的课不该出现" in questions, False)
+    check("题干截断到 80 字", all(len(text) <= 80 for text in questions), True)
+    check("两次 GET 错题行不变", again, snap)
+    check("两次 GET 错题条一致", second["prior_misses"], first["prior_misses"])
+
+    print("--- 14. 整单重生成换掉备用题 ---")
+    VARIANT["prefix"] = "新稿"
+    try:
+        custom_course_service.regenerate_lesson(db, USER, course_id, 1)
+    finally:
+        VARIANT["prefix"] = ""
+    regenerated = _reload_lesson(db, course_id, 1)
+    check(
+        "重生成后 quiz 换成新版",
+        all(q["question"].startswith("新稿") for q in regenerated.quiz),
+        True,
+    )
+    check(
+        "重生成后备用随 quiz 换成新版",
+        [q["question"] for q in regenerated.quiz_spares],
+        [f"备用：新稿Day 1 第 {i} 题" for i in (1, 2, 3)],
+    )
+    check("旧备用不残留", spares[0] in [q["question"] for q in regenerated.quiz_spares], False)
 
 
 def main() -> int:
@@ -331,6 +510,8 @@ def main() -> int:
             check("撞唯一键后不抛异常", type(e).__name__, "无异常")
         finally:
             CustomCourseRepository.get_progress_day = orig_get  # type: ignore[method-assign]
+
+        check_spare_and_prior(db)
     finally:
         db.close()
 

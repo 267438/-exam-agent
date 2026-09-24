@@ -75,6 +75,14 @@ export interface LessonSection {
   char_count: number;
 }
 
+/** 上一天仍未掌握的错题摘要。不含答案。 */
+export interface PriorMiss {
+  /** 题干，最多 80 字 */
+  question: string;
+  /** 公开课为知识点标题；自建课为空串 */
+  knowledge_point: string;
+}
+
 /** 某一天的学习内容 */
 export interface LearningLesson {
   day: number;
@@ -90,6 +98,8 @@ export interface LearningLesson {
   total_chars: number;
   knowledge_count: number;
   sections: LessonSection[];
+  /** 上一天没稳住的题干。没有时为空数组 */
+  prior_misses: PriorMiss[];
   /**
    * 该天的按需生成状态。
    * 非 active 时 sections 必为空，应由生成/审阅面板接管展示。
@@ -104,6 +114,8 @@ export interface QuizQuestion {
   content: string;
   options: { key: string; text: string }[];
   has_options: boolean;
+  /** 对应当天知识点标题；没有时为空，前端仍按题号显示「知识点 N」 */
+  knowledge_point?: string;
 }
 
 /** 取题响应 */

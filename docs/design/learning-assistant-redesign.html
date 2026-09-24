@@ -1,0 +1,718 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>学习小助手 · 国风重设计（首页）</title>
+<style>
+  /* ============================================================
+     设计令牌 · 国风系统：宣纸白 + 墨色 + 印章红
+     ============================================================ */
+  :root {
+    /* 纸与面 */
+    --paper: #F7F5F0;              /* 宣纸暖白：应用主背景 */
+    --paper-deep: #F0EDE5;         /* 纸色加深：分隔/轨道 */
+    --surface: #FFFFFF;
+    --sidebar-bg: #FBFAF7;
+
+    /* 墨色文字 */
+    --ink-1: #2B2B33;              /* 浓墨：主文字 */
+    --ink-2: #5A5A66;              /* 中墨：次文字 */
+    --ink-3: #9B978D;              /* 淡墨：说明 */
+
+    /* 印章红（唯一强调色） */
+    --seal: #B9452F;               /* 印章红：CTA / 选中 / 计数 */
+    --seal-soft: #F7E9E5;          /* 印红浅底 */
+
+    /* 辅助功能色（低饱和，不与印红争抢） */
+    --pine: #4A6B5D;               /* 松绿：完成/正向 */
+    --pine-soft: #EAF1ED;
+    --amber: #B8860B;              /* 秋香色：连续天数 */
+
+    /* 描边阴影 */
+    --border: #E7E2D8;
+    --border-strong: #D8D2C4;
+    --shadow-card: 0 2px 10px rgba(43, 43, 51, 0.05);
+
+    /* 圆角间距 */
+    --r-lg: 14px;
+    --r-md: 10px;
+    --r-sm: 8px;
+    --sp: 24px;
+
+    --font-ui: "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+    --font-brand: "STKaiti", "KaiTi", "Noto Serif SC", serif;   /* 品牌字：楷体 */
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: var(--font-ui);
+    color: var(--ink-1);
+    background: #E9E6DE;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ============================================================
+     页面背景（策略 1：水墨降级）
+     宣纸暖白 + 纤维纹理；水墨远山仅出现在页脚一角，透明度 ≤ 8%
+     ============================================================ */
+  .frame {
+    width: 1440px; height: 900px;
+    margin: 0 auto;
+    display: flex;
+    overflow: hidden;
+    position: relative;
+    background: var(--paper);
+  }
+  /* 宣纸纤维：极淡横向细纹 */
+  .frame::before {
+    content: "";
+    position: absolute; inset: 0;
+    background-image: repeating-linear-gradient(
+      0deg, transparent 0 2px, rgba(120, 110, 90, 0.016) 2px 3px);
+    pointer-events: none; z-index: 0;
+  }
+  /* 水墨远山：锚定页脚右下，6% 透明度，不与内容争抢 */
+  .ink-mountains {
+    position: absolute;
+    right: 0; bottom: 0;
+    width: 720px; height: 260px;
+    opacity: 0.30;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* ============================================================
+     布局骨架（策略 2：左侧栏 240px + 主内容区约 1100px）
+     ============================================================ */
+  .sidebar {
+    width: 240px; flex-shrink: 0;
+    height: 100%;
+    background: var(--sidebar-bg);
+    border-right: 1px solid var(--border);
+    display: flex; flex-direction: column;
+    padding: 24px 16px 20px;
+    position: relative; z-index: 2;
+  }
+
+  /* 品牌：印章式 Logo + 楷体名 */
+  .brand { display: flex; align-items: center; gap: 12px; padding: 0 8px 26px; }
+  .seal {
+    width: 38px; height: 38px;
+    background: var(--seal);
+    border-radius: 8px;
+    color: #FFF8F0;
+    font-family: var(--font-brand);
+    font-size: 22px; font-weight: 700;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: inset 0 0 0 2px rgba(255,255,255,0.25), 0 2px 8px rgba(185,69,47,0.3);
+  }
+  .brand-name { font-family: var(--font-brand); font-size: 19px; font-weight: 700; letter-spacing: 1px; }
+  .brand-sub { font-size: 11px; color: var(--ink-3); margin-top: 2px; }
+
+  .nav { display: flex; flex-direction: column; gap: 3px; }
+  .nav-item {
+    display: flex; align-items: center; gap: 11px;
+    padding: 11px 12px;
+    border-radius: var(--r-sm);
+    font-size: 14px; color: var(--ink-2);
+    position: relative;
+  }
+  .nav-item svg { width: 17px; height: 17px; flex-shrink: 0; }
+  .nav-item .count {
+    margin-left: auto;
+    font-size: 11px; color: var(--seal);
+    background: var(--seal-soft);
+    border-radius: 999px; padding: 1px 8px;
+  }
+  .nav-item.active {
+    background: var(--seal-soft);
+    color: var(--seal);
+    font-weight: 600;
+  }
+  .nav-item.active::before {
+    content: "";
+    position: absolute; left: -16px; top: 50%;
+    transform: translateY(-50%);
+    width: 3px; height: 20px;
+    background: var(--seal);
+    border-radius: 0 3px 3px 0;
+  }
+
+  .sidebar-footer { margin-top: auto; display: flex; flex-direction: column; gap: 10px; }
+  .quota-chip {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 12px; color: var(--ink-2);
+    background: var(--paper-deep);
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+    padding: 9px 12px;
+  }
+  .quota-chip .ok {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--pine);
+  }
+  .user-card {
+    display: flex; align-items: center; gap: 10px;
+    padding: 6px 4px 0;
+  }
+  .avatar {
+    width: 34px; height: 34px; border-radius: 50%;
+    background: linear-gradient(135deg, #D8CFC0, #B9AE99);
+    color: #FFF8F0;
+    font-family: var(--font-brand);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 15px; flex-shrink: 0;
+  }
+  .user-card .name { font-size: 13px; font-weight: 600; }
+  .user-card .act { font-size: 11px; color: var(--ink-3); }
+  .user-card .act a { color: var(--ink-3); margin-left: 6px; text-decoration: underline; }
+
+  /* ---------- 主区域 ---------- */
+  .main { flex: 1; min-width: 0; position: relative; z-index: 1; }
+
+  .topbar {
+    padding: 26px 36px 0;
+    display: flex; align-items: flex-start; gap: 16px;
+  }
+  .greeting h1 { font-family: var(--font-brand); font-size: 24px; font-weight: 700; letter-spacing: 1px; }
+  .greeting p { font-size: 13px; color: var(--ink-2); margin-top: 6px; }
+  .greeting p b { color: var(--seal); font-weight: 600; }
+  .topbar-right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+  .countdown {
+    display: flex; align-items: center; gap: 8px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 8px 16px;
+    font-size: 12px; color: var(--ink-2);
+    box-shadow: var(--shadow-card);
+  }
+  .countdown b { font-size: 15px; color: var(--seal); font-weight: 700; }
+  .icon-btn {
+    width: 38px; height: 38px;
+    border-radius: 50%;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: center;
+    color: var(--ink-2);
+    position: relative;
+    box-shadow: var(--shadow-card);
+  }
+  .icon-btn svg { width: 16px; height: 16px; }
+  .icon-btn .badge {
+    position: absolute; top: -2px; right: -2px;
+    min-width: 15px; height: 15px; border-radius: 999px;
+    background: var(--seal); color: #fff;
+    font-size: 9px; display: flex; align-items: center; justify-content: center;
+    padding: 0 4px; border: 2px solid var(--paper);
+  }
+
+  .content {
+    display: grid;
+    grid-template-columns: 1fr 300px;
+    gap: var(--sp);
+    padding: 22px 36px 36px;
+  }
+  .main-col { display: flex; flex-direction: column; gap: var(--sp); min-width: 0; }
+  .side-col { display: flex; flex-direction: column; gap: var(--sp); }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--r-lg);
+    box-shadow: var(--shadow-card);
+  }
+  .card-head {
+    display: flex; align-items: baseline;
+    padding: 18px 22px 0;
+  }
+  .card-head h3 { font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+  .card-head h3 .brush {
+    width: 4px; height: 14px; border-radius: 2px;
+    background: var(--seal); opacity: 0.85;
+  }
+  .card-head a, .card-head .more { margin-left: auto; font-size: 12px; color: var(--ink-3); }
+
+  /* ---------- 主导区域：今日待办（主任务突出 + 次任务收纳） ---------- */
+  .hero-task {
+    display: flex; align-items: center; gap: 18px;
+    margin: 16px 22px;
+    padding: 18px 20px;
+    background: linear-gradient(135deg, #FDFBF7 0%, #F9F3EA 100%);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--r-md);
+    position: relative;
+  }
+  .hero-task::before {              /* 朱砂侧标：唯一的重强调 */
+    content: "";
+    position: absolute; left: 0; top: 14px; bottom: 14px;
+    width: 3px; border-radius: 2px;
+    background: var(--seal);
+  }
+  .ht-emoji {
+    width: 46px; height: 46px; border-radius: 12px;
+    background: var(--seal-soft);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 20px; flex-shrink: 0;
+    font-family: var(--font-brand); color: var(--seal); font-weight: 700;
+  }
+  .ht-body { flex: 1; min-width: 0; }
+  .ht-body .ht-kicker { font-size: 11px; color: var(--seal); font-weight: 600; letter-spacing: 1px; }
+  .ht-body .ht-title { font-size: 16px; font-weight: 700; margin-top: 4px; }
+  .ht-body .ht-meta { font-size: 12px; color: var(--ink-3); margin-top: 4px; }
+  .ht-progress { margin-top: 10px; display: flex; align-items: center; gap: 10px; }
+  .ht-track { flex: 1; max-width: 320px; height: 6px; border-radius: 3px; background: var(--paper-deep); overflow: hidden; }
+  .ht-fill { width: 43%; height: 100%; border-radius: 3px; background: linear-gradient(90deg, var(--seal), #D06B52); }
+  .ht-pct { font-size: 11px; color: var(--ink-2); }
+
+  .btn-seal {
+    background: var(--seal); color: #FFF8F0;
+    font-size: 14px; font-weight: 600;
+    border: none; border-radius: var(--r-md);
+    padding: 11px 26px;
+    box-shadow: 0 4px 12px rgba(185, 69, 47, 0.28);
+    font-family: var(--font-ui);
+    flex-shrink: 0;
+  }
+
+  .sub-tasks { padding: 0 22px 18px; display: flex; flex-direction: column; }
+  .sub-task {
+    display: flex; align-items: center; gap: 12px;
+    padding: 11px 4px;
+    border-top: 1px dashed var(--border);
+    font-size: 13.5px; color: var(--ink-2);
+  }
+  .sub-task .st-ico {
+    width: 26px; height: 26px; border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 12px; flex-shrink: 0;
+  }
+  .st-blue { background: var(--seal-soft); color: var(--seal); }
+  .st-green { background: var(--pine-soft); color: var(--pine); }
+  .st-gray { background: var(--paper-deep); color: var(--ink-2); }
+  .sub-task .st-title { font-weight: 500; color: var(--ink-1); }
+  .sub-task .st-meta { font-size: 11.5px; color: var(--ink-3); }
+  .sub-task .st-go { margin-left: auto; font-size: 12px; color: var(--seal); }
+  .sub-task.done .st-title { color: var(--ink-3); text-decoration: line-through; }
+  .sub-task.done .st-go { color: var(--ink-3); }
+
+  /* ---------- 模块入口（2×2 改 1×4 横排，弱化为快捷方式） ---------- */
+  .entries { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+  .entry {
+    display: flex; align-items: center; gap: 12px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--r-lg);
+    box-shadow: var(--shadow-card);
+    padding: 16px 18px;
+  }
+  .entry-ico {
+    width: 38px; height: 38px; border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+  }
+  .entry-ico svg { width: 18px; height: 18px; }
+  .entry-name { font-size: 13.5px; font-weight: 600; }
+  .entry-sub { font-size: 11px; color: var(--ink-3); margin-top: 2px; }
+  .entry-sub b { color: var(--seal); font-weight: 600; }
+
+  /* ---------- 右列：学习概览 ---------- */
+  .overview { display: grid; grid-template-columns: 1fr 1fr; gap: 0; }
+  .ov-cell { padding: 18px 20px; }
+  .ov-cell:nth-child(-n+2) { border-bottom: 1px dashed var(--border); }
+  .ov-cell:nth-child(odd) { border-right: 1px dashed var(--border); }
+  .ov-num { font-size: 22px; font-weight: 700; margin-top: 6px; }
+  .ov-num small { font-size: 12px; font-weight: 500; color: var(--ink-3); }
+  .ov-label { font-size: 11.5px; color: var(--ink-3); }
+  .ov-num.hot { color: var(--seal); }
+
+  /* ---------- 右列：教练提问 ---------- */
+  .coach { padding: 20px 22px; }
+  .coach-head { display: flex; align-items: center; gap: 10px; }
+  .coach-ava {
+    width: 34px; height: 34px; border-radius: 50%;
+    background: var(--ink-1); color: #F7F5F0;
+    font-family: var(--font-brand); font-size: 15px;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+  }
+  .coach-head b { font-size: 14px; }
+  .coach-head span {
+    margin-left: auto; font-size: 11px; color: var(--pine);
+    background: var(--pine-soft); padding: 2px 8px; border-radius: 999px;
+  }
+  .coach p { font-size: 12px; color: var(--ink-3); line-height: 1.7; margin: 10px 0 12px; }
+  .chip-group { display: flex; flex-wrap: wrap; gap: 7px; }
+  .chip {
+    font-size: 11.5px; color: var(--ink-2);
+    background: var(--paper);
+    border: 1px solid var(--border-strong);
+    border-radius: 999px; padding: 5px 11px;
+  }
+
+  /* ---------- 右列：最近学习 ---------- */
+  .recent { padding: 6px 22px 16px; }
+  .recent-item {
+    display: flex; align-items: center; gap: 10px;
+    padding: 10px 0;
+    border-top: 1px dashed var(--border);
+    font-size: 12.5px;
+  }
+  .recent-item:first-child { border-top: none; }
+  .recent-item .dot {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: var(--border-strong); flex-shrink: 0;
+  }
+  .recent-item .r-name { color: var(--ink-1); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .recent-item .r-time { margin-left: auto; font-size: 11px; color: var(--ink-3); flex-shrink: 0; }
+
+  /* ============================================================
+     设计说明：现状问题 → 设计决策 对照
+     ============================================================ */
+  .spec {
+    max-width: 1440px;
+    margin: 24px auto 48px;
+    background: #FFFFFF;
+    border: 1px solid var(--border);
+    border-radius: var(--r-lg);
+    padding: 28px 32px;
+  }
+  .spec h2 { font-size: 16px; font-weight: 700; margin-bottom: 18px; }
+  .spec table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  .spec th {
+    text-align: left; color: var(--ink-3); font-weight: 600;
+    padding: 8px 12px; border-bottom: 1.5px solid var(--border-strong);
+    font-size: 12px;
+  }
+  .spec td { padding: 10px 12px; border-bottom: 1px dashed var(--border); color: var(--ink-2); line-height: 1.7; vertical-align: top; }
+  .spec td:first-child { color: var(--ink-1); font-weight: 600; width: 30%; }
+  .spec td b { color: var(--seal); }
+  .spec h4 { font-size: 13px; color: var(--ink-1); margin: 20px 0 6px; }
+  .spec .tokens { font-size: 12px; color: var(--ink-2); line-height: 2; }
+  .spec code { background: var(--paper); border: 1px solid var(--border); border-radius: 4px; padding: 1px 6px; font-size: 11px; }
+</style>
+</head>
+<body>
+
+<!-- ============ 设计稿画框：1440 × 900 ============ -->
+<div class="frame">
+
+  <!-- 水墨远山：页脚一角，透明度 30% 的 8% 灰阶 ≈ 视觉占比 6% -->
+  <svg class="ink-mountains" viewBox="0 0 720 260" fill="none">
+    <defs>
+      <filter id="blur1" x="-20%" y="-20%" width="140%" height="140%">
+        <feGaussianBlur stdDeviation="6"/>
+      </filter>
+      <filter id="blur2" x="-20%" y="-20%" width="140%" height="140%">
+        <feGaussianBlur stdDeviation="3"/>
+      </filter>
+    </defs>
+    <path d="M0 260 L0 200 Q60 120 130 180 Q200 230 260 190 Q340 130 420 200 L720 260 Z" fill="#3A3A44" opacity="0.28" filter="url(#blur1)"/>
+    <path d="M180 260 Q260 160 340 210 Q420 250 480 220 Q560 180 640 230 L720 260 Z" fill="#2E2E38" opacity="0.35" filter="url(#blur2)"/>
+    <path d="M420 260 Q500 190 580 235 Q660 265 720 245 L720 260 Z" fill="#26262E" opacity="0.4" filter="url(#blur2)"/>
+  </svg>
+
+  <!-- ===== 左侧栏：常驻导航 + 状态（承接原顶部导航与右上角信息） ===== -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="seal">学</div>
+      <div>
+        <div class="brand-name">学习小助手</div>
+        <div class="brand-sub">自建课 · 公开课 · 错题本 · 智能对话</div>
+      </div>
+    </div>
+
+    <nav class="nav">
+      <div class="nav-item active">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+        首页
+        <span class="count">5</span>
+      </div>
+      <div class="nav-item">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+        自建课
+        <span class="count">2</span>
+      </div>
+      <div class="nav-item">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10L12 5 2 10l10 5 10-5z"/><path d="M6 12v5c0 1.7 2.7 3 6 3s6-1.3 6-3v-5"/></svg>
+        公开课
+      </div>
+      <div class="nav-item">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l3 7h7l-5.5 4.5L18.5 21 12 16.8 5.5 21l2-7.5L2 9h7z"/></svg>
+        错题本
+        <span class="count">6</span>
+      </div>
+      <div class="nav-item">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        智能对话
+      </div>
+      <div class="nav-item">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/></svg>
+        用户管理
+      </div>
+    </nav>
+
+    <div class="sidebar-footer">
+      <div class="quota-chip">
+        <span class="ok"></span>
+        LLM 额度 · 本月不限量
+      </div>
+      <div class="user-card">
+        <div class="avatar">冬</div>
+        <div>
+          <div class="name">huxiaodong</div>
+          <div class="act">个人设置 · <a>退出</a></div>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ===== 主区域 ===== -->
+  <div class="main">
+
+    <header class="topbar">
+      <div class="greeting">
+        <h1>冬健，早上好</h1>
+        <p>今天有 <b>5 项待办</b>，已完成 1 项 · 继续保持，连续学习 12 天</p>
+      </div>
+      <div class="topbar-right">
+        <div class="countdown">距 24 联考倒计时 <b>90</b> 天</div>
+        <div class="icon-btn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+          <span class="badge">3</span>
+        </div>
+      </div>
+    </header>
+
+    <section class="content">
+
+      <!-- ==== 左列（主导） ==== -->
+      <div class="main-col">
+
+        <!-- 唯一视觉焦点：今日待办。主任务展开，次任务收纳 -->
+        <div class="card">
+          <div class="card-head">
+            <h3><span class="brush"></span>今日待办</h3>
+            <span class="more">9 月 24 日 · 周四 · 共 5 项</span>
+          </div>
+
+          <!-- 主任务：朱砂侧标 + 进度 + 主 CTA -->
+          <div class="hero-task">
+            <div class="ht-emoji">课</div>
+            <div class="ht-body">
+              <div class="ht-kicker">继续学习 · 上次进行到第 3 讲</div>
+              <div class="ht-title">《机器学习入门：7 天重塑核心思维》Day 1</div>
+              <div class="ht-meta">共 7 讲 · 已学 3 讲 · 预计还需 25 分钟</div>
+              <div class="ht-progress">
+                <div class="ht-track"><div class="ht-fill"></div></div>
+                <span class="ht-pct">3 / 7 讲</span>
+              </div>
+            </div>
+            <button class="btn-seal">继续学习</button>
+          </div>
+
+          <!-- 次任务：弱化为紧凑行，不再与主任务平权 -->
+          <div class="sub-tasks">
+            <div class="sub-task done">
+              <div class="st-ico st-green">✓</div>
+              <div>
+                <div class="st-title">复习《Java 基础学习》Day 2</div>
+                <div class="st-meta">共 12 讲 · 已完成</div>
+              </div>
+              <span class="st-go">已完成</span>
+            </div>
+            <div class="sub-task">
+              <div class="st-ico st-blue">课</div>
+              <div>
+                <div class="st-title">继续《程序员小白理财入门》Day 3</div>
+                <div class="st-meta">共 12 讲 · 未开始</div>
+              </div>
+              <span class="st-go">去处理 ›</span>
+            </div>
+            <div class="sub-task">
+              <div class="st-ico st-blue">课</div>
+              <div>
+                <div class="st-title">继续《大模型 Agent 学习》Day 5</div>
+                <div class="st-meta">共 25 讲 · 未开始</div>
+              </div>
+              <span class="st-go">去处理 ›</span>
+            </div>
+            <div class="sub-task">
+              <div class="st-ico st-gray">复</div>
+              <div>
+                <div class="st-title">复习 24 条到期知识卡片</div>
+                <div class="st-meta">覆盖 6 个专题 · 间隔重复到期</div>
+              </div>
+              <span class="st-go">去处理 ›</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 模块入口：从 2×2 大卡降为 1×4 快捷方式 -->
+        <div class="entries">
+          <div class="entry">
+            <div class="entry-ico st-blue">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10L12 5 2 10l10 5 10-5z"/><path d="M6 12v5c0 1.7 2.7 3 6 3s6-1.3 6-3v-5"/></svg>
+            </div>
+            <div>
+              <div class="entry-name">公开课</div>
+              <div class="entry-sub"><b>4</b> 门在学 · 去进入</div>
+            </div>
+          </div>
+          <div class="entry">
+            <div class="entry-ico st-gray">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+            </div>
+            <div>
+              <div class="entry-name">自建课</div>
+              <div class="entry-sub"><b>2</b> 门课程 · 2 学学习中</div>
+            </div>
+          </div>
+          <div class="entry">
+            <div class="entry-ico st-green">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l3 7h7l-5.5 4.5L18.5 21 12 16.8 5.5 21l2-7.5L2 9h7z"/></svg>
+            </div>
+            <div>
+              <div class="entry-name">错题本</div>
+              <div class="entry-sub"><b>6</b> 道今日到期</div>
+            </div>
+          </div>
+          <div class="entry">
+            <div class="entry-ico st-blue">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            </div>
+            <div>
+              <div class="entry-name">智能对话</div>
+              <div class="entry-sub">随时提问 · 支持追问</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==== 右列（辅助） ==== -->
+      <div class="side-col">
+
+        <!-- 学习概览：状态可视化 -->
+        <div class="card">
+          <div class="card-head" style="padding-bottom:4px">
+            <h3><span class="brush"></span>学习概览</h3>
+            <span class="more">本周报告 ›</span>
+          </div>
+          <div class="overview">
+            <div class="ov-cell">
+              <div class="ov-label">今日已学</div>
+              <div class="ov-num">1.2 <small>小时</small></div>
+            </div>
+            <div class="ov-cell">
+              <div class="ov-label">连续学习</div>
+              <div class="ov-num hot">12 <small>天</small></div>
+            </div>
+            <div class="ov-cell">
+              <div class="ov-label">本周合计</div>
+              <div class="ov-num">14.5 <small>小时</small></div>
+            </div>
+            <div class="ov-cell">
+              <div class="ov-label">待复习卡片</div>
+              <div class="ov-num">24 <small>条</small></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 教练提问：占据原装饰画的位置，变成真功能 -->
+        <div class="card">
+          <div class="coach">
+            <div class="coach-head">
+              <div class="coach-ava">教</div>
+              <b>AI 学习教练</b>
+              <span>在线</span>
+            </div>
+            <p>学到哪里卡住了？把问题丢给我，或让我帮你把昨天学的内容出 3 道自测题。</p>
+            <div class="chip-group">
+              <span class="chip">讲讲 JVM 内存分区</span>
+              <span class="chip">帮我出 3 道自测题</span>
+              <span class="chip">String 为何不可变</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 最近学习 -->
+        <div class="card">
+          <div class="card-head" style="padding-bottom:4px">
+            <h3><span class="brush"></span>最近学习</h3>
+          </div>
+          <div class="recent">
+            <div class="recent-item">
+              <span class="dot" style="background:var(--seal)"></span>
+              <span class="r-name">机器学习入门 · Day 1</span>
+              <span class="r-time">昨天</span>
+            </div>
+            <div class="recent-item">
+              <span class="dot"></span>
+              <span class="r-name">Java 基础学习 · Day 2</span>
+              <span class="r-time">昨天</span>
+            </div>
+            <div class="recent-item">
+              <span class="dot"></span>
+              <span class="r-name">程序员小白理财入门 · Day 2</span>
+              <span class="r-time">2 天前</span>
+            </div>
+            <div class="recent-item">
+              <span class="dot"></span>
+              <span class="r-name">大模型 Agent 学习 · Day 4</span>
+              <span class="r-time">3 天前</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<!-- ============ 设计说明 ============ -->
+<div class="spec">
+  <h2>重设计说明 · 现状问题 → 设计决策</h2>
+  <table>
+    <tr><th>现状问题（对照截图）</th><th>本方案的处理</th></tr>
+    <tr>
+      <td>水墨山水全屏铺底，浓墨部分与白卡片强对比，抢内容焦点</td>
+      <td><b>水墨降级为品牌基因</b>：应用内背景改为宣纸暖白 <code>#F7F5F0</code> + 纤维纹理，水墨远山只出现在页脚右下一角（有效透明度约 6%）；<b>登录页保留整幅水墨</b>——那是品牌时刻，且登录页没有密集内容，不存在可读性冲突</td>
+    </tr>
+    <tr>
+      <td>公开课页右侧 30% 宽度是纯装饰画，空间浪费</td>
+      <td>装饰位让位给<b>真实功能右栏</b>：学习概览 / AI 教练提问 / 最近学习。内容页的右栏放教练提问与课程目录，装饰画彻底退出内容区</td>
+    </tr>
+    <tr>
+      <td>顶部文字导航无图标、用户名/额度/退出挤在右上角</td>
+      <td>改为 <b>240px 左侧栏</b>：导航带图标 + 待办数角标（首页 5 / 错题 6），选中态用印红左标线；额度「本月不限量」和用户信息移到侧栏底部，状态常驻可见</td>
+    </tr>
+    <tr>
+      <td>首页待办 5 条平铺无主次，不知道先学哪个</td>
+      <td>待办分两级：<b>主任务卡</b>（朱砂侧标 + 进度条 3/7 + 唯一主按钮「继续学习」）+ 次任务紧凑行（虚线分隔、弱化处理）。用户「下一步点哪里」只有一个答案</td>
+    </tr>
+    <tr>
+      <td>模块入口 2×2 大卡与待办争夺注意力</td>
+      <td>降为 <b>1×4 横排快捷方式</b>，只保留图标 + 名称 + 关键计数（如「错题本 · 6 道今日到期」）</td>
+    </tr>
+    <tr>
+      <td>缺少年份/考试等目标感信息，配色蓝绿松散无系统</td>
+      <td>顶部加<b>联考倒计时</b>胶囊；建立国风色彩系统：<b>宣纸白 + 墨色三级文字 + 印章红唯一强调色</b>（CTA/选中/计数），松绿仅表示完成，品牌字用楷体、正文无衬线</td>
+    </tr>
+  </table>
+
+  <h4>色彩令牌</h4>
+  <div class="tokens">
+    纸面 <code>#F7F5F0</code> · 卡片 <code>#FFFFFF</code> + 描边 <code>#E7E2D8</code> · 浓墨 <code>#2B2B33</code> / 中墨 <code>#5A5A66</code> / 淡墨 <code>#9B978D</code> ·
+    印章红 <code>#B9452F</code>（唯一强调色） · 松绿 <code>#4A6B5D</code>（完成） · 间距 4 的倍数，卡片圆角 14px
+  </div>
+
+  <h4>落地到其余页面的迁移规则</h4>
+  <div class="tokens">
+    ① <b>公开课/自建课详情页</b>：删除右侧装饰画条，右栏改为「教练提问 + 课程目录（Day 列表 + 完成态）」；学习进度卡改为顶部的横向进度条（Day 2/12 + 最近/可学信息收进行内）。<br>
+    ② <b>登录页</b>：整幅水墨山水保留，登录卡加 1px 墨色描边与宣纸底色微调，3D 铅笔/回形针等拟物图标替换为淡墨笔触小元素（如一枚朱印、一支淡墨毛笔），统一国风调性。<br>
+    ③ <b>错题本/智能对话</b>：沿用同一边栏与卡片体系，正文区保持宣纸底 + 白卡。
+  </div>
+</div>
+
+</body>
+</html>

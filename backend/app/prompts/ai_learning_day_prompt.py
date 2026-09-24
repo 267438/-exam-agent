@@ -50,11 +50,12 @@ DAY_GENERATION_PROMPT = """你是「大模型 Agent 25 天进阶路线」的课�
     {"title": "练习目标：一句话说明要动手做什么", "content": "Markdown：2-3 个任务 + 验收标准清单"}
   ],
   "strategy": [
-    {"title": "学习策略说明", "content": "Markdown：说明 3 题全对才进入下一 Day 的规则与本日重点"}
+    {"title": "学习策略说明", "content": "Markdown：只写两档。全对则可以进入下一天，并点出下一天主题。未全对则留在今天：错题从明天起出现在待办；进入下一天时，讲义开头会列出还没稳住的题。写明未通过不会改写讲义。"}
   ],
   "quiz": [
     {
-      "question": "题干",
+      "role": "concept",
+      "question": "题干：概念辨析",
       "options": [
         {"key": "A", "text": "..."},
         {"key": "B", "text": "..."},
@@ -66,6 +67,9 @@ DAY_GENERATION_PROMPT = """你是「大模型 Agent 25 天进阶路线」的课�
     }
   ]
 }
+
+上面的 `quiz` 只展示了第 1 题的形状。实际要按 `concept`、`scenario`、`exercise`
+的顺序写满 3 题。
 
 【知识点结构】
 每个知识点的 `content_markdown` 必须按以下四级标题组织（与既有 Day 1-4 笔记一致）：
@@ -82,7 +86,10 @@ DAY_GENERATION_PROMPT = """你是「大模型 Agent 25 天进阶路线」的课�
 【硬性约束】
 1. `knowledge` 必须**恰好 3 个**，`exercise` 与 `strategy` **各恰好 1 个**，
    `review` 为 1~2 个。数量不符会导致内容被拒绝。
-2. `quiz` 必须**恰好 3 题**，每题**恰好 4 个选项**，key 为 A/B/C/D，
+2. `quiz` 必须**恰好 3 题**，顺序固定，每题带 `role`：
+   第 1 题 `concept`（概念辨析），第 2 题 `scenario`（情景判断），
+   第 3 题 `exercise`（必须针对当天「动手练习」里的一个做法问「这样会怎样」，
+   而不是再考定义）。每题**恰好 4 个选项**，key 为 A/B/C/D，
    `answer` 为 A/B/C/D 之一，`explanation` 非空。
 3. `review` / `knowledge` / `exercise` / `strategy` 的正文中**严禁**出现「正确答案」字样，
    **严禁**写出任何一题的答案、选项倾向或解析——答案只能放在 `quiz` 的
@@ -94,4 +101,7 @@ DAY_GENERATION_PROMPT = """你是「大模型 Agent 25 天进阶路线」的课�
    工程经验判断，不要伪装成确定事实。
 7. 面向 Java 工程师写作：类比优先用 JVM / Spring / 数据库 / 并发等后端概念。
 8. `day` 字段必须等于 {{day}}，不要写成其它天数。
+9. `strategy` **只写两档**：全对进入下一天；未全对留在今天。
+   不要写「答对 2 题穿插复习」或「答对更少则换角度重讲」。
+   未通过**不会**改写今天或明天的讲义。
 """

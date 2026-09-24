@@ -270,6 +270,15 @@ def lesson_payload(answer_of_q2: str = "A", question_prefix: str = "旧题干", 
             }
             for i in range(1, 4)
         ],
+        "quiz_spares": [
+            {
+                "question": f"备用 {question_prefix} {i}",
+                "options": [{"key": k, "text": f"选项{k}"} for k in "ABCD"],
+                "answer": answer_of_q2 if i == 2 else "A",
+                "explanation": "解析",
+            }
+            for i in range(1, 4)
+        ],
     }
 
 

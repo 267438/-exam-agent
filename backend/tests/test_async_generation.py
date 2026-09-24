@@ -93,6 +93,15 @@ def lesson_payload(day: int) -> dict:
             }
             for i, ans in enumerate(("A", "B", "C"), start=1)
         ],
+        "quiz_spares": [
+            {
+                "question": f"备用 Day {day} 第 {i} 题",
+                "options": [{"key": k, "text": f"{k} 选项"} for k in ("A", "B", "C", "D")],
+                "answer": ans,
+                "explanation": f"因为 {ans}",
+            }
+            for i, ans in enumerate(("A", "B", "C"), start=1)
+        ],
     }
 
 

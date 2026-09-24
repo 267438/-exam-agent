@@ -88,11 +88,19 @@ export interface CustomCourseDetail {
   days: CourseDetailDay[];
 }
 
+/** 上一天仍未掌握的错题摘要。不含答案。自建课只展示 question。 */
+export interface PriorMiss {
+  question: string;
+  knowledge_point: string;
+}
+
 /** 一道小测题（无答案） */
 export interface CourseQuizQuestion {
   index: number;
   question: string;
   options: { key: string; text: string }[];
+  /** 对应当天知识点名称；没有时为空，前端仍按题号显示「知识点 N」 */
+  knowledge_point?: string;
 }
 
 /**
@@ -110,6 +118,8 @@ export interface CourseLesson {
   lesson_markdown: string;
   knowledge_points: string[];
   quiz: CourseQuizQuestion[];
+  /** 上一天没稳住的题干。没有时为空数组 */
+  prior_misses?: PriorMiss[];
   /** 生成失败原因（status=failed 时有值） */
   error_message: string;
   /** 只带配置投影：本部署能不能审 */

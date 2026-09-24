@@ -34,6 +34,10 @@ KNOWLEDGE_COUNT = 3
 #: 小测恰 3 题（门控判据是「3 题全对才进入下一 Day」）
 QUIZ_COUNT = 3
 
+#: 三题角色，顺序固定：概念辨析 / 情景判断 / 针对动手练习的决策题。
+#: 归一化按位置兜底；只有显式写错才拒绝。产物本身不保留 role。
+QUIZ_ROLES = ("concept", "scenario", "exercise")
+
 #: 选择题选项键恰为 A/B/C/D 四个
 QUIZ_OPTION_KEYS = ("A", "B", "C", "D")
 

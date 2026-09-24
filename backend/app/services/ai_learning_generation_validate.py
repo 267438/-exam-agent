@@ -24,6 +24,7 @@ from app.services.ai_learning_generation_constants import (
     KNOWLEDGE_MIN_CHARS,
     QUIZ_COUNT,
     QUIZ_OPTION_KEYS,
+    QUIZ_ROLES,
     REVIEW_MAX,
     REVIEW_MIN,
     SUB_TYPES,
@@ -148,6 +149,24 @@ def _normalize_knowledge(raw_list: object) -> list[dict]:
     return points
 
 
+def _reject_misplaced_role(item: dict, index: int) -> None:
+    """按位置核对角色。漏写或空白按位置兜底；显式写错则整单拒绝。
+
+    产物不保留 ``role``：顺序已经固定，取题接口也不下发这个字段。
+    """
+    if "role" not in item or item.get("role") is None:
+        return
+    raw = item.get("role")
+    if isinstance(raw, str) and not raw.strip():
+        return
+    expected = QUIZ_ROLES[index - 1]
+    given = str(raw).strip()
+    if given != expected:
+        raise ValueError(
+            f"生成内容结构不合法：第 {index} 题角色应为 {expected}（实际 {given}）"
+        )
+
+
 def _normalize_quiz(raw_list: object) -> list[dict]:
     """归一化小测题目（恰 ``QUIZ_COUNT`` 题，选项恰为 A/B/C/D）。
 
@@ -156,9 +175,10 @@ def _normalize_quiz(raw_list: object) -> list[dict]:
 
     Returns:
         ``[{"question", "options": [{"key", "text"}], "answer", "explanation"}, ...]``
+        不含 ``role``。
 
     Raises:
-        ValueError: 题数、选项集合或答案域不合法。
+        ValueError: 题数、选项集合、答案域不合法，或显式角色与位置错乱。
     """
     if not isinstance(raw_list, list):
         raise ValueError("生成内容结构不合法：quiz 必须是数组")
@@ -171,6 +191,7 @@ def _normalize_quiz(raw_list: object) -> list[dict]:
     for i, item in enumerate(raw_list, start=1):
         if not isinstance(item, dict):
             raise ValueError(f"生成内容结构不合法：第 {i} 题非对象")
+        _reject_misplaced_role(item, i)
 
         option_map: dict[str, str] = {}
         for opt in item.get("options") or []:

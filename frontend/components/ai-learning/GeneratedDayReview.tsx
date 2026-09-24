@@ -21,6 +21,7 @@ import { useState } from "react";
 import Badge from "@/components/ui/Badge";
 import Button from "@/components/ui/Button";
 import MarkdownView from "@/components/ai-learning/MarkdownView";
+import { knowledgePointMark } from "@/lib/knowledgePointMark";
 import { GeneratedDay } from "@/types/aiLearning";
 
 const SECTION_LABEL: Record<string, string> = {
@@ -34,7 +35,7 @@ const SECTION_LABEL: Record<string, string> = {
 const SUB_TYPE_LABEL: Record<string, string> = {
   concept: "概念",
   scenario: "应用场景",
-  interview: "面试题",
+  interview: "常见问题",
   terms: "术语",
   tool: "动手",
 };
@@ -92,37 +93,45 @@ export default function GeneratedDayReview({ data }: { data: GeneratedDay }) {
               答案与解析默认隐藏——先自己判断，确认生效后再做题，门控才有意义。
             </p>
           )}
-          {data.quiz.map((item, i) => (
-            <div key={i} className="text-sm">
-              <p className="mb-2 font-medium whitespace-pre-wrap text-ink">
-                {i + 1}. {item.question}
-              </p>
-              <ul className="mb-2 space-y-1">
-                {item.options.map((opt) => (
-                  <li
-                    key={opt.key}
-                    className={`rounded px-2 py-1 ${
-                      showAnswers && opt.key === item.answer
-                        ? "bg-success-subtle font-medium text-success-strong"
-                        : "text-secondary"
-                    }`}
-                  >
-                    {opt.key}. {opt.text}
-                  </li>
-                ))}
-              </ul>
-              {showAnswers && (
-                <>
-                  <p className="text-xs text-success-strong">正确答案：{item.answer}</p>
-                  {item.explanation && (
-                    <p className="mt-1 text-xs whitespace-pre-wrap text-secondary">
-                      解析：{item.explanation}
-                    </p>
-                  )}
-                </>
-              )}
-            </div>
-          ))}
+          {data.quiz.map((item, i) => {
+            const point = knowledgePointMark(data.knowledge[i]?.title, i + 1);
+            return (
+              <div key={i} className="text-sm">
+                <div className="mb-2 flex flex-wrap items-center gap-2">
+                  <Badge tone="neutral" className="font-mono">
+                    第 {i + 1} 题
+                  </Badge>
+                  <Badge tone="neutral">{point.label}</Badge>
+                  {point.name && <span className="text-xs text-secondary">{point.name}</span>}
+                </div>
+                <p className="mb-2 font-medium whitespace-pre-wrap text-ink">{item.question}</p>
+                <ul className="mb-2 space-y-1">
+                  {item.options.map((opt) => (
+                    <li
+                      key={opt.key}
+                      className={`rounded px-2 py-1 ${
+                        showAnswers && opt.key === item.answer
+                          ? "bg-success-subtle font-medium text-success-strong"
+                          : "text-secondary"
+                      }`}
+                    >
+                      {opt.key}. {opt.text}
+                    </li>
+                  ))}
+                </ul>
+                {showAnswers && (
+                  <>
+                    <p className="text-xs text-success-strong">正确答案：{item.answer}</p>
+                    {item.explanation && (
+                      <p className="mt-1 text-xs whitespace-pre-wrap text-secondary">
+                        解析：{item.explanation}
+                      </p>
+                    )}
+                  </>
+                )}
+              </div>
+            );
+          })}
         </div>
       </div>
     </div>

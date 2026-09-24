@@ -14,7 +14,11 @@
 
 import { ReactNode, useMemo } from "react";
 
-import { INLINE_PATTERN, parseMarkdown } from "@/components/ai-learning/markdownBlocks";
+import {
+  INLINE_PATTERN,
+  displayHeading,
+  parseMarkdown,
+} from "@/components/ai-learning/markdownBlocks";
 
 /** 行内渲染：把一段文本切成 React 节点，非语法部分原样输出（React 自动转义） */
 function renderInline(text: string, keyPrefix: string): ReactNode[] {
@@ -94,7 +98,7 @@ export default function MarkdownView({
               | "h6";
             return (
               <Tag key={key} className={HEADING_CLASS[block.level] ?? HEADING_CLASS[4]}>
-                {renderInline(block.text, key)}
+                {renderInline(displayHeading(block.text), key)}
               </Tag>
             );
           }

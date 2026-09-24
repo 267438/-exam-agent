@@ -166,11 +166,75 @@ def main() -> int:
     )
     check("小测非 3 题 → 502", ok, msg)
 
+    def spare_list() -> list[dict]:
+        items = quiz_list()
+        for i, item in enumerate(items, start=1):
+            item["question"] = f"备用 {i}"
+        return items
+
+    ok, msg = raises(
+        lambda: normalize_lesson(
+            {"lesson_markdown": "今日目标\n正文", "quiz": quiz_list()}
+        ),
+        502,
+    )
+    check("缺少备用题 → 502", ok, msg)
+
     try:
-        norm = normalize_lesson({"lesson_markdown": "今日目标\n正文", "quiz": quiz_list()})
+        norm = normalize_lesson(
+            {
+                "lesson_markdown": "今日目标\n正文",
+                "quiz": quiz_list(),
+                "quiz_spares": spare_list(),
+            }
+        )
         check("合法讲义归一成功", len(norm["quiz"]) == 3 and norm["quiz"][0]["answer"] == "B")
+        check("备用题恰 3 道", len(norm["quiz_spares"]) == 3)
+        check("产物不含 role", "role" not in norm["quiz"][0] and "role" not in norm["quiz_spares"][0])
     except Exception as e:  # noqa: BLE001
         check("合法讲义归一成功", False, str(e))
+
+    missing_role = quiz_list()
+    missing_spares = spare_list()
+    try:
+        norm = normalize_lesson(
+            {
+                "lesson_markdown": "今日目标\n正文",
+                "quiz": missing_role,
+                "quiz_spares": missing_spares,
+            }
+        )
+        check("漏写 role 按位置通过", len(norm["quiz"]) == 3 and len(norm["quiz_spares"]) == 3)
+    except Exception as e:  # noqa: BLE001
+        check("漏写 role 按位置通过", False, str(e))
+
+    mismatched = quiz_list()
+    mismatched[2] = {**mismatched[2], "role": "concept"}
+    ok, msg = raises(
+        lambda: normalize_lesson(
+            {
+                "lesson_markdown": "今日目标\n正文",
+                "quiz": mismatched,
+                "quiz_spares": spare_list(),
+            }
+        ),
+        502,
+    )
+    check("第 3 题显式标成 concept → 502", ok, msg)
+
+    bad_spare = spare_list()
+    bad_spare[0] = {**bad_spare[0], "role": "exercise"}
+    ok, msg = raises(
+        lambda: normalize_lesson(
+            {
+                "lesson_markdown": "今日目标\n正文",
+                "quiz": quiz_list(),
+                "quiz_spares": bad_spare,
+            }
+        ),
+        502,
+    )
+    check("备用题角色与位置错乱 → 502", ok, msg)
 
     # 9. material_refs 归一（资料地图）
     with_refs = make_outline(3)

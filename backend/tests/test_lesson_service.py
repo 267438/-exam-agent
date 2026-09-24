@@ -38,6 +38,7 @@ from app.core.database import align_public_course_schema  # noqa: E402
 
 align_public_course_schema()
 from app.models.ai_learning import AiLearningProgress  # noqa: E402
+from app.models.wrong_question import WrongQuestion  # noqa: E402
 from app.repositories.ai_learning_repository import LESSON_SECTION_TYPES  # noqa: E402
 from app.services.ai_learning_service import DayLockedError, ai_learning_service  # noqa: E402
 
@@ -55,16 +56,23 @@ def check(label: str, actual, expected) -> None:
 
 
 def unlock_through(db, last_passed: int) -> None:
-    """把 1..last_passed 标为满分，使 current_day = last_passed + 1。"""
-    for d in (1, 2, 3, 4):
+    """把 1..last_passed 标为满分，并清掉更后面的成绩，避免副本库里的私有天把缺省日带偏。"""
+    for d in range(1, 26):
         row = (
             db.query(AiLearningProgress)
-            .filter(AiLearningProgress.user_id == TEST_USER, AiLearningProgress.day == d)
+            .filter(
+                AiLearningProgress.user_id == TEST_USER,
+                AiLearningProgress.course_slug == "agent-learning",
+                AiLearningProgress.day == d,
+            )
             .first()
         )
         if row is None:
+            if d > 4:
+                continue
             row = AiLearningProgress(
                 user_id=TEST_USER,
+                course_slug="agent-learning",
                 day=d,
                 study_date="",
                 mastery_status="待评估",
@@ -95,6 +103,17 @@ def main() -> int:
         lesson = ai_learning_service.get_lesson(db, TEST_USER)
         quiz = ai_learning_service.get_quiz(db, TEST_USER)
         check("缺省 day == 小测缺省 day", lesson["day"], quiz["day"])
+        points = [q.get("knowledge_point", "") for q in quiz["questions"]]
+        check(
+            "每题对应一个知识点标题",
+            bool(points) and all(p.startswith("知识点") for p in points),
+            True,
+        )
+        check(
+            "第 1 题是知识点 1",
+            points[0].startswith("知识点 1") if points else False,
+            True,
+        )
 
         types = [s["section_type"] for s in lesson["sections"]]
         print(f"      内容块顺序 = {types}")
@@ -154,6 +173,81 @@ def main() -> int:
                 ai_learning_service.get_lesson(db, TEST_USER, day=d)["status"],
                 status_by_day[d],
             )
+
+        print("--- 6. 下一天讲义只读带上一天未掌握错题 ---")
+        (
+            db.query(WrongQuestion)
+            .filter(WrongQuestion.user_id == TEST_USER, WrongQuestion.module == "大模型学习")
+            .delete(synchronize_session=False)
+        )
+        db.commit()
+        db.add(
+            WrongQuestion(
+                question="唯一错题",
+                user_id=TEST_USER,
+                module="大模型学习",
+                knowledge_point="知识点甲",
+                similar_training={"day": 1, "source": "大模型学习小测"},
+                mastery_level=0,
+                next_review_date="2099-01-01",
+            )
+        )
+        db.commit()
+        one = ai_learning_service.get_lesson(db, TEST_USER, day=2)
+        check(
+            "上一天有未掌握错题时下一天带 1 条",
+            one["prior_misses"],
+            [{"question": "唯一错题", "knowledge_point": "知识点甲"}],
+        )
+        long_stem = "重复题干" + ("甲" * 90)
+        rows = [
+            (long_stem, "旧知识点", 1, 0),
+            (long_stem, "新知识点", 1, 0),
+            ("已掌握", "知识点乙", 1, 2),
+            ("别的天", "知识点丙", 3, 0),
+            ("额外一", "知识点丁", 1, 0),
+            ("额外二", "知识点戊", 1, 0),
+        ]
+        for question, point, day, mastery in rows:
+            db.add(
+                WrongQuestion(
+                    question=question,
+                    user_id=TEST_USER,
+                    module="大模型学习",
+                    knowledge_point=point,
+                    similar_training={"day": day, "source": "大模型学习小测"},
+                    mastery_level=mastery,
+                    next_review_date="2099-01-01",
+                )
+            )
+        db.commit()
+        day1 = ai_learning_service.get_lesson(db, TEST_USER, day=1)
+        check("Day 1 错题条为空", day1["prior_misses"], [])
+        snap = [
+            (item.id, item.next_review_date)
+            for item in db.query(WrongQuestion)
+            .filter(WrongQuestion.user_id == TEST_USER, WrongQuestion.module == "大模型学习")
+            .order_by(WrongQuestion.id)
+            .all()
+        ]
+        lesson = ai_learning_service.get_lesson(db, TEST_USER, day=2)
+        again = ai_learning_service.get_lesson(db, TEST_USER, day=2)
+        after = [
+            (item.id, item.next_review_date)
+            for item in db.query(WrongQuestion)
+            .filter(WrongQuestion.user_id == TEST_USER, WrongQuestion.module == "大模型学习")
+            .order_by(WrongQuestion.id)
+            .all()
+        ]
+        questions = [item["question"] for item in lesson["prior_misses"]]
+        check("下一天带上一天错题且无重复", len(questions) == len(set(questions)) and len(questions) == 3, True)
+        check("已掌握的不出现", "已掌握" in questions, False)
+        check("别的天不出现", "别的天" in questions, False)
+        check("题干截断到 80 字", all(len(text) <= 80 for text in questions), True)
+        newest = next(item for item in lesson["prior_misses"] if item["question"].startswith("重复题干"))
+        check("同题干保留最新知识点", newest["knowledge_point"], "新知识点")
+        check("两次 GET 错题行与复习日不变", after, snap)
+        check("两次 GET 错题条一致", again["prior_misses"], lesson["prior_misses"])
     finally:
         db.close()
 

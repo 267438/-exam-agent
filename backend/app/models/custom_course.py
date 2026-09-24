@@ -208,6 +208,9 @@ class CustomCourseLesson(Base):
     # 含 answer / explanation，仅服务端使用
     quiz: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
 
+    # 与 quiz 按题号对齐的备用题。旧行没有则为空列表；未通过时只替换做错的位置。
+    quiz_spares: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+
     raw_llm_output: Mapped[str] = mapped_column(Text, nullable=False, default="")
     error_message: Mapped[str] = mapped_column(Text, nullable=False, default="")
 

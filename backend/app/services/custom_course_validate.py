@@ -24,6 +24,7 @@ from app.services.custom_course_constants import (
     MAX_TARGET_DAYS,
     MIN_DAYS,
     PASS_SCORE,
+    QUIZ_ROLES,
     QUIZ_TOTAL,
     STATUS_COMPLETED,
     TOPIC_MAX_LEN,
@@ -195,6 +196,65 @@ def normalize_outline(
     }
 
 
+def _reject_misplaced_role(item: dict, index: int, label: str) -> None:
+    """按位置核对角色。漏写或空白按位置兜底；显式写错则整单拒绝。"""
+    if "role" not in item or item.get("role") is None:
+        return
+    raw = item.get("role")
+    if isinstance(raw, str) and not raw.strip():
+        return
+    expected = QUIZ_ROLES[index - 1]
+    given = str(raw).strip()
+    if given != expected:
+        raise llm_failed(
+            f"讲义结构不合法：{label}第 {index} 题角色应为 {expected}（实际 {given}）"
+        )
+
+
+def _normalize_quiz_items(raw_list: object, label: str) -> list[dict]:
+    """归一化恰好 3 道选择题。产物不含 ``role``。"""
+    if not isinstance(raw_list, list) or len(raw_list) != QUIZ_TOTAL:
+        raise llm_failed(f"讲义结构不合法：{label}需恰好 {QUIZ_TOTAL} 题")
+
+    quiz: list[dict] = []
+    for i, item in enumerate(raw_list, start=1):
+        if not isinstance(item, dict):
+            raise llm_failed(f"讲义结构不合法：{label}第 {i} 题非对象")
+        _reject_misplaced_role(item, i, label)
+        question = str(item.get("question") or "").strip()
+        if not question:
+            raise llm_failed(f"讲义结构不合法：{label}第 {i} 题缺少题干")
+
+        options = item.get("options") or []
+        option_map: dict[str, str] = {}
+        for opt in options:
+            if isinstance(opt, dict):
+                key = str(opt.get("key") or "").strip().upper()
+                text = str(opt.get("text") or "").strip()
+            else:
+                continue
+            if key:
+                option_map[key] = text
+        if set(option_map.keys()) != {"A", "B", "C", "D"}:
+            raise llm_failed(f"讲义结构不合法：{label}第 {i} 题选项需为 A/B/C/D 四项")
+
+        answer = str(item.get("answer") or "").strip().upper()
+        if answer not in {"A", "B", "C", "D"}:
+            raise llm_failed(f"讲义结构不合法：{label}第 {i} 题答案需为 A/B/C/D")
+
+        quiz.append(
+            {
+                "question": question,
+                "options": [
+                    {"key": k, "text": option_map[k]} for k in ("A", "B", "C", "D")
+                ],
+                "answer": answer,
+                "explanation": str(item.get("explanation") or "").strip(),
+            }
+        )
+    return quiz
+
+
 def normalize_lesson(raw: dict) -> dict:
     """
     校验并归一化讲义 JSON。
@@ -211,45 +271,8 @@ def normalize_lesson(raw: dict) -> dict:
     if "正确答案" in markdown:
         raise llm_failed("讲义结构不合法：正文不得包含答案")
 
-    quiz_raw = raw.get("quiz")
-    if not isinstance(quiz_raw, list) or len(quiz_raw) != QUIZ_TOTAL:
-        raise llm_failed(f"讲义结构不合法：小测需恰好 {QUIZ_TOTAL} 题")
-
-    quiz: list[dict] = []
-    for i, item in enumerate(quiz_raw, start=1):
-        if not isinstance(item, dict):
-            raise llm_failed(f"讲义结构不合法：第 {i} 题非对象")
-        question = str(item.get("question") or "").strip()
-        if not question:
-            raise llm_failed(f"讲义结构不合法：第 {i} 题缺少题干")
-
-        options = item.get("options") or []
-        option_map: dict[str, str] = {}
-        for opt in options:
-            if isinstance(opt, dict):
-                key = str(opt.get("key") or "").strip().upper()
-                text = str(opt.get("text") or "").strip()
-            else:
-                continue
-            if key:
-                option_map[key] = text
-        if set(option_map.keys()) != {"A", "B", "C", "D"}:
-            raise llm_failed(f"讲义结构不合法：第 {i} 题选项需为 A/B/C/D 四项")
-
-        answer = str(item.get("answer") or "").strip().upper()
-        if answer not in {"A", "B", "C", "D"}:
-            raise llm_failed(f"讲义结构不合法：第 {i} 题答案需为 A/B/C/D")
-
-        quiz.append(
-            {
-                "question": question,
-                "options": [
-                    {"key": k, "text": option_map[k]} for k in ("A", "B", "C", "D")
-                ],
-                "answer": answer,
-                "explanation": str(item.get("explanation") or "").strip(),
-            }
-        )
+    quiz = _normalize_quiz_items(raw.get("quiz"), "小测")
+    quiz_spares = _normalize_quiz_items(raw.get("quiz_spares"), "备用题")
 
     knowledge_points = [
         str(k).strip() for k in (raw.get("knowledge_points") or []) if str(k or "").strip()
@@ -258,6 +281,7 @@ def normalize_lesson(raw: dict) -> dict:
         "lesson_markdown": markdown,
         "knowledge_points": knowledge_points,
         "quiz": quiz,
+        "quiz_spares": quiz_spares,
     }
 
 

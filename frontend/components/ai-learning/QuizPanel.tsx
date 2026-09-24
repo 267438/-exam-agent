@@ -23,6 +23,7 @@ import ConfirmModal from "@/components/ui/ConfirmModal";
 import Spinner from "@/components/ui/Spinner";
 import Textarea from "@/components/ui/Textarea";
 import type { ReadingGateState } from "@/hooks/useReadingGate";
+import { knowledgePointMark } from "@/lib/knowledgePointMark";
 import { getQuiz, submitQuiz } from "@/services/aiLearningService";
 import { QuizGradeItem, QuizResponse, QuizSubmitResponse } from "@/types/aiLearning";
 
@@ -295,12 +296,17 @@ export default function QuizPanel({
               const grade: QuizGradeItem | undefined = result?.items.find(
                 (it) => it.question_index === q.index,
               );
+              const point = knowledgePointMark(q.knowledge_point, q.index);
               return (
                 <li key={q.chunk_id} className="rounded-lg border border-line p-3">
-                  <div className="mb-2 flex items-start gap-2">
+                  <div className="mb-2 flex flex-wrap items-center gap-2">
                     <Badge tone="neutral" className="font-mono">
                       第 {q.index} 题
                     </Badge>
+                    <Badge tone="neutral">{point.label}</Badge>
+                    {point.name && (
+                      <span className="text-xs text-secondary">{point.name}</span>
+                    )}
                   </div>
                   <p className="mb-3 text-[15px] leading-7 whitespace-pre-wrap text-ink">
                     {q.content}

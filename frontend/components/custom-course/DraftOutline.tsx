@@ -149,6 +149,8 @@ export default function DraftOutline({
         <span>资料来源：{detail.source_mode === "materials" ? "有资料" : "纯模型生成"}</span>
       </div>
 
+      <PlanAssumptions detail={detail} />
+
       {/* AI 审查默认收起：不挡「看大纲 → 开始学习」；结论仍只建议、不门控。 */}
       <div className="mb-4">
         <Button
@@ -184,24 +186,6 @@ export default function DraftOutline({
         )}
       </div>
 
-      {/* 创建时填写的个性化信息——回显是为了让用户核对大纲的依据，便于修正后重新生成 */}
-      {(detail.description || detail.learner_identity) && (
-        <div className="mb-4 space-y-1 rounded-lg border border-line bg-subtle px-3 py-2 text-xs text-secondary">
-          {detail.description && (
-            <p>
-              <span className="text-muted">课程描述：</span>
-              {detail.description}
-            </p>
-          )}
-          {detail.learner_identity && (
-            <p>
-              <span className="text-muted">自我身份：</span>
-              {detail.learner_identity}
-            </p>
-          )}
-        </div>
-      )}
-
       <div className="space-y-2">
         {detail.outline.days.map((d) => (
           <div key={d.day} className="rounded-lg border border-line px-3 py-2.5">
@@ -230,9 +214,44 @@ export default function DraftOutline({
         ))}
       </div>
 
-      {/* 模型假设是需要注意的生成物风险提示，故保留琥珀色（非提示横幅语义） */}
+    </Card>
+  );
+}
+
+function PlanAssumptions({ detail }: { detail: CustomCourseDetail }) {
+  const minutes = detail.outline.days.map((d) => d.estimated_minutes);
+  const minuteText =
+    minutes.length === 0
+      ? ""
+      : minutes.every((m) => m === minutes[0])
+        ? `每天约 ${minutes[0]} 分钟`
+        : "每天不一定相同，见下方";
+  const description = detail.description.trim();
+  const identity = detail.learner_identity.trim();
+
+  return (
+    <div className="mb-4 space-y-2 rounded-lg border border-line bg-subtle px-3 py-2.5 text-xs text-secondary">
+      <p>
+        共 {detail.outline.total_days} 天
+        {minuteText ? ` · ${minuteText}` : ""} · 难度：{detail.level}
+      </p>
+      {!description && !identity && (
+        <p>未填写课程描述和身份，按通用初学者安排。</p>
+      )}
+      {description && (
+        <p>
+          <span className="text-muted">课程描述：</span>
+          {description}
+        </p>
+      )}
+      {identity && (
+        <p>
+          <span className="text-muted">自我身份：</span>
+          {identity}
+        </p>
+      )}
       {detail.assumptions.length > 0 && (
-        <div className="mt-4 rounded-lg border border-warning-border bg-warning-subtle px-3 py-2 text-xs text-warning-strong">
+        <div className="rounded-lg border border-warning-border bg-warning-subtle px-3 py-2 text-warning-strong">
           <p className="mb-1 font-medium">模型假设</p>
           <ul className="ml-4 list-disc space-y-0.5">
             {detail.assumptions.map((a, i) => (
@@ -241,12 +260,7 @@ export default function DraftOutline({
           </ul>
         </div>
       )}
-
-      {detail.follow_up_question && (
-        <p className="mt-3 text-xs text-secondary">
-          💡 想更精准？{detail.follow_up_question}
-        </p>
-      )}
-    </Card>
+      {detail.follow_up_question && <p>💡 想更精准？{detail.follow_up_question}</p>}
+    </div>
   );
 }

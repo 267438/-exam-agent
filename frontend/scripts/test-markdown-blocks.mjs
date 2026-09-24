@@ -13,7 +13,8 @@ import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { parseMarkdown } from "../components/ai-learning/markdownBlocks.ts";
+import { displayHeading, parseMarkdown } from "../components/ai-learning/markdownBlocks.ts";
+import { knowledgePointMark } from "../lib/knowledgePointMark.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DOCS_DIR = join(HERE, "..", "..", "docs", "ai-learning");
@@ -34,6 +35,18 @@ function assert(label, condition, detail = "") {
 // ---------------- 1. 语法用例 ----------------
 
 console.log("--- 标题 ---");
+check("常见面试题标题展示为常见问题", displayHeading("常见面试题"), "常见问题");
+check(
+  "知识点标题拆成序号和名称",
+  knowledgePointMark("知识点 2：向量检索", 2),
+  { label: "知识点 2", name: "向量检索" },
+);
+check(
+  "只有名称时按题号补知识点",
+  knowledgePointMark("包装类缓存", 1),
+  { label: "知识点 1", name: "包装类缓存" },
+);
+
 check("逐级标题", parseMarkdown("# 一级\n\n## 二级\n\n#### 四级"), [
   { kind: "heading", level: 1, text: "一级" },
   { kind: "heading", level: 2, text: "二级" },

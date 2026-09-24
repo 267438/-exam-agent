@@ -148,6 +148,15 @@ def revised_lesson_payload() -> dict:
             }
             for i in range(1, 4)
         ],
+        "quiz_spares": [
+            {
+                "question": f"备用新题干 {i}",
+                "options": [{"key": k, "text": f"选项{k}"} for k in "ABCD"],
+                "answer": "B" if i == 2 else "A",
+                "explanation": "修订后的解析",
+            }
+            for i in range(1, 4)
+        ],
     }
 
 

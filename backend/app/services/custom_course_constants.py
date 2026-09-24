@@ -28,6 +28,8 @@ LESSON_MATERIAL_BUDGET = 6_000
 
 # 小测：固定 3 题，答对 2 题通过（与平台课「满分才过」刻意区分）
 QUIZ_TOTAL = 3
+# 三题角色，顺序固定。归一化按位置兜底；显式写错才拒绝。产物不保留 role。
+QUIZ_ROLES = ("concept", "scenario", "exercise")
 PASS_SCORE = 2
 # 自定义课小测错题写入错题本时的 module 字面量（与前端筛选项一致）
 WRONG_QUESTION_MODULE = "自定义课程"

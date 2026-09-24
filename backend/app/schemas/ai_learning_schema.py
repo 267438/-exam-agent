@@ -85,6 +85,10 @@ class QuizQuestion(BaseModel):
     content: str
     options: list[dict] = Field(default_factory=list)
     has_options: bool = False
+    knowledge_point: str = Field(
+        default="",
+        description="对应当天第 index 个知识点的标题；没有则为空",
+    )
 
 
 class QuizResponse(BaseModel):
@@ -159,6 +163,13 @@ class LessonSection(BaseModel):
     char_count: int = 0
 
 
+class PriorMiss(BaseModel):
+    """上一天仍未掌握的错题摘要。不含答案。"""
+
+    question: str = Field(description="题干，最多 80 字")
+    knowledge_point: str = ""
+
+
 class LessonResponse(BaseModel):
     """某一天的学习内容响应。"""
 
@@ -172,6 +183,10 @@ class LessonResponse(BaseModel):
     total_chars: int = 0
     knowledge_count: int = 0
     sections: list[LessonSection] = Field(default_factory=list)
+    prior_misses: list[PriorMiss] = Field(
+        default_factory=list,
+        description="上一天仍未掌握的错题题干。Day 1 或没有时为空数组。只读拼装，不含答案。",
+    )
     generation_status: str = Field(
         default="active",
         description=(

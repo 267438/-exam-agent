@@ -33,6 +33,7 @@ from app.models.custom_course_recall import (
 from app.prompts.custom_course_lesson_prompt import LESSON_PROMPT
 from app.prompts.custom_course_outline_prompt import OUTLINE_PROMPT
 from app.repositories.custom_course_repository import CustomCourseRepository
+from app.models.wrong_question import WrongQuestion
 from app.repositories.wrong_question_repository import WrongQuestionRepository
 from app.services.custom_course_chunker import chunk_lesson, chunk_material
 from app.services.custom_course_constants import (
@@ -322,6 +323,51 @@ class CustomCourseService:
             "error_message": row.error_message or "",
             **review_config_projection(),
         }
+
+    def _lesson_response(
+        self, db: Session, user_id: str, course: CustomCourse, row: CustomCourseLesson
+    ) -> dict:
+        """学习视图加上上一天错题条。查询本身不写库。"""
+        view = self._lesson_view(course, row)
+        view["prior_misses"] = self._prior_misses(db, user_id, course.id, row.day)
+        return view
+
+    def _prior_misses(
+        self, db: Session, user_id: str, course_id: int, day: int
+    ) -> list[dict]:
+        """只读列出上一天仍未掌握的错题题干。自建课知识点字段无展示意义，返回空串。"""
+        if day <= 1:
+            return []
+        prior_day = day - 1
+        rows = (
+            db.query(WrongQuestion)
+            .filter(
+                WrongQuestion.user_id == user_id,
+                WrongQuestion.module == WRONG_QUESTION_MODULE,
+                WrongQuestion.mastery_level < 2,
+            )
+            .order_by(WrongQuestion.id.desc())
+            .all()
+        )
+        seen: set[str] = set()
+        out: list[dict] = []
+        for row in rows:
+            training = row.similar_training if isinstance(row.similar_training, dict) else {}
+            try:
+                if int(training.get("day")) != prior_day:
+                    continue
+                if int(training.get("course_id")) != course_id:
+                    continue
+            except (TypeError, ValueError):
+                continue
+            question = (row.question or "").strip()
+            if not question or question in seen:
+                continue
+            seen.add(question)
+            out.append({"question": question[:80], "knowledge_point": ""})
+            if len(out) >= 3:
+                break
+        return out
 
     @staticmethod
     def _clear_lesson_ai_review(row: CustomCourseLesson) -> None:
@@ -777,10 +823,10 @@ class CustomCourseService:
             raise CustomCourseError("讲义尚未生成", status_code=404, code="not_generated")
         if row.status == LESSON_READY:
             self._ensure_progress_row(db, user_id, course_id, day, studied=True)
-            return self._lesson_view(course, row)
+            return self._lesson_response(db, user_id, course, row)
         if row.status == LESSON_GENERATING and not self._is_stale(row):
             raise conflict("正在生成当天讲义", code="generating")
-        return self._lesson_view(course, row)
+        return self._lesson_response(db, user_id, course, row)
 
     def get_lesson_status(self, db: Session, user_id: str, course_id: int, day: int) -> str:
         """
@@ -812,9 +858,7 @@ class CustomCourseService:
         """占位 generating，不调 LLM。已 ready 则直接返回。"""
         course, repo = self._require_unlocked_lesson_context(db, user_id, course_id, day)
         row = self._claim_lesson_row(db, repo, course, course_id, user_id, day)
-        if row.status == LESSON_READY:
-            return self._lesson_view(course, row)
-        return self._lesson_view(course, row)
+        return self._lesson_response(db, user_id, course, row)
 
     def complete_claimed_lesson(
         self, db: Session, user_id: str, course_id: int, day: int
@@ -840,7 +884,7 @@ class CustomCourseService:
         course, repo = self._require_unlocked_lesson_context(db, user_id, course_id, day)
         row = self._claim_lesson_row(db, repo, course, course_id, user_id, day)
         if row.status == LESSON_READY:
-            return self._lesson_view(course, row)
+            return self._lesson_response(db, user_id, course, row)
         return self._complete_lesson_generation(db, course, row)
 
     def _claim_lesson_row(
@@ -939,6 +983,7 @@ class CustomCourseService:
         row.lesson_markdown = normalized["lesson_markdown"]
         row.knowledge_points = normalized["knowledge_points"]
         row.quiz = normalized["quiz"]
+        row.quiz_spares = normalized["quiz_spares"]
         row.raw_llm_output = json.dumps(raw, ensure_ascii=False)
         row.error_message = ""
         row.generating_started_at = None
@@ -964,7 +1009,7 @@ class CustomCourseService:
         custom_course_retriever.invalidate(course.user_id, course.id)
 
         self._ensure_progress_row(db, course.user_id, course.id, row.day, studied=True)
-        return self._lesson_view(course, row)
+        return self._lesson_response(db, course.user_id, course, row)
 
     @staticmethod
     def _is_stale(row: CustomCourseLesson) -> bool:
@@ -1021,6 +1066,7 @@ class CustomCourseService:
             "lesson_markdown": row.lesson_markdown or "",
             "knowledge_points": list(row.knowledge_points or []),
             "quiz": list(row.quiz or []),
+            "quiz_spares": list(row.quiz_spares or []),
         }
         system = self._render_lesson_prompt(db, course, day)
         user_prompt = render_revision_instruction(payload, review)
@@ -1041,6 +1087,7 @@ class CustomCourseService:
         row.lesson_markdown = normalized["lesson_markdown"]
         row.knowledge_points = normalized["knowledge_points"]
         row.quiz = normalized["quiz"]
+        row.quiz_spares = normalized["quiz_spares"]
         row.raw_llm_output = json.dumps(raw, ensure_ascii=False)
         row.error_message = ""
         # 内容被重写 → 旧审查结论立即失效（CHG-026），清完前端质检面板清单会消失
@@ -1058,7 +1105,7 @@ class CustomCourseService:
             repo, user_id, course_id, day, row.lesson_markdown, row.quiz
         )
 
-        return self._lesson_view(course, row)
+        return self._lesson_response(db, user_id, course, row)
 
     def regenerate_lesson(
         self, db: Session, user_id: str, course_id: int, day: int
@@ -1109,6 +1156,7 @@ class CustomCourseService:
         row.lesson_markdown = normalized["lesson_markdown"]
         row.knowledge_points = normalized["knowledge_points"]
         row.quiz = normalized["quiz"]
+        row.quiz_spares = normalized["quiz_spares"]
         row.raw_llm_output = json.dumps(raw, ensure_ascii=False)
         row.error_message = ""
         self._clear_lesson_ai_review(row)
@@ -1123,7 +1171,7 @@ class CustomCourseService:
         self._rebuild_lesson_chunks(
             repo, user_id, course_id, day, row.lesson_markdown, row.quiz
         )
-        return self._lesson_view(course, row)
+        return self._lesson_response(db, user_id, course, row)
 
     def _reset_day_quiz(
         self,
@@ -1194,12 +1242,22 @@ class CustomCourseService:
         if row is None or row.status != LESSON_READY:
             raise not_found()
 
+        knowledge_points = [
+            str(p).strip() for p in (row.knowledge_points or []) if str(p or "").strip()
+        ]
         return {
             "course_id": course_id,
             "day": day,
             "total": len(row.quiz or []),
             "questions": [
-                {"index": i, "question": q.get("question", ""), "options": q.get("options", [])}
+                {
+                    "index": i,
+                    "question": q.get("question", ""),
+                    "options": q.get("options", []),
+                    "knowledge_point": (
+                        knowledge_points[i - 1] if i - 1 < len(knowledge_points) else ""
+                    ),
+                }
                 for i, q in enumerate(row.quiz or [], start=1)
             ],
         }
@@ -1253,8 +1311,9 @@ class CustomCourseService:
 
         passed = score >= PASS_SCORE
         prev = repo.get_progress_day(user_id, course_id, day)
+        previously_passed = bool(prev and prev.passed)
         # 已通过的天的 passed 不回退（completed 后重测不降级）
-        stored_passed = passed or bool(prev and prev.passed)
+        stored_passed = passed or previously_passed
 
         repo.upsert_progress(
             {
@@ -1303,6 +1362,14 @@ class CustomCourseService:
             db.rollback()
             logger.exception("自定义课答对题召回落库失败（判分结果仍返回）: %s", e)
 
+        try:
+            self._replace_missed_with_spares(
+                db, row, items, passed=passed, previously_passed=previously_passed
+            )
+        except Exception as e:  # noqa: BLE001
+            db.rollback()
+            logger.exception("自定义课换备用题失败（判分结果仍返回）: %s", e)
+
         refreshed = derive_progress(
             course.outline or {}, repo.list_progress(user_id, course_id), course.status
         )
@@ -1316,6 +1383,43 @@ class CustomCourseService:
             "current_day": refreshed["current_day"],
             "max_unlocked_day": refreshed["max_unlocked_day"],
         }
+
+    @staticmethod
+    def _replace_missed_with_spares(
+        db: Session,
+        row: CustomCourseLesson,
+        items: list[dict],
+        *,
+        passed: bool,
+        previously_passed: bool,
+    ) -> None:
+        """未通过且此前也未通过时，只把做错的位置换成尚未用过的备用题。
+
+        必须在错题与召回落库之后调用：这两处持有 ``row.quiz`` 的同一引用，
+        先改题会把新题写进错题本。备用用尽则该位保持原题。
+        """
+        if passed or previously_passed:
+            return
+        quiz = [dict(q) if isinstance(q, dict) else q for q in (row.quiz or [])]
+        spares = list(row.quiz_spares or [])
+        changed = False
+        for item in items:
+            if item.get("correct") is not False:
+                continue
+            idx = int(item.get("question_index") or 0) - 1
+            if idx < 0 or idx >= len(quiz) or idx >= len(spares):
+                continue
+            spare = spares[idx]
+            if not isinstance(spare, dict) or not str(spare.get("question") or "").strip():
+                continue
+            quiz[idx] = dict(spare)
+            spares[idx] = None
+            changed = True
+        if not changed:
+            return
+        row.quiz = quiz
+        row.quiz_spares = spares
+        CustomCourseRepository(db).save_lesson(row)
 
     @staticmethod
     def _persist_wrong_answers(

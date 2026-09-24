@@ -32,7 +32,7 @@ import { LearningLesson, LessonSection } from "@/types/aiLearning";
 const SUB_TYPE_LABEL: Record<string, string> = {
   concept: "概念",
   scenario: "应用场景",
-  interview: "面试题",
+  interview: "常见问题",
   terms: "术语",
   tool: "动手",
 };
@@ -294,6 +294,17 @@ export default function LessonPanel({
             )}
           </div>
 
+          {(lesson.prior_misses ?? []).length > 0 && (
+            <div className="mb-4 rounded-lg border border-line bg-subtle px-3 py-2.5">
+              <p className="mb-1 text-xs font-medium text-ink">上一天没稳住的点</p>
+              <ul className="ml-4 list-disc space-y-0.5 text-xs text-secondary">
+                {lesson.prior_misses.map((item, index) => (
+                  <li key={index}>{item.question}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
           {/* 内容尚未就绪（生成中 / 待审 / 失败 / 已弃用）：交给生成面板 */}
           {allowGeneratedDays && lesson.sections.length === 0 && lesson.generation_status !== "active" && (
             <DayGenerationPanel
@@ -359,7 +370,7 @@ export default function LessonPanel({
             <ReadingGateBadge gate={state} />
           ) : (
             <p className="mt-3 text-xs text-muted">
-              读完后请在下方「📝 小测」完成本日练习 — 3 题全对即进入下一 Day。
+              读完后请在下方「📝 小测」完成本日练习 — 3 题全对即进入下一 Day，未通过会留在今天。
             </p>
           )}
         </>

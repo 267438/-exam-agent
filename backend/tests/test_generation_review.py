@@ -775,12 +775,21 @@ def test_lesson_review(db) -> None:
         "knowledge_points": ["新要点"],
         "quiz": [
             {
-                "question": "题干",
+                "question": f"题干 {i}",
                 "options": [{"key": k, "text": f"选项{k}"} for k in "ABCD"],
                 "answer": "B",
                 "explanation": "解析",
             }
-            for _ in range(3)
+            for i in range(1, 4)
+        ],
+        "quiz_spares": [
+            {
+                "question": f"备用题干 {i}",
+                "options": [{"key": k, "text": f"选项{k}"} for k in "ABCD"],
+                "answer": "B",
+                "explanation": "解析",
+            }
+            for i in range(1, 4)
         ],
     }
     try:

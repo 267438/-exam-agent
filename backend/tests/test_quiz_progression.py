@@ -40,8 +40,13 @@ from app.core.database import SessionLocal  # noqa: E402
 from app.core.database import align_public_course_schema  # noqa: E402
 
 align_public_course_schema()
-from app.models.ai_learning import AiLearningProgress  # noqa: E402
+from app.models.ai_learning import AiLearningChunk, AiLearningProgress, AiLearningReview  # noqa: E402
 from app.models.wrong_question import WrongQuestion  # noqa: E402
+from app.repositories.ai_learning_repository import (  # noqa: E402
+    REVIEW_INTERVALS,
+    WEAK_INTERVAL_CAP,
+    AiLearningRepository,
+)
 from app.services import llm_service as llm_module  # noqa: E402
 
 # CHG-010：user_id 现为必填参数。本测试断言的是唯一历史学习者（迁移后的真实账号）的数据。
@@ -118,6 +123,68 @@ def pass_through(last_passed: int) -> None:
             set_quiz_state(d, 3.0, 3, True)
         else:
             set_quiz_state(d, None, None, False)
+
+
+def knowledge_review_snapshot(db, day: int) -> list[dict]:
+    """该天知识卡的间隔快照。交卷后重新查询，避免身份映射里的旧对象。"""
+    db.expire_all()
+    chunks = (
+        db.query(AiLearningChunk)
+        .filter(
+            AiLearningChunk.day == day,
+            AiLearningChunk.section_type == "knowledge",
+            AiLearningChunk.course_slug == "agent-learning",
+        )
+        .all()
+    )
+    snaps = []
+    for chunk in chunks:
+        review = (
+            db.query(AiLearningReview)
+            .filter(
+                AiLearningReview.chunk_id == chunk.id,
+                AiLearningReview.user_id == TEST_USER,
+            )
+            .one_or_none()
+        )
+        if review is None:
+            continue
+        snaps.append(
+            {
+                "id": review.id,
+                "interval_days": review.interval_days,
+                "due_date": review.due_date,
+                "is_weak": bool(review.is_weak),
+                "status": review.status,
+                "chunk_weak": bool(chunk.is_weak),
+            }
+        )
+    snaps.sort(key=lambda item: item["id"])
+    return snaps
+
+
+def grade_with(db, day: int, judgements: list[str]) -> dict:
+    llm_module.llm_service.chat_completion = lambda messages, temperature=0.1, **_kwargs: json.dumps(  # type: ignore[method-assign]
+        {
+            "items": [
+                {
+                    "question_index": i,
+                    "judgement": judgement,
+                    "basis": "b",
+                    "reason_type": "无" if judgement == "正确" else "概念混淆",
+                    "correct_conclusion": "c",
+                }
+                for i, judgement in enumerate(judgements, start=1)
+            ]
+        },
+        ensure_ascii=False,
+    )
+    return ai_learning_service.grade_quiz(
+        db,
+        user_id=TEST_USER,
+        day=day,
+        answers=[{"question_index": i, "answer": "A"} for i in range(1, len(judgements) + 1)],
+    )
 
 
 def main() -> int:
@@ -213,15 +280,24 @@ def main() -> int:
         check("当前应练习推进到 Day 5", ai_learning_service.get_current_quiz_day(db, TEST_USER), (5, False))
         check("取题未 all_done", ai_learning_service.get_quiz(db, TEST_USER)["all_done"], False)
 
-        print("--- 6b. Day 5 满分通过：Day 6 无题目 → all_done ---")
-        pass_through(4)
-        set_quiz_state(5, None, None, False)
+        print("--- 6b. 最后有题目的一天满分通过 → all_done ---")
+        question_days = AiLearningRepository(db).list_question_days(TEST_USER)
+        last_with_quiz = max(question_days)
+        pass_through(last_with_quiz - 1)
+        set_quiz_state(last_with_quiz, None, None, False)
         graded = ai_learning_service.grade_quiz(
-            db, user_id=TEST_USER, day=5, answers=[{"question_index": i, "answer": "A"} for i in (1, 2, 3)]
+            db,
+            user_id=TEST_USER,
+            day=last_with_quiz,
+            answers=[{"question_index": i, "answer": "A"} for i in (1, 2, 3)],
         )
         check("得分", graded["score"], 3.0)
         check("无下一日 next_day", graded["next_day"], None)
-        check("当前天回退到最后有题的天", ai_learning_service.get_current_quiz_day(db, TEST_USER), (5, True))
+        check(
+            "当前天停在最后有题的天",
+            ai_learning_service.get_current_quiz_day(db, TEST_USER),
+            (last_with_quiz, True),
+        )
         check("取题带 all_done", ai_learning_service.get_quiz(db, TEST_USER)["all_done"], True)
 
         print("--- 7. 锁定天不可取题 / 不可判分 / 进度口径认小测 ---")
@@ -246,6 +322,40 @@ def main() -> int:
             check("锁定天 grade_quiz 应抛错", False, True)
         except DayLockedError as exc:
             check("锁定天 grade_quiz 抛 DayLockedError", exc.day, 10)
+
+        print("--- 8. 未满分不改知识卡间隔；满分才前进一格 ---")
+        pass_through(0)
+        before = knowledge_review_snapshot(db, 1)
+        check("Day 1 知识卡有复习行", len(before) > 0, True)
+        graded = grade_with(db, 1, ["正确", "错误", "正确"])
+        check("2/3 下一步是留在今天", "留在今天" in graded["next_action"], True)
+        check("2/3 不承诺重讲", "重讲" in graded["next_action"] or "穿插" in graded["next_action"], False)
+        mid = knowledge_review_snapshot(db, 1)
+        check("2/3 后间隔到期薄弱与状态不变", mid, before)
+        graded = grade_with(db, 1, ["错误", "错误", "正确"])
+        check("1/3 下一步是留在今天", "留在今天" in graded["next_action"], True)
+        low = knowledge_review_snapshot(db, 1)
+        check("1/3 后间隔到期薄弱与状态不变", low, before)
+        graded = grade_with(db, 1, ["正确", "正确", "正确"])
+        check("满分下一步可以进入下一天", "可以进入下一天" in graded["next_action"], True)
+        passed = {item["id"]: item for item in knowledge_review_snapshot(db, 1)}
+        advanced = True
+        for item in before:
+            nxt = passed[item["id"]]
+            idx = REVIEW_INTERVALS.index(item["interval_days"]) if item["interval_days"] in REVIEW_INTERVALS else 0
+            expect_interval = REVIEW_INTERVALS[min(idx + 1, len(REVIEW_INTERVALS) - 1)]
+            if item["chunk_weak"]:
+                expect_interval = min(expect_interval, WEAK_INTERVAL_CAP)
+            expect_due = (date.today() + timedelta(days=expect_interval)).isoformat()
+            if not (
+                nxt["interval_days"] == expect_interval
+                and nxt["due_date"] == expect_due
+                and nxt["is_weak"] is item["chunk_weak"]
+                and nxt["status"] == "pending"
+            ):
+                advanced = False
+                print(f"      间隔未按满分前进: {item} -> {nxt} 期望间隔 {expect_interval}")
+        check("3/3 后间隔前进且只保留课程卡薄弱标记", advanced, True)
     finally:
         db.close()
 

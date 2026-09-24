@@ -45,6 +45,11 @@ export function splitRow(line: string): string[] {
     .map((cell) => cell.trim());
 }
 
+/** 小节标题展示：笔记里仍写「常见面试题」，页面上显示「常见问题」。 */
+export function displayHeading(text: string): string {
+  return text.split("常见面试题").join("常见问题");
+}
+
 /** 把 Markdown 源码切成块 */
 export function parseMarkdown(src: string): MarkdownBlock[] {
   const lines = (src ?? "").replace(/\r\n/g, "\n").split("\n");

@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.usage_context import QuotaExceededError
 from app.models.ai_learning import AiLearningProgress, AiLearningReview, DEFAULT_COURSE_SLUG
+from app.models.wrong_question import WrongQuestion
 from app.models.ai_learning_generated_day import (
     STATUS_ACTIVE,
     STATUS_FAILED,
@@ -558,6 +559,14 @@ class AiLearningService:
         generation_status = self.get_generation_status(db, user_id, day, course_slug=slug)
 
         questions = repo.get_quiz_questions(day, user_id, course_slug=slug)
+        knowledge_titles = [
+            (c.title or "").strip()
+            for c in repo.list_chunks(
+                user_id, day=day, section_type="knowledge", course_slug=slug,
+            )
+            # 用户自建资料卡（anchor 以 user: 开头）不是当天讲义知识点
+            if not (c.anchor or "").startswith("user:")
+        ]
         if all_done:
             note = (
                 f"🎉 已通过全部已生成的课程（截至 Day {day}）。"
@@ -575,6 +584,9 @@ class AiLearningService:
                     "content": q.content,
                     "options": q.options or [],
                     "has_options": bool(q.options),
+                    "knowledge_point": (
+                        knowledge_titles[i - 1] if i - 1 < len(knowledge_titles) else ""
+                    ),
                 }
                 for i, q in enumerate(questions, start=1)
             ],
@@ -723,7 +735,7 @@ class AiLearningService:
             "total": total,
             "judged": len(judged),
             "items": items,
-            "next_action": self._next_action(score, total, strategy_text),
+            "next_action": self._next_action(score, total),
             "persisted": persisted,
             "next_day": self._resolve_next_day(
                 db, day=day, score=score, total=total, user_id=user_id, course_slug=slug,
@@ -810,51 +822,32 @@ class AiLearningService:
         course_slug: str = DEFAULT_COURSE_SLUG,
     ) -> None:
         """
-        按小测成绩调整该 Day 知识卡的复习间隔。
+        满分时把该 Day 知识卡的复习间隔前进一格。
 
-        规则对齐笔记既有教学策略：
-        - 满分（3/3）→ 前进一格
-        - 中等（2/3） → 原地重复一次
-        - 较差（≤1/3）→ 回退到第一档
+        未满分直接返回，不写 ``interval_days`` / ``due_date`` / ``review.is_weak``。
+        满分只解除本次测验打上的薄弱；课程卡自带的 ``chunk.is_weak`` 仍保留。
         """
-        if not total:
+        if not total or score < total:
             return
-        ratio = score / total
         repo = AiLearningRepository(db)
         chunks = repo.list_chunks(
             user_id, day=day, section_type="knowledge", course_slug=course_slug,
         )
-        today = today_iso()
-
-        # ★ 方案 L2：薄弱点的权威来源是「该用户的 review.is_weak」。
-        # 成绩未满分说明该 Day 仍有未掌握的点 → 把该 Day 的知识卡对本用户标为薄弱；
-        # 满分则解除标记。注意课程自带的复习块标记（chunk.is_weak）不受影响，
-        # 它是课程结构属性，由下方 weak 判定统一取并集。
-        mark_weak = ratio < 1.0
 
         for chunk in chunks:
             review = repo.get_review(chunk.id, user_id=user_id)
             if not review:
                 continue
 
-            # 课程预设的高遗忘风险点 + 本用户本次未掌握 → 该用户视角下的薄弱点
-            review.is_weak = mark_weak or bool(chunk.is_weak)
+            review.is_weak = bool(chunk.is_weak)
 
             current = review.interval_days or 1
             try:
                 idx = REVIEW_INTERVALS.index(current)
             except ValueError:
                 idx = 0
-
-            if ratio >= 1.0:
-                next_idx = min(idx + 1, len(REVIEW_INTERVALS) - 1)
-            elif ratio >= 0.6:
-                next_idx = idx
-            else:
-                next_idx = 0
-
+            next_idx = min(idx + 1, len(REVIEW_INTERVALS) - 1)
             interval = REVIEW_INTERVALS[next_idx]
-            # 薄弱点卡的间隔上限压缩（用该用户视角的薄弱标记，而非全局 chunk 列）
             if review.is_weak:
                 interval = min(interval, WEAK_INTERVAL_CAP)
 
@@ -865,31 +858,13 @@ class AiLearningService:
         db.commit()
 
     @staticmethod
-    def _next_action(score: float, total: int, strategy_text: str) -> str:
-        """依据笔记的「学习策略说明」给出下一步建议。"""
+    def _next_action(score: float, total: int) -> str:
+        """给出下一步建议。不从策略正文摘行，也不承诺改写讲义。"""
         if not total:
             return "暂无题目。"
-        ratio = score / total
-        if ratio >= 1.0:
-            fallback = "已掌握，可进入下一 Day。"
-        elif ratio >= 0.6:
-            fallback = "基本掌握，下次会穿插一个复习点后继续。"
-        else:
-            fallback = "需要复习，将用不同角度重讲该 Day 内容并安排针对性练习。"
-
-        # 优先复用笔记里该 Day 自己的策略文案
-        if strategy_text:
-            for line in strategy_text.splitlines():
-                stripped = line.strip()
-                if not stripped.startswith("-"):
-                    continue
-                if ratio >= 1.0 and "全对" in stripped:
-                    return stripped.lstrip("- ").strip()
-                if ratio >= 0.6 and ("答对 2" in stripped or "2 题" in stripped):
-                    return stripped.lstrip("- ").strip()
-                if ratio < 0.6 and ("1 题" in stripped or "更少" in stripped):
-                    return stripped.lstrip("- ").strip()
-        return fallback
+        if score >= total:
+            return "可以进入下一天。进入下一天时，讲义开头会列出上一天还没稳住的题。"
+        return "留在今天，错题从明天起出现在待办。进入下一天时，讲义开头会列出还没稳住的题。"
 
     # ==================== 学习内容 ====================
 
@@ -971,7 +946,53 @@ class AiLearningService:
             "total_chars": sum(s["char_count"] for s in sections),
             "knowledge_count": sum(1 for s in sections if s["section_type"] == "knowledge"),
             "sections": sections,
+            "prior_misses": self._prior_misses(db, user_id, day, course_slug=slug),
         }
+
+    def _prior_misses(
+        self,
+        db: Session,
+        user_id: str,
+        day: int,
+        course_slug: str = DEFAULT_COURSE_SLUG,
+    ) -> list[dict]:
+        """只读列出上一天仍未掌握的错题题干。不改复习日，不触发生成。"""
+        if day <= 1:
+            return []
+        prior_day = day - 1
+        module = _wrong_question_module(course_slug)
+        rows = (
+            db.query(WrongQuestion)
+            .filter(
+                WrongQuestion.user_id == user_id,
+                WrongQuestion.module == module,
+                WrongQuestion.mastery_level < 2,
+            )
+            .order_by(WrongQuestion.id.desc())
+            .all()
+        )
+        seen: set[str] = set()
+        out: list[dict] = []
+        for row in rows:
+            training = row.similar_training if isinstance(row.similar_training, dict) else {}
+            try:
+                if int(training.get("day")) != prior_day:
+                    continue
+            except (TypeError, ValueError):
+                continue
+            question = (row.question or "").strip()
+            if not question or question in seen:
+                continue
+            seen.add(question)
+            out.append(
+                {
+                    "question": question[:80],
+                    "knowledge_point": (row.knowledge_point or "").strip(),
+                }
+            )
+            if len(out) >= 3:
+                break
+        return out
 
     # ==================== 按需生成下一日课程 ====================
     #

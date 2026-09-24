@@ -143,6 +143,16 @@ export default function LessonPanel({
 
       {!loading && lesson && lesson.status === "ready" && (
         <>
+          {(lesson.prior_misses ?? []).length > 0 && (
+            <div className="mb-4 rounded-lg border border-line bg-subtle px-3 py-2.5">
+              <p className="mb-1 text-xs font-medium text-ink">上一天没稳住的点</p>
+              <ul className="ml-4 list-disc space-y-0.5 text-xs text-secondary">
+                {(lesson.prior_misses ?? []).map((item, index) => (
+                  <li key={index}>{item.question}</li>
+                ))}
+              </ul>
+            </div>
+          )}
           {lesson.knowledge_points.length > 0 && (
             <div className="mb-4 flex flex-wrap gap-1.5">
               {lesson.knowledge_points.map((k, i) => (
@@ -160,7 +170,7 @@ export default function LessonPanel({
             <ReadingGateBadge gate={state} />
           ) : (
             <p className="mt-4 text-xs text-muted">
-              读完后请在下方「📝 小测」完成练习 — 答对 2 题即可进入下一天。
+              读完后请在下方「📝 小测」完成练习 — 答对 2 题即可进入下一天，未答对 2 题留在今天。
             </p>
           )}
           {currentDay === day && (

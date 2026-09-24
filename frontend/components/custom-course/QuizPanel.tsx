@@ -3,7 +3,7 @@
 /**
  * 小测面板：取题 → 单选作答 → 提交判分 → 展示逐题对错与解析。
  *
- * ★ 与平台课的区别：通过标准是 **2/3**（不是满分），文案写「答对 2 题即可进入下一天」。
+ * ★ 与平台课的区别：通过标准是 **2/3**（不是满分），文案写「答对 2 题即可进入下一天，未答对 2 题留在今天」。
  *
  * 视觉（CHG-032）：对错/通过配色收敛到 token；按钮走 Button 原语。
  */
@@ -18,6 +18,7 @@ import Card from "@/components/ui/Card";
 import ConfirmModal from "@/components/ui/ConfirmModal";
 import Spinner from "@/components/ui/Spinner";
 import type { ReadingGateState } from "@/hooks/useReadingGate";
+import { knowledgePointMark } from "@/lib/knowledgePointMark";
 import { getQuiz, submitQuiz } from "@/services/customCourseService";
 import { QuizSubmitResult, QuizView } from "@/types/customCourse";
 
@@ -120,7 +121,7 @@ export default function QuizPanel({
   return (
     <Card title="📝 小测">
       {/* 静态信息收敛为标题下一行 meta 文本，不与标题抢层级 */}
-      <p className="mb-3 text-xs text-muted">答对 2 题即可进入下一天</p>
+      <p className="mb-3 text-xs text-muted">答对 2 题即可进入下一天，未答对 2 题留在今天</p>
 
       {error && (
         <Banner tone="danger" className="mb-3">
@@ -153,11 +154,18 @@ export default function QuizPanel({
           <ol className="mb-4 space-y-4">
             {quiz.questions.map((q) => {
               const grade = result?.items.find((it) => it.question_index === q.index);
+              const point = knowledgePointMark(q.knowledge_point, q.index);
               return (
                 <li key={q.index} className="rounded-lg border border-line p-3">
-                  <Badge tone="neutral" className="mb-2 font-mono">
-                    第 {q.index} 题
-                  </Badge>
+                  <div className="mb-2 flex flex-wrap items-center gap-2">
+                    <Badge tone="neutral" className="font-mono">
+                      第 {q.index} 题
+                    </Badge>
+                    <Badge tone="neutral">{point.label}</Badge>
+                    {point.name && (
+                      <span className="text-xs text-secondary">{point.name}</span>
+                    )}
+                  </div>
                   <p className="mb-3 text-[15px] leading-7 whitespace-pre-wrap text-ink">
                     {q.question}
                   </p>
@@ -256,9 +264,30 @@ export default function QuizPanel({
                   )}
                 </div>
               ) : (
-                <p className="text-xs text-warning-strong">
-                  未通过，请重读讲义后再测（仍是同一套题）。
-                </p>
+                <div className="space-y-2">
+                  <p className="text-xs text-warning-strong">
+                    未通过，留在今天。再测时，做错的题若还有备用会换成新题，做对的题保持不动。
+                  </p>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => {
+                      setResult(null);
+                      setAnswers({});
+                      setError(null);
+                      setLoading(true);
+                      getQuiz(courseId, day)
+                        .then((data) => setQuiz(data))
+                        .catch((err) => {
+                          setQuiz(null);
+                          setError(err instanceof Error ? err.message : "获取小测失败");
+                        })
+                        .finally(() => setLoading(false));
+                    }}
+                  >
+                    再测一次
+                  </Button>
+                </div>
               )}
             </div>
           ) : (

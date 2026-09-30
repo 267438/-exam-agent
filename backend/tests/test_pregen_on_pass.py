@@ -160,6 +160,8 @@ def set_passed(db, uid: str, day_from: int, day_to: int) -> None:
 
 def seed_user() -> None:
     db = SessionLocal()
+    from public_course_fixture import remove_public_days
+    remove_public_days(db, range(5, 26))
     try:
         db.query(AiLearningProgress).filter(AiLearningProgress.user_id == USER).delete(
             synchronize_session=False
@@ -217,7 +219,7 @@ def main() -> int:
                 "/api/ai-learning/quiz/submit",
                 json={
                     "day": 4,
-                    "answers": [{"question_index": i, "answer": "A"} for i in (1, 2, 3)],
+                    "answers": [{"question_index": i, "answer": "B"} for i in (1, 2, 3)],
                 },
                 headers=headers,
             )
@@ -246,7 +248,7 @@ def main() -> int:
                 "/api/ai-learning/quiz/submit",
                 json={
                     "day": 4,
-                    "answers": [{"question_index": i, "answer": "A"} for i in (1, 2, 3)],
+                    "answers": [{"question_index": i, "answer": "A" if i == 2 else "B"} for i in (1, 2, 3)],
                 },
                 headers=headers,
             )

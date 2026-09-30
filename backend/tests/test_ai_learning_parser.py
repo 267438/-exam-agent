@@ -277,13 +277,13 @@ def test_real_docs_parse_without_loss() -> None:
             by_day[doc.day] = counts
 
     # 每天 3 个知识点 / 3 道题 / 1 个练习 / 1 个策略 —— 缺一即为丢块
-    assert len(by_day) == 4, f"应解析出 4 个 Day 文档，实际 {sorted(by_day)}"
+    assert set(by_day) == set(range(1, 26)), f"应连续覆盖 Day 1–25，实际 {sorted(by_day)}"
     for day, counts in by_day.items():
         assert counts.get("knowledge") == 3, f"Day{day} 知识点数错误: {counts}"
         assert counts.get("question") == 3, f"Day{day} 题目数错误: {counts}"
         assert counts.get("exercise") == 1, f"Day{day} 练习数错误: {counts}"
         assert counts.get("strategy") == 1, f"Day{day} 策略数错误: {counts}"
-    assert total == 37, f"总块数应为 37，实际 {total}"
+    assert total == 226, f"总块数应为 226，实际 {total}"
 
 
 def _run_all() -> int:

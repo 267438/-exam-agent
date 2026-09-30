@@ -49,6 +49,7 @@ from app.prompts.generation_review_prompt import (
     OUTLINE_REVIEW_PROMPT,
 )
 from app.repositories.ai_learning_repository import AiLearningRepository
+from app.services.learning_contract import day_contract
 from app.repositories.custom_course_repository import CustomCourseRepository
 from app.services.custom_course_constants import (
     DEFAULT_DAILY_MINUTES,
@@ -482,6 +483,7 @@ class GenerationReviewService:
                 "next_day": day + 1,
                 "next_topic": next_topic or "（未标注）",
                 "day_content": _pretty(payload),
+                "course_contract": _pretty(day_contract(day, row.course_slug)),
             },
         )
         review = normalize_review(

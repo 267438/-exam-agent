@@ -17,7 +17,7 @@
 > | 阅读 | 日常只读第二节 + 第四节；按编号搜第三节，不通读历史 |
 > | 模板 | 第六节 |
 
-**最近更新：** 2026-09-24　|　**当前阶段：** CHG-055 讲义小节的「常见面试题」在页面上显示为「常见问题」，练习题标出对应知识点；CHG-054 小测说明与真行为对齐（未满分不改公开课间隔，未通过留在当天，下一天开头只读列出错题）。主路径是「今天学完计划中的那一讲」（公开课 + 自建课，CHG-048）。
+**最近更新：** 2026-09-30　|　**当前阶段：** Agent 课程完成教学审核整改：一个核心产物、离线固定用例、迁移任务与阶段验收；小测、实战自评、延迟回忆分别记录。主路径是「今天学完计划中的那一讲」（公开课 + 自建课）。
 
 ---
 
@@ -98,10 +98,12 @@ exam-agent/
 | 申论 | ✅ 可用 | EssayAgent（对话旁路，非默认主路径） |
 | 学习计划 | ⚠️ 后端可用、无独立页 | `POST /api/plan/generate` 可落库；**聊天下拉已去掉「学习计划」**（CHG-038），避免名实不符。暂不新增页面 |
 | 错题复盘 | ✅ 可用 | ReviewAgent + LLM 分析 + 落库；筛选项含「自定义课程」「大模型学习」「Java 基础学习」（CHG-038 / CHG-021 / CHG-046） |
-| **公开课** | ✅ 可用 | 顶栏「公开课」。既定课走 `docs/public-courses/` + ingest，`course_slug` 隔离（CHG-046）。现有两门：`agent-learning`（大模型 Agent，可生成到 Day 25）与 `java-basics`（Java 基础 12 天，不生成）。`/ai-learning` 301 到 `/public-courses/agent-learning`。检索桶 `(user_id, course_slug)`。已有进度或播种标记且未学完时进入今日待办。满分才把当天知识卡间隔前进一格；未满分不改间隔、到期日和本次薄弱标记。下一天讲义开头只读列出上一天未掌握错题。策略说明只有「进入下一天」和「留在今天」两档（ADR D42） |
+| **公开课** | ✅ 可用 | 顶栏「公开课」。既定课走 `docs/public-courses/` + ingest，`course_slug` 隔离（CHG-046）。现有两门：`agent-learning`（大模型 Agent，25 天公共讲义齐全）与 `java-basics`（Java 基础 12 天，不生成）。`/ai-learning` 301 到 `/public-courses/agent-learning`。检索桶 `(user_id, course_slug)`。已有进度或播种标记且未学完时进入今日待办。首次满分才把当天知识卡间隔前进一格；未满分不改已有卡的间隔、到期日和本次薄弱标记，显式交卷会补建缺失复习卡。复习先回忆后自评，按记得/模糊/忘记调度，同日及并发重试幂等。选择题有答案时确定性判分，模型结果校验题号与字段后写入；问答检索始终按当前教学上限过滤。Agent 课使用 v4 的 25 讲只读项目契约：每讲一个核心产物，Mock 必修与真实模型扩展分开，实战自评、迁移任务及阶段验收单独呈现；旧版自评保留但须重新核对验收项（ADR D43 / D44）。公共讲义覆盖时，阅读、出题、判分与教学检索使用公共稿，不混入同日旧 gen: 卡；私有原稿与学习记录保留，未覆盖时沿用生成流程（ADR D45）。下一天讲义开头只读列出上一天未掌握错题。策略说明只有「进入下一天」和「留在今天」两档（ADR D42） |
 | **自定义课程** | ✅ 可用 | 顶栏文案「自建课」。主题出大纲 / 按天讲义与小测 / **2/3 过关** / 本课问答。小测错题的 `next_review_date` 为本地明天，到期后进今日待办。答对的题 7 天后以 `recall_due` 回到今日待办（还记得则拉长间隔，没记住则明天再出现）。确认前在天数列表上方展示总天数、每日分钟，以及未填描述和身份时按通用初学者安排。讲义同一次生成 3 道备用题；未通过的交卷只替换做错的位置，通过后不换题。下一天开头只读列出上一天未掌握错题（ADR D42）。CHG-038：新建默认只问主题；大纲主按钮「开始学习」；审查/质检默认收起；**小测答错写入错题本**（`module=自定义课程`）。CHG-040：materials 模式大纲注入**资料块索引 + 开头节选**，`days[].material_refs` 驱动讲义**按图索骥**（BM25 补足）。CHG-041：大纲预览展示每天依据的资料块。CHG-042：当前学习天可**整单重生成**讲义（同步、失败保留旧稿、重置该天小测）；进程启动把残留 `generating` 收成可重试的失败态。CHG-044：lg 以下侧栏改为覆盖式「大纲 / 教练」抽屉 |
 | **生成内容 AI 审查** | ⚙️ 可用（需配置） | 由**第二家模型**审查大纲 / 讲义 / Day N+1 的语义质量，结论**仅建议、不门控、不自动重生成**（CHG-026）；支持**按审查意见修订**：原文 + issues 回喂主模型定向改稿，修订成功即清旧结论，形成「审 → 改 → 再审」手动循环（CHG-027）。CHG-042：大纲审查注入资料块索引、讲义审查注入本天 refs 标题，**不注入全文、不改 REVIEW 四时钟**。★ 需在 `backend/.env` 填 `REVIEW_LLM_*`；**未配置时三处都不渲染按钮**（详情 GET 的 `ai_review_available=false`），接口直接调用会 503 |
 | **用户与额度** | ✅ 可用 | 两级角色（普通用户 / 管理员，硬编码菜单）；每用户每月 100 万 token 默认额度，主模型与审查模型共用；超额 429；管理员可代开账号、改额度、停用；提权只走 CLI（CHG-033）。CHG-041：顶栏/首页显示「大约还能生成 N 讲」（1.5 万 token/讲）；管理员页仍显示 token |
+
+Agent 公开课的离线内容审计保留完整卡身份与标题、双口径长度和人工证据记录；现有质量门自动执行确定性回归。正文篇幅只提示，原始单卡上限与已扩写证据定位为硬检查；教学质量仍需人工验收。
 
 ### 2.2 数据表
 
@@ -111,7 +113,7 @@ exam-agent/
 | `user_profiles` | 用户画像 | CHG-000（既有） |
 | `study_plans` | 学习计划 | CHG-000（既有） |
 | `ai_learning_chunk` | 公开课知识卡；唯一键含 `course_slug` | CHG-001 / CHG-046 |
-| `ai_learning_progress` | 学习进度；`(user_id, course_slug, day)` 唯一 | CHG-001 / CHG-046 |
+| `ai_learning_progress` | 学习进度与 `practice_evidence` 实战自评；`(user_id, course_slug, day)` 唯一 | CHG-001 / CHG-046 / CHG-057 |
 | `ai_learning_review` | 间隔复习调度 | CHG-001 |
 | `ai_learning_generated_day` | 按需生成的 Day 课程与审核状态（`(user_id, course_slug, day)` 唯一，不参与检索）；含 **`ai_review` / `ai_reviewed_at` / `ai_review_model`** | CHG-023 / CHG-026 / CHG-046 |
 | `ai_learning_course` | 既定公开课目录（ingest 写入，API 只读） | CHG-046 |
@@ -125,7 +127,7 @@ exam-agent/
 | `users` | 账号；含 **`monthly_token_quota` / `token_used_month` / `token_usage_month`**（月额度快照） | CHG-010 / CHG-033 |
 | `llm_usage_event` | LLM 调用 token 流水（管理员对账） | CHG-033 |
 
-> ⚠️ CHG-026 新增的 9 个列、CHG-033 给 `users` 加的 3 个额度列、CHG-054 给 `custom_course_lesson` 加的 `quiz_spares` **必须**跑 `python -m scripts.sync_schema` 补齐（`create_all()` 不给已存在的表补列）。`llm_usage_event` 是新表，`create_all()` 可建。已有讲义行的 `quiz_spares` 为 NULL 时按空备用处理，不补生成。
+> ⚠️ CHG-026 新增的 9 个列、CHG-033 给 `users` 加的 3 个额度列、CHG-054 给 `custom_course_lesson` 加的 `quiz_spares` 以及 CHG-057 的 `ai_learning_progress.practice_evidence` **必须**跑 `python -m scripts.sync_schema` 补齐（`create_all()` 不给已存在的表补列）。`llm_usage_event` 是新表，`create_all()` 可建。已有讲义行的 `quiz_spares` 为 NULL 时按空备用处理，不补生成。
 >
 > ✅ **CHG-037（首页今日待办）未新增或修改任何表/列**——它是纯只读聚合，部署不需要 `sync_schema`。
 
@@ -185,6 +187,144 @@ exam-agent/
 ---
 
 ## 三、改动日志（倒序）
+
+### CHG-060 — 公开课扩写先冻结基线，结构通过不代替教学验收
+
+| 项 | 内容 |
+|---|---|
+| **日期** | 2026-09-30 |
+| **范围** | Agent 公开课离线内容审计与质量检查覆盖 |
+| **动机** | 扩写可能改变卡身份或超出检索预算，旧质量门没有正文统计与人工依据定位回归 |
+| **改动** | ① 冻结25天/75点/226卡身份、标题与题型，并保留53条检索对照问题。② 正文篇幅仅提示；原始单卡≤4000、已扩写六要素及题目引文定位作硬检查。③ 现有质量门自动发现新测试；最终检查需全部人工验收记录。 |
+
+**取舍：** 工具只读解析器、讲义与审计数据，不接数据库或模型；位置存在不证明语义正确。C1已获用户确认，运行时阅读、判分、发布和用户历史契约保持原行为。规则与入口见[检查细则](docs/specs/2026-09-30-agent-concept-expansion-checks.md)。
+
+**验证：** 以下均在`backend/`执行。
+```text
+$ python tests/test_agent_concept_content.py
+exit 0；23项口径、边界、身份、定位与只读回归通过。
+$ python -m scripts.check_agent_concept_content --day 17
+exit 0；未改Day17三卡原始251/361/274，全部硬检查通过。
+$ python -m scripts.check_agent_concept_content --json
+exit 0；产出75点基线，硬错误0，75条篇幅提示。
+$ python -m scripts.check_agent_concept_content --final --json
+exit 1（预期）；75点仍未验收，最终门控明确拒绝。
+```
+
+**遗留：** 任务1完成后停，等待用户确认三个样板；尚未扩写、检索预发布或正式发布。不需要数据库迁移。
+
+### CHG-059 — 后续 Agent 课程可直接学习，无需等待逐日生成
+
+| 项 | 内容 |
+|---|---|
+| **日期** | 2026-09-30 |
+| **范围** | Agent 公共课内容 / 项目契约 / 公共与私有讲义选择 |
+| **动机** | 既有 25 天路线仅前四天有公共讲义，后续学习依赖私有生成，缺少统一、可复核的深度内容。 |
+| **改动** | ① 补齐 Day 5–25：原理、具体案例、Java 接口草图、失败边界、迁移与验收，每讲三知识点及三题。② 公共稿覆盖后阅读、出题、判分和教学检索统一使用公共稿，已存在私有稿不混入；已覆盖日生成请求零花费返回 active。③ v4 契约维护新增 63 题答案；统一实战指南提供独立版本语料、十条查询和编码入口。 |
+
+**取舍：** 保持满分推进与属主隔离，保留旧私有稿、成绩、自评及复习记录。未覆盖的生成场景仍按原状态机运行；不增加框架或付费入口。ADR D44 / D45。Java 草图需自行实现，参考可运行 Mock 仍为 Day 1–4。
+
+**验证：**
+```text
+$ powershell -ExecutionPolicy Bypass -File scripts/verify.ps1
+exit 0；后端全部 test_*.py、前端类型/静态检查/回归与生产构建通过。
+$ cd backend; python tests/test_learning_quality.py
+exit 0；21 项临时库回归通过，覆盖 21 讲零模型判分、25 天结束及旧稿兼容。
+$ cd backend; python tests/test_ai_learning_parser.py
+exit 0；12 项通过，25 天解析为 226 卡，含 75 个知识点和 75 题。
+$ powershell -ExecutionPolicy Bypass -File scripts/verify-agent-learning.ps1
+exit 0；21 组新增 Java 草图可编译，既有离线 Mock 检查通过。
+$ cd backend; python tests/verify_generated_day_api.py
+exit 0；缺公共讲义的副本场景下，待审隔离、属主、GET 只读及生成 HTTP 回归通过。
+$ cd backend; python -m scripts.ingest_ai_learning --slug agent-learning --check
+exit 0；公共 226 卡增量入库，progress_upserted=0 / reviews_created=0。
+```
+
+**本机发布：** 先备份至 `backend/_backup/agent-full-course-20260930-1aeebb23.db`；17 张表受保护数据摘要一致，既有公共卡 ID 保留，SQLite 完整性通过。
+**遗留：** 本次无模型或列变更，无需 sync_schema；其他机器先备份再增量 ingest，运行中的后端需重启以清除目录/契约缓存。真实模型语义质量与学习者独立实现须另行验收。
+
+### CHG-058 — 按教学审核校正课程与可复现练习
+
+| 项 | 内容 |
+|---|---|
+| **日期** | 2026-09-30 |
+| **范围** | Agent 公共课 / 项目契约 / 生成与审查 / 实战自评呈现 |
+| **动机** | 技术结论与练习局部不一致；运行 Mock 容易被误读成真实模型质量，信息密度与独立实现证据不足。 |
+| **改动** | ① 校正 Day 1–4 的采样、重试、完整预算、超时、Embedding 与召回结论；空白学习模板替代作者成绩，小测对应练习且示意配置明确标注。② v3 契约区分核心产物/扩展，加入迁移任务与阶段验收，生成和第二模型审查检查目标、操作、证据及事实一致性；前端展示这些要求，旧自评在生成上下文中标为历史版本。③ JDK 21 离线练习记录五例抽取、五查询对照与调用轨迹，检查额度/限流、模型/工具截止时间和漏召回；保留满分推进与三题协议。 |
+
+**取舍：** ADR D44。细节与部署边界见 `docs/plans/2026-09-30-agent-teaching-followup.md`；原审核报告保留整改前结论。
+
+**验证：**
+```text
+$ powershell -ExecutionPolicy Bypass -File scripts/verify.ps1
+exit 0；后端全部 test_*.py、前端类型/静态检查/回归及生产构建通过。
+$ powershell -ExecutionPolicy Bypass -File scripts/verify-agent-learning.ps1
+exit 0；32 项离线检查通过，三个 Java 文件编译成功，无真实 API 调用。
+$ cd backend; python tests/test_learning_quality.py
+exit 0；18 项临时库回归通过，新增契约透传、历史自评与新版评分依据验证。
+$ cd backend; python tests/test_ai_learning_parser.py
+exit 0；12 项通过，37 张公共卡及稳定锚点保持。
+$ cd frontend; node scripts/test-showcase-items.mjs
+exit 0；17 条静态展示题库与课件对应。
+$ cd backend; python -m scripts.ingest_ai_learning --slug agent-learning --check
+exit 0；公共 37 卡增量更新，progress_upserted=0 / reviews_created=0，课程版本为 3。
+```
+
+**本机发布：** SQLite 已备份至 `backend/_backup/teaching-20260930-112543-a3e9d610.db`；更新前后 17 个表的受保护行摘要一致，37 个公共卡 ID 不变，integrity_check=ok。
+**边界：** 已有私有生成讲义、用户成绩与自评不自动重写。运行中的后端须重启以清除契约/检索缓存；其他机器先备份再增量 ingest。真实模型/Embedding质量、独立实现和完整提示注入防护仍须实际验收。
+
+### CHG-057 — 将小测、实战自评与延迟回忆分开验证
+
+| 项 | 内容 |
+|---|---|
+| **日期** | 2026-09-30 |
+| **范围** | 公开课判分 / 教学检索 / 复习契约 / Agent 课程内容与生成 |
+| **动机** | 判分可能重复计题、问答检索未过滤未解锁内容；旧课程缺少连续实战证据与主动回忆。 |
+| **改动** | ① 服务端选择题答案与模型判分完整性校验；无效输出不写成绩，检索始终受当前教学上限约束。② 小测补建当天复习，复习要求先回忆再自评，忘记缩到明天，同日及并发重试只推进一次。③ 校正 Day 1–4 和展示题库，维护 25 天项目契约；实战自评单独存储，生成与审查注入契约及已生效前课摘要。 |
+
+**取舍：** 满分推进保持原规则。实战与回忆是用户自报，不执行用户代码；已生成私有讲义不自动重写。ADR D43。实施与边界见 `docs/plans/2026-09-30-agent-learning-quality.md`。
+
+**验证：**
+```text
+$ powershell -ExecutionPolicy Bypass -File scripts/verify.ps1
+exit 0；全部后端 test_*.py、前端类型/静态检查/回归与生产构建通过。
+$ cd backend; python tests/test_learning_quality.py
+exit 0；16 项临时库回归覆盖判分无副作用、答案隐藏、属主门控、复习幂等与自评隔离。
+$ D:/JDK/jdk21/bin/javac.exe -encoding UTF-8 --release 21 -d "$env:TEMP/agent-learning-classes" docs/examples/agent-learning/LearningWorkbench.java docs/examples/agent-learning/HttpLlmDemo.java
+$ D:/JDK/jdk21/bin/java.exe -cp "$env:TEMP/agent-learning-classes" LearningWorkbench
+exit 0（两条）；12 项本地 Mock 检查通过，未调用真实模型。
+$ cd backend; python -m scripts.sync_schema
+exit 0；备份后补齐 practice_evidence JSON 列。
+$ cd backend; python -m scripts.ingest_ai_learning --check
+exit 0；公共 37 卡覆盖完整，未导入原作者进度或改写私有讲义。
+$ cd backend; python -m scripts.backfill_learning_reviews; python -m scripts.backfill_learning_reviews --dry-run
+exit 0（两条）；旧账号缺失复习补建完成，重复检查 missing_reviews=0。
+```
+
+**遗留：** 其他机器须先备份并运行 sync_schema、ingest 与复习补建 CLI；复习 POST 现在必须携带 outcome 和非空 recall。运行中的服务须重启。真实厂商调用、生成教学质量与用户自报产物需要另行验收。
+
+### CHG-056 — 背景预设换成两种更适合阅读的风格
+
+| 项 | 内容 |
+|---|---|
+| **日期** | 2026-09-28 |
+| **范围** | 前端背景预设与纸面配色；无后端契约变化 |
+| **动机** | 原有两张蓝灰色学习插画与水墨默认图相比质感不佳，且在卷首与登录页都显得杂乱 |
+| **改动** | ① 两个可选预设改为暖光书房摄影与米白鼠尾草绿纸艺，标题区域留白。② 各自纸面色、深纸色、洗白色跟随新图；默认水墨和纯纸面不变。原有 `grid` / `books` 存储键沿用，已选择旧预设的浏览器自动看到新图。 |
+
+**取舍：** 保留原图文件供历史对照，不再从预设菜单引用；不改变背景切换和本机图片存储机制。沿用 ADR D40 的卷首范围。
+
+**验证：**
+```text
+$ cd frontend; node ./node_modules/typescript/bin/tsc --noEmit
+exit 0；前端类型检查通过。
+$ cd frontend; node ./node_modules/eslint/bin/eslint.js lib/backgrounds.ts components/layout/BackgroundMenu.tsx
+exit 0；背景配置与菜单 lint 通过。
+$ git diff --check
+exit 0；改动无空白格式错误。
+```
+
+**遗留：** 无。不需要 `sync_schema`。
 
 ### CHG-055 — 练习题标出对应知识点，小节标题在页面上改称常见问题
 
@@ -3921,6 +4061,9 @@ app.main 导入回归        → 18 routes，OK
 | D40 | 首页只排「今天这一讲 / 其他在学 / 该复习了」，模块入口留在顶栏；背景图是可切换的卷首，不铺满阅读区，课程看板侧栏结构不动（CHG-052） | 四张入口卡和顶栏重复，又和待办抢注意力；全屏水墨盖住正文。全局再加一条侧栏会把看板正文挤到约 700px | ① 保留四张卡：和导航重复；② 240px 全局侧栏：看板已有大纲栏；③ 统计时长 / 连续天数 / 打卡：没有数据源，D26 已否决 |
 | D41 | 路线图只留会做的事：删除旧 Streamlit 单体与「资料总结」空壳；关闭向量检索、生成物晋升公共课、自动/批量审查（CHG-053） | 空壳模块和永不开工的阶段让人误判待办；自建课 materials 模式已覆盖「按资料学」；三项路线分别与 D2（限制外发）、D35（公开课由作者维护）、D24（审查手动触发）冲突 | ① 保留空壳：名实不符，CHG-021 已只能返回「开发中」；② 把旧单体移到 `legacy/`：无人运行，git 历史已足够 |
 | D42 | 未满分不再改公开课当天知识卡的间隔、到期日和本次薄弱标记；下一天开头的「没稳住的点」只读拼错题题干，不写回讲义、不再调模型。自建课备用题与在用题同一次生成，仅未通过的交卷替换做错的位置（CHG-054） | 页面曾承诺穿插复习或换角度重讲，系统实际是留在当天、错题明天进待办。未满分整组改间隔会把没通过的一天推迟复习 | ① 把两边收成同一过关线；② 因错题重写讲义；③ 交卷后再调模型出题 |
+| D43 | 公开课选择题有维护答案时确定性判分，其余题校验完整模型结果后写入；服务端检索按教学上限过滤。实战自评与小测分存，复习按记得/模糊/忘记调度并保证重试幂等；Agent 25 天共用只读项目契约（CHG-057，细化 D7/D42） | 小测通过不足以证明会做；模型合法 JSON 也可能重复计题；点击完成不足以证明还记得 | 全部题交模型判分；实战自报直接解锁；无论是否记得都延长复习 |
+| D44 | Agent 课每讲围绕一个核心产物，Mock 必修与真实模型扩展分开；迁移/阶段验收作为实战要求呈现，不另加小测或解锁条件。v3 验收不继承旧版自评完成声明（CHG-058） | 固定样例通过不足以证明语义质量或独立实现；旧记录不能证明新版标准，保留证据并重新核对比删除更可追溯 | 把真实付费 API 设为入门必修；迁移任务变成第四题或推进门控；自动重写私有旧稿和历史成绩 |
+| D45 | 同一天有公共讲义时，默认阅读、出题、评分与教学检索使用公共稿；旧 gen: 私有稿保留但不混入，用户自建资料仍按原可见性提供（CHG-059） | 25 天公共课补齐后，新旧稿混用会重复知识点/题目，且评分答案可能错配；保存旧数据避免破坏学习历史 | 删除旧稿或重置成绩：破坏历史；公共私有各出一套题：重复学习且判分错配；继续强制逐日生成：已有公共内容仍重复付费 |
 
 ---
 

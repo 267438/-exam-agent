@@ -17,6 +17,8 @@ export interface LearningDay {
   quiz_score: number | null;
   quiz_total: number | null;
   learned_count: number;
+  practice_available?: boolean;
+  practice_submitted?: boolean;
 }
 
 /** 学习进度总览 */
@@ -105,7 +107,31 @@ export interface LearningLesson {
    * 非 active 时 sections 必为空，应由生成/审阅面板接管展示。
    */
   generation_status: GenerationStatus;
+  project_contract?: ProjectContract | null;
+  practice_evidence?: PracticeEvidence | null;
 }
+
+export interface ProjectContract {
+  version: number;
+  project: string;
+  artifact: string;
+  objectives: string[];
+  checks: string[];
+  sources: string[];
+  transfer_task?: string;
+  checkpoint?: string;
+  extensions?: string[];
+}
+
+export interface PracticeEvidence {
+  command: string;
+  result: string;
+  checked_items: number[];
+  submitted_at: string;
+  contract_version: number;
+}
+
+export type RecallOutcome = "remembered" | "partial" | "forgot";
 
 /** 一道小测题 */
 export interface QuizQuestion {
@@ -168,6 +194,8 @@ export interface ReviewItem {
   interval_days: number;
   review_count: number;
   course_slug?: string;
+  cue: string;
+  reference: string;
 }
 
 /** 到期复习列表 */

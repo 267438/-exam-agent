@@ -35,7 +35,7 @@ import type { ReadingGateState } from "@/hooks/useReadingGate";
 import { platformReadingGateKey } from "@/lib/readingGate";
 import { markGateUnlocked } from "@/lib/readingGateStorage";
 import { completeReview, getDueReviews, getLearningProgress } from "@/services/aiLearningService";
-import { DueReviewResponse, LearningProgress } from "@/types/aiLearning";
+import { DueReviewResponse, LearningProgress, RecallOutcome } from "@/types/aiLearning";
 
 export default function AiLearningBoard({
   courseSlug = "agent-learning",
@@ -159,11 +159,11 @@ export default function AiLearningBoard({
     };
   }, [courseSlug]);
 
-  const handleComplete = async (chunkId: number) => {
+  const handleComplete = async (chunkId: number, outcome: RecallOutcome, recall: string) => {
     setCompletingId(chunkId);
     setError(null);
     try {
-      const res = await completeReview(chunkId, courseSlug);
+      const res = await completeReview(chunkId, outcome, recall, courseSlug);
       setToast(
         `「${res.title}」已复习，下次到期 ${res.next_due_date}（间隔 ${res.interval_days} 天）`,
       );

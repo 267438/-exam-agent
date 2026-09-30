@@ -14,6 +14,8 @@ import {
   GenerationStatusResponse,
   LearningLesson,
   LearningProgress,
+  PracticeEvidence,
+  RecallOutcome,
   MaterialItem,
   MaterialListResponse,
   QuizResponse,
@@ -90,12 +92,28 @@ export async function getDueReviews(courseSlug?: string): Promise<DueReviewRespo
 /** 标记某张知识卡复习完成，返回推进后的间隔 */
 export async function completeReview(
   chunkId: number,
+  outcome: RecallOutcome,
+  recall: string,
   courseSlug?: string,
 ): Promise<CompleteReviewResponse> {
   return requestJson<CompleteReviewResponse>(
     `ai-learning/review/${chunkId}/complete`,
-    { method: "POST", params: slugParams(courseSlug), fallbackMessage: "标记复习完成失败" },
+    {
+      method: "POST", params: slugParams(courseSlug), body: { outcome, recall },
+      fallbackMessage: "提交回忆结果失败",
+    },
   );
+}
+
+export async function submitPractice(
+  day: number,
+  evidence: Pick<PracticeEvidence, "command" | "result" | "checked_items">,
+  courseSlug: string,
+): Promise<PracticeEvidence> {
+  return requestJson<PracticeEvidence>(`ai-learning/practice/${day}`, {
+    method: "POST", params: slugParams(courseSlug), body: evidence,
+    fallbackMessage: "保存实战自评失败",
+  });
 }
 
 /** 取某天的学习内容。不传 day 时后端取「当前应学习的 Day」 */

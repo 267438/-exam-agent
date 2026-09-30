@@ -189,6 +189,8 @@ def grade_with(db, day: int, judgements: list[str]) -> dict:
 
 def main() -> int:
     """执行全部断言。"""
+    # 本测试专注状态推进；答案键/混合判分由 test_learning_quality 覆盖。
+    ai_learning_service._quiz_rules = lambda *_args: {}
     # 打桩：所有判分一律判「正确」
     llm_module.llm_service.chat_completion = (  # type: ignore[method-assign]
         lambda messages, temperature=0.1, **_kwargs: all_correct_json(3)

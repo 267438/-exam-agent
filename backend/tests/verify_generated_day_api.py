@@ -115,6 +115,8 @@ def seed() -> None:
     又能做更强的隔离断言——「B 看到的是自己的内容,而非 A 的」。
     """
     db = SessionLocal()
+    from public_course_fixture import remove_public_days
+    remove_public_days(db, range(5, 26))
     try:
         for uid in (USER_A, USER_B, USER_C):
             db.query(AiLearningProgress).filter(AiLearningProgress.user_id == uid).delete(

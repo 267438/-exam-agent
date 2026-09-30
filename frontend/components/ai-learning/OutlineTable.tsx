@@ -26,18 +26,19 @@ const STATUS_TONES: Record<string, "green" | "blue" | "neutral"> = {
 };
 
 const STATUS_LABEL: Record<string, string> = {
-  done: "已完成",
+  done: "小测通过",
   unlocked: "可学习",
   locked: "未解锁",
 };
 
 export default function OutlineTable({ days, maxUnlockedDay }: OutlineTableProps) {
+  const hasPractice = days.some((day) => day.practice_available);
   return (
     <Card
-      title="🗺️ 25 天路线"
+      title={`🗺️ ${days.length} 天路线`}
       actions={
         <span className="text-sm text-secondary">
-          已通过 Day {maxUnlockedDay} · 当前可学 Day {Math.min(maxUnlockedDay + 1, 25)}
+          已通过 {days.filter((day) => day.status === "done").length} 天 · 当前可学 Day {Math.min(maxUnlockedDay + 1, days.length)}
         </span>
       }
     >
@@ -54,6 +55,7 @@ export default function OutlineTable({ days, maxUnlockedDay }: OutlineTableProps
               <th className="py-2 pr-2 font-medium">阶段</th>
               <th className="py-2 pr-2 font-medium">状态</th>
               <th className="py-2 font-medium">小测</th>
+              {hasPractice && <th className="py-2 font-medium">实战自评</th>}
             </tr>
           </thead>
           <tbody>
@@ -82,6 +84,11 @@ export default function OutlineTable({ days, maxUnlockedDay }: OutlineTableProps
                       ? "未作答"
                       : "—"}
                 </td>
+                {hasPractice && (
+                  <td className="py-2 text-xs text-secondary">
+                    {d.practice_available ? (d.practice_submitted ? "已提交" : "待提交") : "—"}
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>

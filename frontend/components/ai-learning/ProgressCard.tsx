@@ -21,7 +21,8 @@ const FORGETTING_RISK_DAYS = 7;
 export default function ProgressCard({ progress }: ProgressCardProps) {
   const { current_day, total_days, days_since_last, weak_points, progress_notes } =
     progress;
-  const percent = Math.round((current_day / total_days) * 100);
+  const passed = progress.days.filter((day) => day.status === "done").length;
+  const percent = Math.round((passed / total_days) * 100);
   const risky = (days_since_last ?? 0) >= FORGETTING_RISK_DAYS;
 
   return (
@@ -61,7 +62,7 @@ export default function ProgressCard({ progress }: ProgressCardProps) {
         </div>
         <div className="rounded-md bg-subtle p-3">
           <dt className="mb-1 text-secondary">可教学上限</dt>
-          <dd className="font-medium text-ink">Day {progress.max_unlocked_day}</dd>
+          <dd className="font-medium text-ink">Day {current_day}</dd>
         </div>
       </dl>
 

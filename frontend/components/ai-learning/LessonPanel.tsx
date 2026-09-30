@@ -14,6 +14,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import MarkdownView from "@/components/ai-learning/MarkdownView";
+import PracticePanel from "@/components/ai-learning/PracticePanel";
 import DayGenerationPanel from "@/components/ai-learning/DayGenerationPanel";
 import { buildDayOptions } from "@/components/ai-learning/dayOptions";
 import { ReadingGateBadge } from "@/components/learning/ReadingGate";
@@ -45,7 +46,7 @@ const STATUS_TONES: Record<string, "green" | "blue" | "neutral"> = {
 };
 
 const STATUS_LABEL: Record<string, string> = {
-  done: "已完成",
+  done: "小测已通过",
   unlocked: "可学习",
   locked: "未解锁",
 };
@@ -321,6 +322,9 @@ export default function LessonPanel({
           )}
 
           {/* 内容块（门禁容器：滚动进度按本元素底部是否进入视口测算） */}
+          {lesson.sections.length > 0 && lesson.project_contract && (
+            <p className="mb-3 text-xs text-secondary">参考节奏：回忆 5 分钟 · 讲解 15 分钟 · 核心编码 30 分钟 · 测试复盘 10 分钟</p>
+          )}
           <div className="space-y-2" ref={contentRef}>
             {lesson.sections.map((section, index) => {
               const open = openIds.includes(section.chunk_id);
@@ -372,6 +376,15 @@ export default function LessonPanel({
             <p className="mt-3 text-xs text-muted">
               读完后请在下方「📝 小测」完成本日练习 — 3 题全对即进入下一 Day，未通过会留在今天。
             </p>
+          )}
+          {lesson.sections.length > 0 && lesson.project_contract && (
+            <PracticePanel
+              key={`${lesson.day}:${lesson.practice_evidence?.submitted_at ?? "new"}`}
+              day={lesson.day}
+              courseSlug={courseSlug}
+              contract={lesson.project_contract}
+              evidence={lesson.practice_evidence}
+            />
           )}
         </>
       )}

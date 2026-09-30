@@ -117,6 +117,8 @@ def stub_payload(day: int) -> dict:
 def setup_users() -> None:
     """在副本里创建 A / B 两个用户并清掉残留数据。"""
     db = SessionLocal()
+    from public_course_fixture import remove_public_days
+    remove_public_days(db, (TARGET_DAY,))
     try:
         for uid in (USER_A, USER_B):
             for model in (AiLearningProgress, AiLearningGeneratedDay):

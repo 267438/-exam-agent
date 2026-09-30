@@ -44,6 +44,7 @@ from app.models.ai_learning import (
     AiLearningChunk,
     AiLearningReview,
 )
+from app.repositories.ai_learning_repository import current_course_content_filter
 
 logger = logging.getLogger(__name__)
 
@@ -330,6 +331,7 @@ class Retriever:
                 AiLearningChunk.section_type.in_(SEARCHABLE_SECTIONS),
                 AiLearningChunk.owner_user_id.in_([PUBLIC_OWNER, user_id]),
                 AiLearningChunk.course_slug == key[1],
+                current_course_content_filter(key[1]),
             )
             .all()
         )
@@ -388,6 +390,7 @@ class Retriever:
         top_k: int | None = None,
         sections: tuple[str, ...] | None = None,
         course_slug: str = DEFAULT_COURSE_SLUG,
+        max_day: int | None = None,
     ) -> list[RetrievedChunk]:
         """
         检索与 query 最相关的知识卡（仅限该用户可见范围）。
@@ -421,6 +424,9 @@ class Retriever:
 
         scored: list[tuple[float, _Doc, dict[str, float]]] = []
         for doc, bm, c in zip(bucket.docs, raw, cov):
+            # 在同一 BM25 桶评分后、Top-K 截取前过滤，不改变公共/私有分数口径。
+            if max_day is not None and doc.day > max_day:
+                continue
             if doc.section_type not in allow or bm <= 0:
                 continue
             sec_w = SECTION_WEIGHT.get(doc.section_type, 1.0)

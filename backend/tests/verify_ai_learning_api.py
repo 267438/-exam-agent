@@ -242,7 +242,7 @@ def main() -> int:
             cid = r["items"][0]["chunk_id"]
             show(
                 f"P2 /api/ai-learning/review/{cid}/complete",
-                client.post(f"/api/ai-learning/review/{cid}/complete", headers=auth),
+                client.post(f"/api/ai-learning/review/{cid}/complete", json={"outcome": "remembered", "recall": "已回忆核心概念和例子并对照讲义。"}, headers=auth),
                 keys=["chunk_id", "day", "title", "next_due_date", "interval_days", "review_count"],
             )
 

@@ -2,6 +2,8 @@
 大模型学习相关数据模型
 """
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 from app.models.ai_learning import DEFAULT_COURSE_SLUG
@@ -46,6 +48,8 @@ class DayItem(BaseModel):
     """路线中的一天。"""
 
     day: int
+    practice_available: bool = False
+    practice_submitted: bool = False
     stage: str = ""
     topic: str = ""
     difficulty: str = ""
@@ -182,6 +186,8 @@ class LessonResponse(BaseModel):
     next_day: int | None = Field(default=None, description="下一个有内容的天")
     total_chars: int = 0
     knowledge_count: int = 0
+    project_contract: dict | None = None
+    practice_evidence: dict | None = None
     sections: list[LessonSection] = Field(default_factory=list)
     prior_misses: list[PriorMiss] = Field(
         default_factory=list,
@@ -213,6 +219,8 @@ class ReviewItem(BaseModel):
     interval_days: int = 0
     review_count: int = 0
     course_slug: str = DEFAULT_COURSE_SLUG
+    cue: str = ""
+    reference: str = ""
 
 
 class DueReviewResponse(BaseModel):
@@ -233,6 +241,17 @@ class CompleteReviewResponse(BaseModel):
     next_due_date: str
     interval_days: int
     review_count: int
+
+
+class CompleteReviewRequest(BaseModel):
+    outcome: Literal["remembered", "partial", "forgot"]
+    recall: str = Field(min_length=1, max_length=4000, description="揭晓前的回忆作答，自评结果由学习者确认")
+
+
+class PracticeSubmitRequest(BaseModel):
+    command: str = Field(min_length=1, max_length=1000)
+    result: str = Field(min_length=20, max_length=4000)
+    checked_items: list[int] = Field(min_length=1, description="当日契约验收项，从 1 开始")
 
 
 # ==================== 入库 ====================

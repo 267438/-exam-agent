@@ -206,14 +206,14 @@ def main() -> int:
         original = llm_module.llm_service.chat_completion
         llm_module.llm_service.chat_completion = (  # type: ignore[method-assign]
             lambda messages, temperature=0.1, **_kwargs: (
-                '{"items": [{"question_index": 1, "judgement": "错误", "basis": "桩",'
-                ' "reason_type": "知识点不熟", "correct_conclusion": "A"}]}'
+                '{"items": [{"question_index": 3, "judgement": "错误", "basis": "桩",'
+                ' "reason_type": "知识点不熟", "correct_conclusion": "应设置终止保险"}]}'
             )
         )
         try:
             before_default = wq_repo.get_list(user_id="default")[1]
             graded = ai_learning_service.grade_quiz(
-                db, user_id=USER_A, day=1, answers=[{"question_index": 1, "answer": "Z"}]
+                db, user_id=USER_A, day=1, answers=[{"question_index": 1, "answer": "A"}, {"question_index": 2, "answer": "A"}, {"question_index": 3, "answer": "没有上限"}]
             )
             after_default = wq_repo.get_list(user_id="default")[1]
             after_a = wq_repo.get_list(user_id=USER_A)[1]

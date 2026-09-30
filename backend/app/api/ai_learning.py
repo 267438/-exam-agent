@@ -29,6 +29,8 @@ from app.schemas.ai_learning_schema import (
     AskRequest,
     AskResponse,
     CompleteReviewResponse,
+    CompleteReviewRequest,
+    PracticeSubmitRequest,
     DueReviewResponse,
     GeneratedDayResponse,
     GenerationActionResponse,
@@ -58,6 +60,7 @@ from app.services.generation_review_service import (
 from app.services.llm_service import llm_service
 from app.services.pre_generation import continue_day_generation_job, pregen_next_day
 from app.services.usage_service import usage_service
+from app.services.learning_grading import QuizAnswerError
 
 logger = logging.getLogger(__name__)
 
@@ -378,6 +381,8 @@ async def submit_quiz(
         raise HTTPException(status_code=404, detail=str(e)) from e
     except QuotaExceededError as e:
         raise HTTPException(status_code=429, detail=str(e)) from e
+    except QuizAnswerError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
     except Exception as e:  # noqa: BLE001
         logger.exception("小测判分失败: %s", e)
         raise HTTPException(status_code=502, detail="判分失败，请稍后重试")
@@ -404,17 +409,49 @@ async def due_reviews(
 @router.post("/review/{chunk_id}/complete", response_model=CompleteReviewResponse)
 async def complete_review(
     chunk_id: int,
+    request: CompleteReviewRequest,
     user: User = Depends(ensure_seeded),
     db: Session = Depends(get_db),
+    course_slug: str = Depends(course_slug_param),
 ) -> CompleteReviewResponse:
     """标记复习完成并推进间隔（薄弱点卡间隔上限 7 天）。
 
     只作用于**当前用户**的复习记录；他人的 chunk 无对应记录 → 404。
     """
-    result = ai_learning_service.complete_review(db, user_id=user.id, chunk_id=chunk_id)
+    if not request.recall.strip():
+        raise HTTPException(status_code=400, detail="请先填写回忆作答。")
+    try:
+        result = ai_learning_service.complete_review(
+            db, user_id=user.id, chunk_id=chunk_id,
+            outcome=request.outcome, course_slug=course_slug,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     if not result:
         raise HTTPException(status_code=404, detail="复习记录不存在")
     return CompleteReviewResponse(**result)
+
+
+@router.post("/practice/{day}")
+async def submit_practice(
+    request: PracticeSubmitRequest,
+    day: int = Path(ge=1, le=25),
+    user: User = Depends(ensure_seeded),
+    db: Session = Depends(get_db),
+    course_slug: str = Depends(course_slug_param),
+) -> dict:
+    """保存当前用户的实战自评证据，不执行代码，不改变小测门控。"""
+    try:
+        return ai_learning_service.submit_practice(
+            db, user.id, day, course_slug,
+            request.command, request.result, request.checked_items,
+        )
+    except DayLockedError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except GenerationError as exc:
+        raise _generation_http_error(exc) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 # ==================== 用户私有资料（方案 §7.3）====================

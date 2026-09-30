@@ -168,6 +168,8 @@ def reset_day(db, day: int) -> None:
 
 def main() -> int:
     db = SessionLocal()
+    from public_course_fixture import remove_public_days
+    remove_public_days(db, (5, 6, 25))
     repo = AiLearningRepository(db)
 
     db.query(AiLearningProgress).filter(AiLearningProgress.user_id == USER).delete(

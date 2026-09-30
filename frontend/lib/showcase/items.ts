@@ -141,7 +141,7 @@ export const SHOWCASE_ITEMS: ShowcaseItem[] = [
     sourceHeading: "大语言模型（LLM）基础概念",
     prompt: "大模型是在搜索答案吗？",
     reveal:
-      "不是。它读完海量文字后，学的是「接下来最可能说什么」——给一段话，生成最合理的续写。一个汉字约占一到两个 Token，上下文窗口是它一次能看到的最大长度。",
+      "不是。它读完海量文字后，学的是「接下来最可能说什么」——给一段话，生成最合理的续写。Token 数由分词器决定，上下文窗口是单次请求的预算上限。",
     alsoToday: ["什么是 AI Agent", "Prompt 基础"],
   },
   {
@@ -150,7 +150,7 @@ export const SHOWCASE_ITEMS: ShowcaseItem[] = [
     sourceHeading: "什么是 AI Agent",
     prompt: "大模型为什么查不了明天的天气？",
     reveal:
-      "它只能根据训练时读过的文字续写。Agent 给它配上工具：自己决定查什么、怎么查，看到结果再接着想，循环到任务完成——相当于给聪明实习生配上电脑和软件账号。",
+      "没有外部数据时，模型不能可靠回答实时天气。Agent 可以选择查询工具，依据结果继续行动；工具授权、预算与停止条件由程序控制。多轮对话本身不等于 Agent。",
     alsoToday: ["LLM 基础", "Prompt 基础"],
   },
   {
@@ -159,7 +159,7 @@ export const SHOWCASE_ITEMS: ShowcaseItem[] = [
     sourceHeading: "Token 与上下文窗口的工程含义",
     prompt: "Prompt 超长，模型报什么错？",
     reveal:
-      "输入加输出超过上下文窗口，有的模型直接报错拒绝，有的截断最早的内容。Token 还是计价单位：输入输出分别计费，输出通常贵三到四倍。",
+      "输入输出预算超窗可能被拒绝；裁剪和分块由应用明确处理。Token 数与费用按所用模型核对，不能假定自动挤出旧内容或固定倍率。",
     alsoToday: ["API 调用原理", "采样参数调优"],
   },
   {
@@ -168,16 +168,16 @@ export const SHOWCASE_ITEMS: ShowcaseItem[] = [
     sourceHeading: "Agent 架构全景 — 感知→推理→行动→记忆循环",
     prompt: "Agent 和大模型对话，差在哪一步？",
     reveal:
-      "差在自主循环。普通调用是一问一答；Agent 反复看任务、想怎么做、调工具、记结果，再决定下一步，直到完成。四个模块——感知、推理、行动、记忆——构成闭环。",
+      "差在行动路径是否由模型动态决定。Agent 在允许范围内选择工具、观察结果并调整下一步。普通调用也能多轮；程序仍须检查权限、任务预算和结果。",
     alsoToday: ["核心组件设计", "状态与终止条件"],
   },
   {
     courseSlug: "agent-learning",
     day: 4,
     sourceHeading: "Embedding — 文本的\"语义指纹\"",
-    prompt: "搜索为什么听不懂人话？",
+    prompt: "向量相似就能证明答案正确吗？",
     reveal:
-      "关键词匹配只看字面。Embedding 把一段文本变成一串数字——意思相近，指纹也相近。「怎么退货」和「退款流程」用词不同，向量距离却很近。语义匹配才懂人话。",
+      "不能。Embedding 为文本生成向量，帮助找到不同表述的相关材料，但否定和精确编号仍可能误排。要核对正文；Top-K 有结果不等于有答案证据，向量也不是隐私保障。",
     alsoToday: ["相似度与 ANN 索引", "向量库选型"],
   },
 ];

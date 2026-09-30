@@ -194,6 +194,9 @@ class AiLearningProgress(Base):
     # 是否已作答
     quiz_taken: Mapped[bool] = mapped_column(Boolean, default=False, comment="小测是否已作答")
 
+    # 学习者提交的命令、结果与验收项；仅为自评，不意味着服务器执行过代码。
+    practice_evidence: Mapped[dict | None] = mapped_column(JSON, nullable=True, comment="实战自评证据")
+
     # 来源文件名
     source_file: Mapped[str] = mapped_column(String(120), default="", comment="来源文件名")
 

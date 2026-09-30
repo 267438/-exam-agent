@@ -1,541 +1,185 @@
 # 大模型 Agent 学习路线 — 第 3 天
 
-> 日期：2026-08-31 | 面向 Java 工程师 | 每日投入约 60 分钟
-
----
+> 面向有 Java 后端经验的学习者 | JDK 21 | 建议约60分钟，可分多次完成
 
 ## 一、学习进度回顾
 
-**Day 2 小测成绩：2.5 / 3**（题1 正确，题2 选 D 应为 A，题3 基本正确但漏了 temperature）
+**前置检查**：先不看答案回忆上一讲的关键结论，再对照讲义。当前账号的小测、实战和回忆记录才是进度来源；没有运行证据时先运行前日 Mock。
 
-⚠️ **间隔预警**：距上次学习已隔 24 天（8月7日 → 8月31日），遗忘风险高。今天先用 10 分钟复习高遗忘风险知识点，再学新内容。
+**今日唯一核心产物**：用同一接口跑通只读 Agent 循环与步数/时间停止。必修按“原理—实现—失败边界”组织；面试问答和标为扩展的内容选读。
 
-**已掌握知识点：**
-- Day 1: LLM 基础概念 / Agent 核心概念 / Prompt Engineering 基础
-- Day 2: Token 与上下文窗口工程含义 / LLM API 调用原理 / 采样参数调优
-
-**今日主题**：间隔复习 + Agent 架构全景（感知→推理→行动→记忆循环）
-
----
-
-## 二、间隔复习（高遗忘风险知识点）
+## 二、间隔复习（先回忆再对照）
 
 ### 复习 1：Few-shot 示例选择策略（Day 1 内容）
 
-**核心要点回顾**（30 秒自测：能不看笔记说出这几条吗？）：
-
-- **数量**：3-5 个性价比最高，10+ 收益递减
-- **顺序**：LLM 有**近因效应**——排在最后的示例影响最大，应打乱顺序或把最相似的放最后
-- **选择**：示例要覆盖边界情况，而非只给典型 case
-- **工程实践**：用 Embedding 语义检索**动态选择** Few-shot 示例，而非固定示例
-- **Prompt 要纳入版本控制**，像管理代码一样管理
+先说出五例中的两个边界，再对照：示例数量/顺序没有通用最优值；固定测试集比较质量、成本与延迟；动态示例检索为扩展。
 
 ### 复习 2：上下文管理三策略（Day 2 内容）
 
-| 策略 | 机制 | Java 类比 | 适用场景 |
-|------|------|----------|---------|
-| 滑动窗口 | 保留最近 N 轮，丢弃最早 | `LinkedList` 固定容量 | 短对话 |
-| 摘要压缩 | 超阈值时 LLM 生成摘要替换历史 | 日志滚动压缩 | 长对话 |
-| 检索式记忆 | 全历史入向量库，按需检索 Top-K | `SELECT ... WHERE relevance > 0.7` | 跨会话长期记忆 |
+先列完整请求预算，再对照：裁剪、摘要、检索都有信息遗漏风险。保存历史不等于每次能检索到；系统约束和工具消息配对须保留。
 
-**最佳实践**：三者组合——最近 3 轮保留原文，更早的摘要压缩，跨会话的走检索。
+### 复习 3：错误分类与重试策略（Day 2 内容）
 
-### 复习 3：错误分类与重试策略（Day 2 内容，你上次的薄弱点）
-
-| HTTP 状态码 | 含义 | 是否重试 | 原因 |
-|------------|------|---------|------|
-| 429 | 限流 | ✅ 重试（退避） | 等一会就好 |
-| 500/502/503 | 服务端错误 | ✅ 重试 | 临时故障 |
-| 超时 | 网络慢 | ✅ 重试 | 可能成功 |
-| **400** | 请求格式错误 | ❌ **不重试** | 重试也没用 |
-| **401** | 认证失败 | ❌ **不重试** | 检查 API Key |
-
-**记住**：治本 = 减少请求量（队列限流 / 缓存 / 降级换模型）；治标 = 重试等待（不减少请求量，高峰期照样 429）。
-
----
+先区分限流与额度错误，再对照：临时限流可有界退避；额度/认证需要处理；超时可能结果不明。总截止时间涵盖重试，写动作重放还需幂等。
 
 ## 三、今日 3 个知识点（Day 3）
-
----
 
 ### 知识点 1：Agent 架构全景 — 感知→推理→行动→记忆循环
 
 #### 概念解释
 
-**通俗解释**：前两天你学了 Agent 的各个"零件"（LLM、Prompt、Token、API 调用），今天把它们组装成一台完整的"机器"。Agent 的运行就像人的工作方式：**看任务**（感知）→ **想一想怎么做**（推理）→ **动手做**（行动）→ **记住做了什么**（记忆）→ 再看结果决定下一步……循环往复直到完成。这就是 Agent 区别于普通 LLM 调用的本质——**自主循环**。
+**先看问题**：用户问“企业A存在吗？它有什么政策？”。模型可以提议“先查企业库”，但它执行不了你服务器上的查询函数——它只能返回文本。要完成任务，应用需要一个循环：把模型的请求翻译成真正的调用，把结果作为新的输入交回模型，直到模型给出最终回答或触发停止条件。这个循环就是本课要搭起来的最小 Agent。
 
-**专业定义**：Agent 架构由四个核心模块构成闭环：
+**通俗解释**：用模型决定允许范围内的下一步，程序执行工具，再把结果交回模型。
 
-```
-┌─────────────────────────────────────────────────┐
-│                 Agent 执行循环                    │
-│                                                  │
-│   ┌──────────┐    ┌──────────┐                  │
-│   │  感知     │───→│  推理     │                  │
-│   │ Perception│    │ Reasoning │                  │
-│   └──────────┘    └────┬─────┘                  │
-│        ↑               │                        │
-│        │          ┌────▼─────┐    ┌──────────┐   │
-│   ┌────┴─────┐    │  行动     │───→│  环境     │   │
-│   │  记忆     │←───│ Action    │    │ Environment│  │
-│   │ Memory    │    └──────────┘    └──────────┘   │
-│   └──────────┘         ↑                │         │
-│        ↑               └── 观察结果 ─────┘         │
-│        │                                         │
-│   ┌────┴─────┐                                   │
-│   │  终止判断  │  完成？→ 输出结果                  │
-│   │  Terminate│  超限？→ 强制停止                  │
-│   └──────────┘                                   │
-└─────────────────────────────────────────────────┘
-```
+**专业定义**：本课用感知、推理、行动、记忆四种职责解释循环，不是唯一标准架构。模型返回意图，执行层负责参数、身份、权限、预算和错误处理。普通对话可多轮，关键区别是行动路径是否由模型动态选择。
 
-- **感知（Perception）**：接收任务输入 + 环境反馈（工具返回结果、用户消息）
-- **推理（Reasoning）**：LLM 作为"大脑"，基于当前上下文决定下一步（Day 1-2 学的全部内容都在这里）
-- **行动（Action）**：执行 LLM 决策——调用工具、生成回复、请求用户澄清
-- **记忆（Memory）**：维护执行状态——对话历史（短期）、跨会话知识（长期）
-- **终止判断（Termination）**：判断任务完成、达到最大步数、或触发安全熔断
+**一圈循环经过哪些环节**：感知——接收用户输入或上一步工具的观察；推理——模型读取全部消息，产生下一步：要么最终回答，要么一个工具调用请求；行动——程序解析请求，校验后执行真实工具；记忆——把 assistant 的调用消息和 tool 的结果消息按配对追加进消息列表，供下一圈使用。四者缺一：没有配对记忆，模型看不到自己上一步的观察，会重复请求同一工具；没有行动层的校验，模型请求什么就执行什么，权限形同虚设。
 
-**Java 类比**：这就是一个**事件驱动的状态机**：
-
-```java
-// Agent 循环 ≈ 状态机 + 事件循环
-while (state != TERMINAL) {
-    Event event = perceive();           // 感知
-    Action action = reason(event);      // 推理
-    Observation obs = execute(action);  // 行动
-    memory.update(obs);                 // 记忆
-    state = evaluateState();            // 终止判断
-}
-```
+**Java 类比**：接口把决定与执行分开。Mock 可以替换模型，检查工程逻辑；模型的任务质量要另用评估集测。
 
 #### Java 工程中的应用场景
 
-1. **智能工单处理系统**：工单进入 → Agent 感知工单内容 → 推理判断需要查哪些数据 → 行动调用业务 API → 记忆已获取的信息 → 判断是否足以解决 → 循环或输出方案。
-2. **数据分析助手**：用户提问 → Agent 推理需要什么数据 → 调用 SQL 工具查询 → 观察数据 → 决定是否需要更多维度 → 生成分析报告。
+**完整案例：一次工具调用的完整轨迹**。沿用 `LearningWorkbench` 的 `LlmClient` 和 `ToolExecutor`，只开放 `lookupEnterprise` 只读工具。以下为 `PracticeLab day3` 的成功轨迹：
 
-```java
-// 完整的 Agent 架构骨架（接口设计）
-public interface Agent {
-    AgentResult run(TaskInput input);
-}
+| 序号 | 消息 | 说明 |
+|---|---|---|
+| 1 | user：企业A存在吗？有什么政策？ | 任务开始 |
+| 2 | assistant：请求调用 `lookupEnterprise`，id=call-1，参数企业标识A | 模型只提出调用，此时查询次数为0 |
+| 3 | 程序校验：工具在白名单、参数合法，执行查询 | 执行层工作，模型不接触数据库 |
+| 4 | tool：`tool_call_id=call-1`，结果“存在，政策P1” | 结果必须与请求按 id 配对 |
+| 5 | assistant：企业A存在，依据政策P1…… | 模型看到观察后生成最终回答 |
 
-public class LoopAgent implements Agent {
-    private final LlmClient llm;                 // 推理引擎
-    private final ToolRegistry toolRegistry;     // 行动：工具注册表
-    private final AgentMemory memory;            // 记忆
-    private final TerminationPolicy termination; // 终止策略
-    private final PerceptionLayer perception;    // 感知层
+配对规则是轨迹的骨架：第4步的 `tool_call_id` 必须等于第2步请求里的 `id`，顺序不能颠倒，两条消息都要留在消息列表里发给下一次模型请求。未知工具返回受控错误；这个错误也作为观察交回模型，让循环继续，而不是让程序崩溃。
 
-    @Override
-    public AgentResult run(TaskInput input) {
-        memory.initialize(input);  // 感知：初始化上下文
+**错误案例与修正**：轨迹走到第3步时若程序直接丢弃 tool 消息、只把用户原话再发一次，模型看不到查询结果，多半再次请求同一工具——循环空转直到步数上限。修正不是“换更好的模型”，而是把每次调用与观察完整入列；这正是“记忆”环节的职责。
 
-        while (!termination.shouldStop(memory)) {
-            // 1. 感知：组装当前上下文
-            LlmRequest request = perception.buildRequest(memory);
+今天不接真实 SDK，不持久化状态，也不运行模型生成的任意代码。生产身份必须来自认证层，不能接受模型参数里的 user_id。
 
-            // 2. 推理：LLM 决策下一步
-            LlmResponse decision = llm.chat(request);
+**先独立尝试**：用户改问“企业Z存在吗？”（Z 不在库中）。先按上表写出你预测的五步轨迹，再运行对照，注意第4步和第5步的区别。
 
-            // 3. 终止判断：LLM 认为任务完成？
-            if (decision.isTaskComplete()) {
-                return AgentResult.success(decision.getFinalAnswer());
-            }
+**尝试后核对**：第4步 tool 结果是“不存在”；第5步模型应基于这一观察回答“没有找到企业Z”，而不是编造政策。若它仍然给出政策内容，那是模型质量问题，需要程序侧的答案校验兜底——循环只保证观察送达，不保证回答正确。
 
-            // 4. 行动：执行工具调用
-            if (decision.hasToolCall()) {
-                ToolResult result = executeTool(decision.getToolCall());
-                // 5. 记忆：记录观察结果
-                memory.addObservation(decision, result);
-            }
-        }
-        // 终止策略触发（最大步数/超时/循环检测）
-        return AgentResult.incomplete(termination.getStopReason());
-    }
+#### 常见面试题（选读）
 
-    private ToolResult executeTool(ToolCall call) {
-        Tool tool = toolRegistry.get(call.name());
-        if (tool == null) {
-            return ToolResult.error("工具不存在: " + call.name());
-        }
-        try {
-            return tool.execute(call.arguments());
-        } catch (Exception e) {
-            return ToolResult.error("工具执行失败: " + e.getMessage());
-        }
-    }
-}
-```
+> **Q：结构化工具调用等于得到执行授权吗？**
 
-#### 常见面试题
-
-> **Q：Agent 架构中，"推理"和"行动"为什么必须分离（而不是让 LLM 直接执行）？这种分离带来了哪些工程价值？**
-
-**参考答案**：
-
-**分离的核心原因：LLM 只能"说"，不能"做"。**
-
-LLM 的输出本质是文本（或结构化的 JSON），它没有能力直接执行数据库查询、调用 API、操作文件系统。必须有一个"执行层"把 LLM 的**意图**转化为**实际操作**。这个分离带来了四个工程价值：
-
-1. **安全性**：LLM 的输出在执行前可以被拦截校验。执行层可以做 Schema 验证、权限检查、危险操作拦截——LLM 说什么是一回事，系统做什么由工程代码决定。这就像 `@PreAuthorize` 注解——权限校验在方法执行前完成，不信任调用方的自觉。
-
-2. **可控性**：工具的执行逻辑、超时、重试、幂等性都在 Java 侧掌控。LLM 决策错误（幻觉工具调用），执行层可以拒绝并反馈"该工具不存在"，Agent 还能继续循环纠正。
-
-3. **可测试性**：推理和行动分离后，可以独立测试——LLM 的决策质量用评估集测试，工具的执行正确性用单元测试。混合在一起就没法测了。
-
-4. **可替换性**：LLM 换模型（GPT-4 → DeepSeek）、工具换实现（MySQL → OceanBase），互不影响。这就是面向接口编程的价值——`LlmClient` 和 `Tool` 都是接口，实现可插拔。
-
-**一句话总结**：推理是"大脑"，行动是"手脚"——大脑会犯错，手脚要有"脊髓反射"级别的保护机制。
-
----
+不等于。结构正确只是入参门槛，权限、资源属主、审批和幂等由执行层检查。
 
 ### 知识点 2：Agent 核心组件的 Java 工程设计
 
 #### 概念解释
 
-**通俗解释**：知道了 Agent 的循环架构，现在要深入每个组件的内部设计。就像你熟悉了 Spring 的 IoC 容器和 Bean 生命周期后，还要知道 `@Autowired`、`BeanPostProcessor`、`@Configuration` 各自怎么用。Agent 的四个组件——**LLM 客户端、工具注册表、记忆存储、终止策略**——每一个都值得用 Java 工程师的视角仔细设计。
+**先看问题**：知识点 1 的循环骨架若全部写进一个 `run` 方法：模型调用、工具查找、参数校验、错误处理挤在一起，加第二个工具时就要改主循环。拆成小组件、各自可独立测试，循环才能稳定扩展。
 
-**专业定义**：Agent 核心组件的职责边界：
+**通俗解释**：先用一个简单注册表和一个清晰工具，避免一开始搭复杂框架。
 
-| 组件 | 职责 | 关键设计点 |
-|------|------|-----------|
-| LlmClient | 封装模型调用 | 重试/超时/流式/参数路由（Day 2 已学） |
-| ToolRegistry | 工具注册与发现 | 工具定义（Schema）、动态注册、描述管理 |
-| AgentMemory | 状态维护 | 消息历史、Token 管理、压缩策略 |
-| TerminationPolicy | 循环控制 | 最大步数、超时、循环检测、完成判断 |
+**专业定义**：LlmClient 封装模型适配；ToolExecutor 校验并执行调用；消息列表保留状态；预算策略限制循环。每个组件用 Mock 独立检查，主循环组合这些能力。
 
-**重点讲 ToolRegistry**——这是 Agent 最有"Java 味"的组件：
+**一次交接怎样发生**：模型返回调用请求后，先由工具注册表按名称查找——注册表是“名称到工具实现”的映射，模型不在注册表里的名字一律视为未知工具；命中后执行器做参数校验，再调用真实实现；任何一步失败都产生结构化错误（如未知工具、参数非法），作为 tool 消息交回模型，而不是抛异常打断循环。错误路由因此有两条铁律：错误可观察、循环不崩溃。
 
-工具对 LLM 来说是"一段描述 + 一个可调用的函数"。LLM 只看到描述（JSON Schema），Java 侧负责真正执行。这就像 Swagger/OpenAPI——文档给调用方看，实现由服务端做。
-
-```json
-// LLM 看到的工具定义（进入 Prompt 的部分）
-{
-  "name": "query_enterprise_score",
-  "description": "查询指定企业的信用评分。输入统一社会信用代码，返回评分和等级。",
-  "parameters": {
-    "type": "object",
-    "properties": {
-      "credit_code": {
-        "type": "string",
-        "description": "统一社会信用代码，18位"
-      }
-    },
-    "required": ["credit_code"]
-  }
-}
-```
-
-**工具描述的黄金法则**：描述写给 LLM 看，要像写给一个"聪明但完全不了解你系统的新同事"——清晰说明功能、输入输出、边界条件、什么情况该用/不该用。
+**Java 类比**：工具契约像一个业务接口：说明用途、参数、结果和边界，而非只给方法名。可运行样例只传工具集合是 Mock 简化；真实协议还要工具 Schema。
 
 #### Java 工程中的应用场景
 
-1. **企业数据查询 Agent**：把公司内部 API（企业信用查询、专利检索、工商信息）包装成工具，注册给 Agent。
-2. **运维 Agent**：日志查询、服务重启、配置修改等操作各自封装为工具，按风险等级分级（读操作自动执行，写操作需人工审批——这是 Day 19 Human-in-the-Loop 的伏笔）。
+**完整案例：注册表处理三个请求**。注册表只登记 `lookupEnterprise`（输入企业标识，返回是否存在与基本信息）。以下三个固定请求展示全部三条路径：
 
-```java
-// 工具抽象与注册表的 Java 实现
-public interface Tool {
-    String getName();
-    String getDescription();
-    Map<String, Object> getParameterSchema();   // JSON Schema
-    ToolResult execute(Map<String, Object> arguments);
-    ToolRiskLevel getRiskLevel();               // READ / WRITE / DANGEROUS
-}
+| 请求 | 注册表/校验结果 | 执行次数 | 交回模型的内容 |
+|---|---|---|---|
+| `lookupEnterprise("A")` | 白名单命中，参数合法 | 1 | 查询结果“存在” |
+| `lookupCustomer("A")` | 名称不在注册表 | 0 | 受控错误：未知工具 |
+| `lookupEnterprise(null)` | 命中但参数缺失 | 0 | 受控错误：参数非法 |
 
-// 用注解 + 反射实现声明式工具定义（模拟 Spring 的思路）
-@Retention(RetentionPolicy.RUNTIME)
-@Target(ElementType.TYPE)
-public @interface AgentTool {
-    String name();
-    String description();
-    ToolRiskLevel riskLevel() default ToolRiskLevel.READ;
-}
+三条路径的执行次数都数得清：只有第一条真正进入工具代码。受控错误与正常结果一样是 `role=tool` 的消息，配对 id 后交回模型——模型看到“未知工具”的观察，可以改用允许的工具或向用户澄清。
 
-@AgentTool(
-    name = "query_enterprise_score",
-    description = "查询指定企业的信用评分。输入统一社会信用代码，返回评分和等级。",
-    riskLevel = ToolRiskLevel.READ
-)
-public class EnterpriseScoreTool implements Tool {
+**错误案例与修正**：初学者常把未知工具写成抛异常，让整个任务以 call_error 终止。对比之下，受控错误保留了“模型修正路线”的机会：它看到错误观察后可能改调 `lookupEnterprise`，任务还能完成。何时该失败、何时该交回模型由任务决定；但默认路径是先交回，让预算组件决定何时真正停止。
 
-    private final ScoreService scoreService;  // 依赖注入，可 mock 测试
+给查询工具定义输入企业标识和返回字段，禁止写动作。注解/反射注册、动态挂载和复杂路由是扩展；增加工具数量没有统一的最佳值或失效阈值。逐步增加工具，用固定任务记录误调用、成功率、Token和延迟，再决定是否分组。
 
-    public EnterpriseScoreTool(ScoreService scoreService) {
-        this.scoreService = scoreService;
-    }
+**先独立尝试**：给注册表增加第二个只读工具 `searchPolicy(enterpriseId, keyword)`。先写出“模型把 searchPolicy 的参数发给了 lookupEnterprise”这类误调用在哪个组件、以什么错误暴露；再预测如何用固定任务测量两个工具之间的误调用率。
 
-    @Override
-    public ToolResult execute(Map<String, Object> arguments) {
-        String creditCode = (String) arguments.get("credit_code");
-        // 输入校验——不信任 LLM 给的参数！
-        if (creditCode == null || !creditCode.matches("[0-9A-HJ-NPQRTUWXY]{18}")) {
-            return ToolResult.error("统一社会信用代码格式不正确，需18位");
-        }
-        Score score = scoreService.query(creditCode);
-        if (score == null) {
-            return ToolResult.error("未找到该企业评分记录");
-        }
-        return ToolResult.success(Map.of(
-            "score", score.getValue(),
-            "level", score.getLevel()
-        ));
-    }
-}
+**尝试后核对**：误调用在执行器暴露——名称命中另一个工具但参数结构对不上，得到“参数非法”而非静默错误执行；测量方法是把固定任务各跑若干次，记录调用名与期望名的对照计数。工具描述写得越清楚（用途、边界、反例），误调用越少，这正是 Day 3 小测第 1 题的考点。
 
-public class ToolRegistry {
-    private final Map<String, Tool> tools = new ConcurrentHashMap<>();
+#### 常见面试题（选读）
 
-    public void register(Tool tool) {
-        tools.put(tool.getName(), tool);
-    }
+> **Q：四十个工具常选错该如何排查？**
 
-    // 生成给 LLM 看的工具清单（注入 Prompt）
-    public String serializeToolsForPrompt() {
-        return tools.values().stream()
-            .map(tool -> String.format("""
-                工具名: %s
-                描述: %s
-                参数: %s
-                风险等级: %s
-                """,
-                tool.getName(), tool.getDescription(),
-                toJson(tool.getParameterSchema()), tool.getRiskLevel()))
-            .collect(Collectors.joining("\n"));
-    }
-
-    public ToolResult execute(String toolName, Map<String, Object> args) {
-        Tool tool = tools.get(toolName);
-        if (tool == null) {
-            return ToolResult.error("工具不存在: " + toolName + "，可用工具: " + tools.keySet());
-        }
-        // 风险等级检查（写操作在这里可以插入审批逻辑）
-        return tool.execute(args);
-    }
-}
-```
-
-#### 常见面试题
-
-> **Q：Agent 的工具数量是不是越多越好？工具数量增加会带来什么问题？如何优化？**
-
-**参考答案**：
-
-**工具不是越多越好，数量增加会带来三个问题：**
-
-1. **决策准确率下降**：LLM 需要从 N 个工具中选一个，工具越多选择越难。研究表明工具超过 20-30 个后，选错工具的概率显著上升。这就像一个 `Map` 里塞了一百个 key，查询是 O(1) 但"人"找起来是 O(N)——LLM 的注意力同样会分散。
-
-2. **上下文 Token 膨胀**：每个工具的描述都要注入 Prompt。10 个工具约 1000-2000 Token，50 个工具可能 8000+ Token——直接挤占可用上下文，且增加成本。
-
-3. **工具描述冲突**：多个工具功能相近（如 `search_patent` vs `query_patent_info`），LLM 容易混淆或重复调用。
-
-**优化策略：**
-
-- **工具分组 + 动态挂载**：按场景把工具分组（查询组/分析组/操作组），根据任务类型只挂载相关组。类似微服务按域拆分——用户域的服务不需要知道订单域的接口。
-- **两级路由**：先用小模型或规则做粗分类，决定启用哪组工具，再用大模型在小组内精细决策。
-- **工具描述精写**：宁可花时间打磨描述（明确边界、给出反例），也不要堆数量。
-- **废弃工具及时下线**：像清理 dead code 一样清理不再使用的工具定义。
-
-**经验值**：单个 Agent 的活跃工具数控制在 **10-15 个以内**效果最好，超过 20 个就该考虑分组路由或拆分为多个专家 Agent（多 Agent 架构的伏笔，Day 20 见）。
-
----
+先检查描述与输入边界，再比较分组或路由的任务效果。不能只根据数量宣布一定要多 Agent，也不能把多一次路由的成本忽略。
 
 ### 知识点 3：Agent 状态管理与终止条件设计
 
 #### 概念解释
 
-**通俗解释**：Agent 循环最容易被忽视但最致命的两个问题：**状态怎么管**（Agent 执行到一半挂了怎么办）和**什么时候停**（怎么防止 Agent 陷入死循环烧钱）。前者关系到可靠性，后者关系到成本和安全。你在 Day 1 小测题 3 已经发现了死循环问题——今天系统地解决它。
+**先看问题**：循环跑起来了，新的失败也来了：模型不肯结束——每一步都说“我再查一次”；工具卡住——一次查询阻塞很久不返回；用户等不及点了取消。模型自己没有义务替你停下来，终止条件全靠程序设计。
 
-**专业定义**：
+**通俗解释**：模型说完成了还需核对；模型不结束时程序必须能停止等待。
 
-**Agent 状态管理**：
-- **无状态 Agent**：每次请求独立，状态由调用方（前端/上游服务）维护并在请求时传入。类似 HTTP 的无状态设计 + JWT。
-- **有状态 Agent**：Agent 服务端维护会话状态，支持断点恢复。类似 HttpSession + 服务端 Session。
-- **检查点（Checkpoint）**：定期持久化 Agent 状态（对话历史 + 执行进度），崩溃后可从最近检查点恢复。类似数据库 WAL 或游戏存档。
+**专业定义**：步数上限、任务截止时间、成本预算及可选循环检测互补。相同只读工具连续执行可能合法，循环判断须结合参数和观察结果。任务完成声明不等于业务验收，能用确定断言核对的结果优先程序校验。
 
-**终止条件（Termination Conditions）**——一个健壮的 Agent 至少要有四道停止保险：
+**五个终态分别怎样到达**：`run(..., maxSteps, maxDuration)` 的返回值把停止原因说清楚。
 
-| 终止条件 | 触发时机 | Java 类比 |
-|---------|---------|----------|
-| 任务完成 | LLM 输出"最终答案"标志 | 正常 return |
-| 最大步数 | 迭代超过 N 次（通常 10-20） | `for (i < MAX)` 循环上限 |
-| 超时 | 总耗时超过阈值 | `Future.get(timeout)` |
-| 循环检测 | 连续 M 次执行相同工具+相同参数 | 死锁检测 / `while(true)` 检测 |
+| 终态 | 触发路径 | 可观察表现 |
+|---|---|---|
+| completed | 模型给出回答且业务断言通过 | 轨迹完整，配对齐全 |
+| max_steps | 第 maxSteps 步结束后模型仍请求工具 | 步数计数器达到上限，未完成 |
+| deadline | 任务耗时达到 maxDuration | 时钟触发，等待中的调用被请求取消 |
+| cancelled | 外部调用取消 | 循环在最近的检查点响应退出 |
+| call_error | 模型或工具抛出未约定异常 | 异常被捕获并转为终态 |
 
-```java
-// 终止策略的 Java 实现
-public class CompositeTerminationPolicy implements TerminationPolicy {
-    private final int maxSteps;
-    private final Duration maxDuration;
-    private final int maxRepeatedActions;
-    private final Map<String, Integer> recentActionCounts = new HashMap<>();
-    private Instant startTime;
+同一任务只会有一个终态：先触发哪个停止条件，返回值就是哪个。四种保护彼此独立、同时生效，删掉任何一个都会留下对应的失控路径。
 
-    @Override
-    public boolean shouldStop(AgentMemory memory) {
-        // 保险1：最大步数
-        if (memory.getStepCount() >= maxSteps) {
-            return true;  // stopReason = MAX_STEPS_EXCEEDED
-        }
-        // 保险2：超时
-        if (Duration.between(startTime, Instant.now()).compareTo(maxDuration) > 0) {
-            return true;  // stopReason = TIMEOUT
-        }
-        // 保险3：循环检测（最近3步是否在重复同一动作）
-        if (isRepeating(memory.getLastActions(3))) {
-            return true;  // stopReason = LOOP_DETECTED
-        }
-        return false;
-    }
+**成本预算与循环检测怎样参与**：终态表覆盖步数与时间，专业定义里的四种保护还有两条在表外独立生效。成本预算按任务累计 Token 或金额，超出即停止并返回失败原因——例如限定只读任务累计 50000 Token，模型每步消耗约 2000 且步步合法，25 步后步数上限没到、时间也没超，成本预算先触发停止。循环检测同样不能只看表面：连续调用同一只读工具可能是合法的翻页查询，须结合参数与观察结果——相同工具、相同参数、观察也没变，才标记疑似循环，先在轨迹里记录判断依据，再决定降低重试频率还是提前终止，避免误伤正常任务。
 
-    private boolean isRepeating(List<Action> actions) {
-        if (actions.size() < 3) return false;
-        Action first = actions.get(0);
-        return actions.stream().allMatch(a ->
-            a.getToolName().equals(first.getToolName()) &&
-            a.getArguments().equals(first.getArguments())
-        );
-    }
-}
-```
+**Java 类比**：单调时钟计时，Future.get 等待剩余预算；模型与工具共用同一个截止时间。只在 while 顶部检查时间，拦不住正在阻塞的调用。
 
 #### Java 工程中的应用场景
 
-1. **长任务 Agent 的断点恢复**：企业尽调 Agent 要跑 30 分钟查几十个数据源，中途服务重启，恢复后从检查点继续而非从头开始。
-2. **成本控制**：每个 Agent 任务设 Token 预算上限，超预算强制终止并报告已完成部分。
+**完整案例：三种停止各自触发一次**。`PracticeLab day3` 的固定场景：模型 Mock 持续请求工具、工具 Mock 阻塞1000毫秒、外部在特定时刻请求取消。
 
-```java
-// 带检查点持久化的 Agent
-public class CheckpointableAgent implements Agent {
-    private final AgentStateStore stateStore;  // Redis / DB / 文件
+| 场景 | 配置 | 实际轨迹 | 终态 |
+|---|---|---|---|
+| 步数耗尽 | maxSteps=3，模型每步都调工具 | 第1、2、3步各执行一次工具，第3步后仍要调用 | max_steps |
+| 截止时间 | maxDuration=100毫秒，工具阻塞1000毫秒 | 第100毫秒触发截止，阻塞等待被中断 | deadline |
+| 外部取消 | 用户在第50毫秒取消 | 第50毫秒后最近的检查点退出 | cancelled |
 
-    @Override
-    public AgentResult run(TaskInput input) {
-        String sessionId = input.getSessionId();
+**关键细节：阻塞中的调用怎样被打断**。若时间检查只写在 `while` 循环顶部，而工具正在阻塞1000毫秒，循环体要等工具返回后才会再看到检查——截止时间形同虚设。修正是用可中断等待：把每次模型/工具调用包在 `Future.get`（参数为剩余预算）里，预算耗尽立即抛超时并请求取消。这就是“只在 while 顶部检查时间不够”的准确含义。取消只请求中断，不能停止不响应中断的外部工具或撤销动作；生产还需客户端自身超时/取消与隔离机制。
 
-        // 尝试从检查点恢复（断点续跑）
-        AgentState state = stateStore.load(sessionId);
-        if (state == null) {
-            state = AgentState.init(input);
-        }
+**错误案例与修正**：常见反应用是“任务总在 max_steps 停止，把上限删了吧”。正确做法是打开轨迹：五步任务配三步上限是预算不足，调上限；模型重复调用同一工具是循环模式，查参数与观察是否真的没变化；工具慢是截止时间问题，调预算或换实现。依据轨迹区分步数不足、截止时间耗尽或误判循环，修改对应限制，并保留总体预算和失败返回。
 
-        try {
-            while (!termination.shouldStop(state)) {
-                Action action = reason(state);
-                Observation obs = execute(action);
-                state.update(action, obs);
+检查点是扩展：execute 成功后、save 前崩溃可能重做动作，持久化状态不保证恰好一次执行。写工具需幂等记录，敏感动作先审批，不能等到后面的专门讲次才保护。Day 13 会把这里的“任务状态”扩展为分层状态与检查点。
 
-                // 每步保存检查点
-                stateStore.save(sessionId, state);
-            }
-            return buildResult(state);
-        } catch (Exception e) {
-            // 崩溃时状态已在 stateStore，下次可恢复
-            throw new AgentCrashedException(sessionId, e);
-        }
-    }
-}
-```
+**先独立尝试**：构造需要五步的只读任务（两次企业查询加三次政策检索）。先用三步上限复现 max_steps，再依据轨迹写出新的预算值，说明为什么五步上限配同样截止时间仍可能失败。
 
-#### 常见面试题
+**尝试后核对**：三步上限下终态 max_steps、轨迹只完成三步；调到五步后能 completed 的前提是每步都不超时——若工具阻塞1000毫秒而截止时间只有100毫秒，步数再足也会以 deadline 停止。两类保护不可互相替代，这正是练习要求“保留截止时间”的原因。
 
-> **Q：如何判断 Agent "任务完成"？让 LLM 自己说"我做完了"可靠吗？有哪些增强手段？**
+#### 常见面试题（选读）
 
-**参考答案**：
+> **Q：发现终止过早能直接删除所有上限吗？**
 
-**让 LLM 自行声明"完成"是基础方案，但不够可靠**——LLM 可能：
-- 过早宣布完成（任务实际没做完，它"以为"做完了）
-- 忘了宣布完成（结果已产出但继续空转）
-- 在错误的前提上宣布完成（基于幻觉数据得出结论）
+不能。依据轨迹区分步数不足、截止时间耗尽或误判循环，修改对应限制，并保留总体预算和失败返回。
 
-**增强手段（按工程成本递增）：**
+## 四、动手练习（核心编码30分钟 + 测试复盘10分钟）
 
-1. **结构化完成标志**：不靠自由文本判断，要求 LLM 输出固定格式（如 JSON 中的 `"task_complete": true` + `"final_answer": "..."`），工程代码解析判断。把"模糊的自然语言"变成"确定的结构化字段"。
+### 练习目标：用同一接口跑通只读 Agent 循环与步数/时间停止
 
-2. **验收条件前置**：任务开始前就让 LLM（或人工）定义"完成的验收标准"（Acceptance Criteria），完成时用第二个 Prompt 让 LLM 对照标准逐条自查。这借鉴了 TDD 思想——先写断言再执行。
+先按 [可运行练习包](../examples/agent-learning/README.md) 编译，再运行 `java -cp "$env:TEMP/agent-learning-classes" PracticeLab day3`。固定输入、期望标签与迁移任务见 [练习数据](../examples/agent-learning/practice-data.md)。
 
-3. **确定性校验**：对可验证的结果用代码校验。比如任务是"查询 A、B、C 三家企业的评分"，完成后用代码检查结果里是否包含三家企业——**能用 if 判断的绝不劳烦 LLM**。
-
-4. **独立验证者（Verifier 模式）**：用另一个独立的 LLM 调用来审查结果（新会话、无上下文污染），判断任务是否真正完成。这是多 Agent 架构中"评估器-执行器"分离的雏形。
-
-**工程实践组合**：结构化完成标志（必选）+ 确定性校验（能测则测）+ 验收条件前置（复杂任务）+ 独立验证者（高风险任务）。
-
----
-
-## 四、动手练习（20-40 分钟）
-
-### 练习目标：实现一个最小可运行的 Agent 骨架
-
-把今天学的架构组装起来，实现一个能跑通完整循环的 Agent。不需要真的调 LLM API——**用 Mock LLM 模拟决策**，聚焦架构本身（就像用 Mockito 测试 Service 层不需要真数据库）。
-
-**任务（30 分钟）：实现 LoopAgent 完整骨架**
-
-```java
-// 你需要实现以下组件，让 main 跑通并看到完整循环日志
-
-// 1. MockLlmClient：模拟 LLM 决策（按预设脚本返回）
-public class MockLlmClient implements LlmClient {
-    private final Queue<LlmResponse> script = new LinkedList<>();
-
-    public MockLlmClient() {
-        // 预设决策序列：
-        // 第1步：调用工具 query_database({"sql": "SELECT ..."})
-        // 第2步：调用工具 query_database({"sql": "SELECT ... WHERE ..."})
-        // 第3步：宣布任务完成，输出最终答案
-    }
-
-    @Override
-    public LlmResponse chat(LlmRequest request) {
-        // TODO: 按顺序弹出预设决策
-        return null;
-    }
-}
-
-// 2. 实现 ToolRegistry + 一个模拟工具
-public class MockDatabaseTool implements Tool {
-    @Override
-    public ToolResult execute(Map<String, Object> arguments) {
-        // 模拟返回查询结果
-        return ToolResult.success(Map.of("rows", 42, "data", "..."));
-    }
-}
-
-// 3. 实现 CompositeTerminationPolicy（四道保险）
-// 4. 实现 LoopAgent 主循环（含每步日志输出）
-
-// 验收 main：
-public class Main {
-    public static void main(String[] args) {
-        var agent = new LoopAgent(mockLlm, toolRegistry, memory, terminationPolicy);
-        AgentResult result = agent.run(TaskInput.of("统计本月新增企业数量"));
-
-        // 期望输出：
-        // [Step 1] 推理: 需要查询数据库 → 行动: query_database(...)
-        // [Step 2] 推理: 需要细化条件 → 行动: query_database(...)
-        // [Step 3] 推理: 数据已足够，任务完成
-        // [Result] 本月新增企业 42 家
-        System.out.println(result);
-    }
-}
-```
-
-**进阶挑战（10 分钟，选做）**：
-- 给 MockLlmClient 加一个"死循环脚本"（连续 3 次返回相同工具调用），验证你的循环检测保险能否正确触发终止。
+先看成功、未知工具与步数停止轨迹，再运行模型和工具超时。构造一个需要五步的只读任务，用三步上限复现未完成，再保留时间预算并合理调整步数。
 
 #### 练习验收标准
 
-- [ ] main 方法跑通，能看到 [Step 1/2/3] 的循环日志
-- [ ] 四道终止保险中至少实现三道（最大步数/超时/循环检测）
-- [ ] 工具执行有 try-catch 保护，工具失败不导致 Agent 崩溃
-- [ ] （选做）死循环脚本能被循环检测正确拦截
+- [ ] 成功轨迹保留调用 ID、参数、结果，未知工具返回受控错误
+- [ ] 步数耗尽与模型/工具超时分别停止，说明取消不能撤销外部副作用
 
----
+保存命令、退出码、输入ID、实际结果与尚未验证的边界，并填写实战自评。服务器不执行代码；运行已完成的样例不等于独立实现，记录自己修改的函数和失败再修复过程。迁移练习不计入三题小测，不自动解锁下一讲。
+
+节奏参考：主动回忆5分钟、核心讲解15分钟、编码30分钟、复盘10分钟。遇到环境/编码问题可分次完成。
 
 ## 五、小测验（3 题）
 
 ### 题目 1
 
-你的 Agent 有 40 个工具，发现 LLM 经常选错工具或调用不相关的工具。以下哪个方案**不能**有效改善这个问题？
+你的 Agent 有 40 个工具，发现 LLM 经常选错工具或调用不相关的工具。哪个方案**没有从工具契约或路由层减少选择歧义**？
 
 A. 把工具按业务域分组，根据任务类型只挂载相关组
 B. 重新打磨每个工具的 description，明确使用边界和反例
@@ -553,68 +197,33 @@ D. 让 LLM 自己记住之前的进度（依靠模型的长上下文能力）
 
 ### 题目 3
 
-以下是一个 Agent 的终止策略配置。在实际运行中，该 Agent 执行一个复杂任务时经常"没做完就被停"。最可能的原因是什么？
+以下是一个 Agent 的终止策略配置示意（不是现成 SDK；本课循环尚未实现重复检测）。日志显示正常任务需要 5 步，且合法地连续调用同一只读工具两次；示意策略把“连续同名调用达到2次”视为循环。请说明哪两项可能过早终止，怎样依据轨迹修复（不能取消所有上限）。
 
 ```java
-TerminationPolicy policy = CompositeTerminationPolicy.builder()
-    .maxSteps(3)                    // ← 注意这里
-    .maxDuration(Duration.ofMinutes(10))
-    .maxRepeatedActions(2)          // ← 注意这里
-    .build();
+record TerminationConfig(int maxSteps, Duration maxDuration,
+                         int maxRepeatedActions) {}
+TerminationConfig policy = new TerminationConfig(3, Duration.ofMinutes(10), 2);
 ```
 
 ---
 
 ## 六、学习策略说明
 
-请回答以上 3 道小测题（可以直接回复选项 + 简要理由）。
+- **3题全对**：本次基础小测通过，可以进入下一讲；小测通过不等于实战完成。
+- **未全对**：留在今天。错题从明天起出现在待办；进入下一讲时，开头列出还没稳住的题。
 
-- **3 题全对**：Agent 架构已掌握，下次进入 RAG 阶段（Day 4：Embedding 与向量检索基础）
-- **未全对**：留在今天。错题从明天起出现在待办。进入下一天时，讲义开头会列出还没稳住的题。
-
----
+实战与隔天回忆分别检查，不因为自评而更改满分推进规则。今天的扩展内容可在完成核心产物后再学。
 
 ## 七、学习进度记录
 
-```
+```text
 【学习进度记录】
 当前天数：Day 3 / 25
-今日日期：2026-08-31
-学习主题：间隔复习 + Agent 架构全景（感知→推理→行动→记忆循环）
-掌握状态：待评估（取决于小测成绩）
-间隔说明：距上次学习隔了24天，已完成 Day1-2 高遗忘知识点复习
-
-已学知识点：
-- [x] Day 1: LLM 基础概念（Token / 上下文窗口 / 温度 / 自注意力 / 涌现能力）
-- [x] Day 1: Agent 核心概念（感知→推理→行动→记忆循环 / 与工作流引擎对比）
-- [x] Day 1: Prompt Engineering（Zero-shot / Few-shot / CoT / 示例选择策略）
-- [x] Day 2: Token 工程含义（Token 计费 / 上下文管理三策略）
-- [x] Day 2: LLM API 调用原理（流式 / 重试 / 错误分类 / 熔断降级）
-- [x] Day 2: 采样参数调优（temperature / top_p / 场景参数路由）
-- [x] Day 3: Agent 架构全景（四模块闭环 / 推理与行动分离的工程价值）
-- [x] Day 3: 核心组件设计（ToolRegistry / @AgentTool 注解 / 工具描述黄金法则 / 工具数量控制10-15个）
-- [x] Day 3: 状态管理与终止条件（检查点恢复 / 四道终止保险 / 任务完成判断增强手段）
-
-薄弱点记录：
-- Day 2 题2（错误）：重试是"治标"不是"治本"——重试不减少请求量，队列限流/缓存/降级才治本
-- Day 2 题3（遗漏）：Agent 推理场景 temperature 应设 0~0.3；temperature 与 top_p 不能互相矛盾
-
-待学路线：
-- [ ] Day 4-7: RAG 检索增强生成（Embedding / 向量检索 / Chunking / Rerank / 混合检索）
-- [ ] Day 8-10: 工具调用与 MCP 协议
-- [ ] Day 11-13: 记忆系统设计
-- [ ] Day 14-16: 规划（ReAct / Plan-and-Execute / Reflexion）
-- [ ] Day 17-19: 工作流编排
-- [ ] Day 20-22: 多 Agent 协作
-- [ ] Day 23-25: 评估与生产部署
-
-间隔复习提醒：
-- Day 5 将复习：Agent 终止条件四道保险（今日新学，遗忘风险中）
-- Day 6 将复习：上下文管理三策略 + 错误分类重试（Day 2 薄弱点）
-
-下次对话请粘贴以上进度记录，我会据此继续教学。
+今日日期：以当前账号实际学习日期为准
+学习主题：用同一接口跑通只读 Agent 循环与步数/时间停止
+掌握状态：待评估；小测、实战与回忆分别确认
 ```
 
----
+这是空白记录模板，不继承原作者成绩、错题或推进历史。
 
-> **提示**：请回答 3 道小测题后，将「学习进度记录」内容保存。下次学习时粘贴该记录，我就能从正确位置继续。
+参考核对：[工具协议](https://developers.openai.com/api/docs/guides/function-calling)、[Agent与工作流](https://www.anthropic.com/engineering/building-effective-agents)。来源用于核对，代码与真实厂商能力仍须按所选版本验证。

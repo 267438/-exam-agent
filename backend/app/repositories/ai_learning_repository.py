@@ -10,7 +10,7 @@ import logging
 import re
 from datetime import date, datetime, timedelta
 
-from sqlalchemy import desc
+from sqlalchemy import desc, or_, select
 from sqlalchemy.orm import Session
 
 from app.models.ai_learning import (
@@ -53,6 +53,23 @@ SECTION_LABELS = {
     "exercise": "动手练习",
     "strategy": "学习策略",
 }
+
+
+def current_course_content_filter(course_slug: str):
+    """公共讲义覆盖后停用同日 gen: 卡；保留原记录和用户自建资料。"""
+    public_days = (
+        select(AiLearningChunk.day)
+        .where(
+            AiLearningChunk.course_slug == course_slug,
+            AiLearningChunk.owner_user_id == PUBLIC_OWNER,
+            AiLearningChunk.section_type == "knowledge",
+        )
+        .correlate(None)
+    )
+    return or_(
+        ~AiLearningChunk.anchor.like("gen:%"),
+        AiLearningChunk.day.not_in(public_days),
+    )
 
 
 def _clear_ai_review(row: AiLearningGeneratedDay) -> None:
@@ -136,6 +153,7 @@ class AiLearningRepository:
         query = self.db.query(AiLearningChunk).filter(
             AiLearningChunk.owner_user_id.in_(self._visible_owners(user_id)),
             AiLearningChunk.course_slug == self._slug(course_slug),
+            current_course_content_filter(self._slug(course_slug)),
         )
         if day is not None:
             query = query.filter(AiLearningChunk.day == day)
@@ -278,6 +296,7 @@ class AiLearningRepository:
                 AiLearningChunk.section_type == "question",
                 AiLearningChunk.owner_user_id.in_(self._visible_owners(user_id)),
                 AiLearningChunk.course_slug == self._slug(course_slug),
+                current_course_content_filter(self._slug(course_slug)),
             )
             .order_by(AiLearningChunk.seq)
             .all()
@@ -307,6 +326,7 @@ class AiLearningRepository:
                 AiLearningChunk.section_type.in_(LESSON_SECTION_TYPES),
                 AiLearningChunk.owner_user_id.in_(self._visible_owners(user_id)),
                 AiLearningChunk.course_slug == self._slug(course_slug),
+                current_course_content_filter(self._slug(course_slug)),
             )
             .order_by(AiLearningChunk.seq)
             .all()
@@ -341,8 +361,7 @@ class AiLearningRepository:
     ) -> list[int]:
         """获取「该用户可见且有题目」的全部课程天数（升序）。
 
-        用于判断某一天是否可出题——`docs/ai-learning/` 笔记只覆盖 Day 1-4,
-        之后的天数虽在 25 天路线里但没有题目；而用户按需生成的 Day 会在此出现。
+        用于判断某一天是否可出题；公共讲义优先，未覆盖时可使用本人已生效生成内容。
 
         Args:
             user_id: 调用者身份。
@@ -362,6 +381,15 @@ class AiLearningRepository:
             .all()
         )
         return [r[0] for r in rows]
+
+    def has_public_day(self, day: int, course_slug: str = DEFAULT_COURSE_SLUG) -> bool:
+        """只读判断 CLI 是否已发布该日公共讲义。"""
+        return self.db.query(AiLearningChunk.id).filter(
+            AiLearningChunk.day == day,
+            AiLearningChunk.course_slug == self._slug(course_slug),
+            AiLearningChunk.owner_user_id == PUBLIC_OWNER,
+            AiLearningChunk.section_type == "knowledge",
+        ).first() is not None
 
     def list_passed_quiz_days(
         self, user_id: str, course_slug: str = DEFAULT_COURSE_SLUG,
@@ -563,6 +591,29 @@ class AiLearningRepository:
         review.is_weak = is_weak
         self.db.commit()
 
+    def save_practice_evidence(
+        self, day: int, user_id: str, course_slug: str, evidence: dict,
+    ) -> AiLearningProgress:
+        row = self.get_progress(day, user_id, course_slug=course_slug)
+        if row is None:
+            row = AiLearningProgress(user_id=user_id, course_slug=course_slug, day=day)
+            self.db.add(row)
+        row.practice_evidence = evidence
+        self.db.commit()
+        self.db.refresh(row)
+        return row
+
+    def list_weak_review_titles(self, user_id: str, course_slug: str) -> list[str]:
+        rows = self.db.query(AiLearningChunk.title).join(
+            AiLearningReview, AiLearningReview.chunk_id == AiLearningChunk.id,
+        ).filter(
+            AiLearningReview.user_id == user_id,
+            AiLearningReview.is_weak.is_(True),
+            AiLearningChunk.course_slug == self._slug(course_slug),
+            AiLearningChunk.owner_user_id.in_(self._visible_owners(user_id)),
+        ).all()
+        return sorted({title for (title,) in rows if title})
+
     # ==================== Review ====================
 
     def list_due_reviews(
@@ -606,7 +657,7 @@ class AiLearningRepository:
             review, chunk = item
             due = parse_iso(review.due_date)
             overdue = (parse_iso(as_of) - due).days if due else 0
-            return (1 if chunk.is_weak else 0, overdue)
+            return (1 if chunk.is_weak or review.is_weak else 0, overdue)
 
         return sorted(rows, key=sort_key, reverse=True)
 
@@ -615,6 +666,7 @@ class AiLearningRepository:
         chunk_id: int,
         user_id: str,
         reviewed_on: str | None = None,
+        outcome: str = "remembered",
     ) -> AiLearningReview | None:
         """
         标记复习完成并推进间隔。
@@ -633,8 +685,16 @@ class AiLearningRepository:
             return None
 
         chunk = self.get_chunk(chunk_id, user_id=user_id)
-        is_weak = bool(chunk and chunk.is_weak)
+        if chunk is None:
+            return None
+        if outcome not in ("remembered", "partial", "forgot"):
+            raise ValueError("复习结果必须为 remembered / partial / forgot。")
+        is_weak = bool(chunk.is_weak)
         reviewed_on = reviewed_on or today_iso()
+        if review.last_reviewed_at == reviewed_on:
+            return review  # 同日重试幂等，不因重复点击或网络重发延长间隔。
+        if review.due_date > reviewed_on:
+            raise ValueError("这张卡尚未到期，请在到期后提交回忆结果。")
 
         current = review.interval_days or 1
         # 找到当前档位并前进一格
@@ -645,13 +705,26 @@ class AiLearningRepository:
         next_interval = REVIEW_INTERVALS[min(idx + 1, len(REVIEW_INTERVALS) - 1)]
         if is_weak:
             next_interval = min(next_interval, WEAK_INTERVAL_CAP)
+        if outcome == "partial":
+            next_interval = min(current, 2)
+        elif outcome == "forgot":
+            next_interval = 1
 
         base = parse_iso(reviewed_on) or date.today()
-        review.interval_days = next_interval
-        review.review_count = (review.review_count or 0) + 1
-        review.last_reviewed_at = reviewed_on
-        review.due_date = (base + timedelta(days=next_interval)).isoformat()
-        review.status = "pending"
+        # 比较到期日和计数，保证两个会话提交同一次到期任务时只有一个推进。
+        self.db.query(AiLearningReview).filter(
+            AiLearningReview.id == review.id,
+            AiLearningReview.user_id == user_id,
+            AiLearningReview.due_date == review.due_date,
+            AiLearningReview.review_count == review.review_count,
+        ).update({
+            "interval_days": next_interval,
+            "review_count": (review.review_count or 0) + 1,
+            "last_reviewed_at": reviewed_on,
+            "due_date": (base + timedelta(days=next_interval)).isoformat(),
+            "status": "pending",
+            "is_weak": outcome != "remembered",
+        }, synchronize_session=False)
 
         self.db.commit()
         self.db.refresh(review)

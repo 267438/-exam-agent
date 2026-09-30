@@ -5,7 +5,7 @@ courses:
   - slug: agent-learning
     title: 大模型 Agent 学习
     title_pattern: "大模型\\s*Agent\\s*学习(?:路线)?"
-    total_days: 4
+    total_days: 25
     allow_generated_days: true
     require_progress_block: true
     docs_dir: docs/ai-learning
@@ -14,7 +14,7 @@ courses:
       question: 3
       exercise: 1
       strategy: 1
-    content_version: 1
+    content_version: 4
 
   - slug: java-basics
     title: Java 基础学习

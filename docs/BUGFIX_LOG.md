@@ -18,6 +18,15 @@
 
 ---
 
+### 2026-10-05 本地开发服务遗漏 BFF 代理路由，首页与课程列表整批 404
+
+- **现象：** `admin` 登录成功，`/api/auth/me` 返回 200，但今日待办、错题列表及自建课列表的 `/api/proxy/*` 请求均返回 404。
+- **排查：** 未登录请求 `http://localhost:3000/api/proxy/today` 返回 Next.js 的 HTML 404；直接请求后端 `/api/today` 返回 JSON 401。前端 `.next/dev/types/routes.d.ts` 缺少 `/api/proxy/[...path]`，但代理源文件存在、白名单正确；`next typegen` 能发现该路由。
+- **根因：** 运行中的 Next.js 开发服务遗漏了 catch-all 代理路由的发现，请求未进入 BFF。已定位故障层；首次扫描为何遗漏尚未确定，不能据此归因于 admin 权限、数据库或上游路径。
+- **修复：** 更新 `frontend/app/api/proxy/[...path]/route.ts` 的修改时间，触发开发服务重新扫描；路由表恢复且匿名请求变为 JSON 401。未修改文件内容、业务契约或用户角色。再次遇到时先重启前端开发服务，并按下述命令确认代理恢复。
+- **验证：** 根目录执行 `curl.exe --noproxy "*" -s -w " HTTP %{http_code}" http://localhost:3000/api/proxy/today` → 退出码 0，返回 `{"detail":"未登录"}` / HTTP 401，证明请求已进入代理。另以 Python 标准库内存构造本地 admin 的 60 秒验证会话，经 BFF 请求 `/api/auth/me`、`/api/proxy/today`、`/api/proxy/review/questions?page=1&page_size=1` 和 `/api/proxy/custom-courses` → 退出码 0，四项均为 HTTP 200 / JSON；密钥及令牌未打印、未保存。
+- **遗留：** 未验证首次扫描遗漏是否可重复；若重启后再次出现，需进一步采集开发服务启动与文件监听日志。账号 `admin` 当前为普通用户角色，与此故障无关。
+
 ### 2026-09-20 真实 SQLite 备份曾进入 Git 跟踪树
 
 - **现象：** `backend/exam_agent.db.bak-20260916` 被提交到 `nextjs-auth`（含 `origin/nextjs-auth`），`.gitignore` 的 `*.db.bak` 无法匹配带日期后缀的备份名。

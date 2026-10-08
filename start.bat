@@ -1,26 +1,28 @@
 @echo off
 rem ==============================================================
-rem  exam-agent Ò»¼üÆô¶¯£¨Windows£©
-rem    ºó¶Ë FastAPI / uvicorn   ->  http://127.0.0.1:8000
-rem    Ç°¶Ë Next.js / Turbopack ->  http://localhost:3000
+rem  exam-agent Ò»ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Windowsï¿½ï¿½
+rem    ï¿½ï¿½ï¿½ FastAPI / uvicorn   ->  http://127.0.0.1:8000
+rem    Ç°ï¿½ï¿½ Next.js / Turbopack ->  http://localhost:3000
 rem
-rem  ÓÃ·¨£ºË«»÷±¾ÎÄ¼þ¼´¿É£»Ò²¿ÉÔÚÖÕ¶ËÖ´ÐÐ start.bat
-rem       Éè EXAM_AGENT_NO_BROWSER=1 ¿É½ûÖ¹×Ô¶¯´ò¿ªä¯ÀÀÆ÷
+rem  ï¿½Ã·ï¿½ï¿½ï¿½Ë«ï¿½ï¿½ï¿½ï¿½ï¿½Ä¼ï¿½ï¿½ï¿½ï¿½É£ï¿½Ò²ï¿½ï¿½ï¿½ï¿½ï¿½Õ¶ï¿½Ö´ï¿½ï¿½ start.bat
+rem       ï¿½ï¿½ EXAM_AGENT_NO_BROWSER=1 ï¿½É½ï¿½Ö¹ï¿½Ô¶ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½
 rem
-rem  ±¾½Å±¾¿ÌÒâ¹æ±ÜÁË CHANGELOG ÖÐ¼ÇÂ¼¹ýµÄ¼¸¸ö¿Ó£º
-rem   * ºó¶Ë¶Ë¿Ú¹Ì¶¨ 8000£¬Óë frontend/.env.local µÄ BACKEND_URL Í¬¿Ú¾¶£»
-rem     ¿Ú¾¶²»Ò»ÖÂ»áÈÃµÇÂ¼±¨ 502 / ECONNREFUSED£¨CHG-012£©¡£
-rem   * Ç°¶Ë²»×ß npm/npx£¬Ö±½Óµ÷ÓÃ±¾µØ next ¶þ½øÖÆ£»
-rem     ±¾»ú npm shim »á¼ä½Ó´¥·¢±»·â½ûµÄ wsl.exe¡£
-rem   * ËùÓÐÂ·¾¶ÓÉ %~dp0 ÍÆµ¼£¬²»Ð´ËÀ¾ø¶ÔÂ·¾¶£¬»»Ä¿Â¼/»»»úÆ÷¶¼ÄÜÓÃ£¨CHG-014£©¡£
-rem   * Ì½²â±¾»ú·þÎñÒ»ÂÉ¼Ó --noproxy "*"£¬·ñÔò»á±» http_proxy À¹³É 502£¨CHG-012£©¡£
+rem  ï¿½ï¿½ï¿½Å±ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ CHANGELOG ï¿½Ð¼ï¿½Â¼ï¿½ï¿½ï¿½Ä¼ï¿½ï¿½ï¿½ï¿½Ó£ï¿½
+rem   * ï¿½ï¿½Ë¶Ë¿Ú¹Ì¶ï¿½ 8000ï¿½ï¿½ï¿½ï¿½ frontend/.env.local ï¿½ï¿½ BACKEND_URL Í¬ï¿½Ú¾ï¿½ï¿½ï¿½
+rem     ï¿½Ú¾ï¿½ï¿½ï¿½Ò»ï¿½Â»ï¿½ï¿½Ãµï¿½Â¼ï¿½ï¿½ 502 / ECONNREFUSEDï¿½ï¿½CHG-012ï¿½ï¿½ï¿½ï¿½
+rem   * Ç°ï¿½Ë²ï¿½ï¿½ï¿½ npm/npxï¿½ï¿½Ö±ï¿½Óµï¿½ï¿½Ã±ï¿½ï¿½ï¿½ next ï¿½ï¿½ï¿½ï¿½ï¿½Æ£ï¿½
+rem     ï¿½ï¿½ï¿½ï¿½ npm shim ï¿½ï¿½ï¿½Ó´ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ wsl.exeï¿½ï¿½
+rem   * ï¿½ï¿½ï¿½ï¿½Â·ï¿½ï¿½ï¿½ï¿½ %~dp0 ï¿½Æµï¿½ï¿½ï¿½ï¿½ï¿½Ð´ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Â·ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ä¿Â¼/ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ã£ï¿½CHG-014ï¿½ï¿½ï¿½ï¿½
+rem   * Ì½ï¿½â±¾ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ò»ï¿½É¼ï¿½ --noproxy "*"ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½á±» http_proxy ï¿½ï¿½ï¿½ï¿½ 502ï¿½ï¿½CHG-012ï¿½ï¿½ï¿½ï¿½
+rem   * ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ç°ï¿½ï¿½ backend Ä¿Â¼Ö´ï¿½ï¿½ sync_schemaï¿½ï¿½ï¿½ÝµÈ²ï¿½ï¿½ï¿½È±Ê§ï¿½Ð¡ï¿½
+rem     create_all() ï¿½ï¿½ï¿½Ä¾É±ï¿½È±ï¿½ï¿½Ê±ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ó»ï¿½Ö±ï¿½ï¿½ï¿½Ë³ï¿½ï¿½ï¿½
 rem
-rem  !!! ±¾ÎÄ¼þ±ØÐëÊÇ GBK(cp936) ±àÂë + CRLF »»ÐÐ !!!
-rem      ±àÂë£ºÖÐÎÄ Windows ¿ØÖÆÌ¨Ä¬ÈÏ 936£¬GBK ¿ÉÖ±½ÓÕý³£ÏÔÊ¾¡£
-rem            ´æ³É UTF-8 »áÂÒÂë£»¶øÔÚ½Å±¾ÀïÓÃ chcp 65001 »áÈÃ cmd µÄ
-rem            Åú´¦Àí½âÎöÆ÷´íÎ»£¨ÒÑÊµ²â£¬±íÏÖÎª´óÁ¿¡¸²»ÊÇÄÚ²¿»òÍâ²¿ÃüÁî¡¹£©¡£
-rem      »»ÐÐ£º±ØÐëÊÇ CRLF¡£´¿ LF Í¬Ñù»áÈÃ cmd ½âÎöÆ÷´íÎ»¡¢½Å±¾Ö±½ÓÕ¨µô£¨ÒÑÊµ²â£©¡£
-rem      ÓÃ±à¼­Æ÷/¹¤¾ß¸ÄÍê±¾ÎÄ¼þºó£¬ÇëÈ·ÈÏÕâÁ½µãÃ»±»¸Ä»ØÈ¥¡£
+rem  !!! ï¿½ï¿½ï¿½Ä¼ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ GBK(cp936) ï¿½ï¿½ï¿½ï¿½ + CRLF ï¿½ï¿½ï¿½ï¿½ !!!
+rem      ï¿½ï¿½ï¿½ë£ºï¿½ï¿½ï¿½ï¿½ Windows ï¿½ï¿½ï¿½ï¿½Ì¨Ä¬ï¿½ï¿½ 936ï¿½ï¿½GBK ï¿½ï¿½Ö±ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ê¾ï¿½ï¿½
+rem            ï¿½ï¿½ï¿½ UTF-8 ï¿½ï¿½ï¿½ï¿½ï¿½ë£»ï¿½ï¿½ï¿½Ú½Å±ï¿½ï¿½ï¿½ï¿½ï¿½ chcp 65001 ï¿½ï¿½ï¿½ï¿½ cmd ï¿½ï¿½
+rem            ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Î»ï¿½ï¿½ï¿½ï¿½Êµï¿½â£¬ï¿½ï¿½ï¿½ï¿½Îªï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ú²ï¿½ï¿½ï¿½ï¿½â²¿ï¿½ï¿½ï¿½î¡¹ï¿½ï¿½ï¿½ï¿½
+rem      ï¿½ï¿½ï¿½Ð£ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ CRLFï¿½ï¿½ï¿½ï¿½ LF Í¬ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ cmd ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Î»ï¿½ï¿½ï¿½Å±ï¿½Ö±ï¿½ï¿½Õ¨ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Êµï¿½â£©ï¿½ï¿½
+rem      ï¿½Ã±à¼­ï¿½ï¿½/ï¿½ï¿½ï¿½ß¸ï¿½ï¿½ê±¾ï¿½Ä¼ï¿½ï¿½ï¿½ï¿½ï¿½È·ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ã»ï¿½ï¿½ï¿½Ä»ï¿½È¥ï¿½ï¿½
 rem ==============================================================
 
 setlocal EnableExtensions EnableDelayedExpansion
@@ -41,91 +43,92 @@ set /a FAIL=0
 
 title exam-agent launcher
 echo ==============================================================
-echo   exam-agent Ò»¼üÆô¶¯
+echo   exam-agent Ò»ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½
 echo ==============================================================
-echo   ²Ö¿â¸ùÄ¿Â¼ : %ROOT%
-echo   ºó¶Ë       : %BACKEND_URL%   (FastAPI / uvicorn)
-echo   Ç°¶Ë       : %FRONTEND_URL%  (Next.js / Turbopack)
+echo   ï¿½Ö¿ï¿½ï¿½Ä¿Â¼ : %ROOT%
+echo   ï¿½ï¿½ï¿½       : %BACKEND_URL%   (FastAPI / uvicorn)
+echo   Ç°ï¿½ï¿½       : %FRONTEND_URL%  (Next.js / Turbopack)
 echo ==============================================================
 echo.
 
 rem --------------------------------------------------------------
-rem  [1/3] »·¾³×Ô¼ì
+rem  [1/3] ï¿½ï¿½ï¿½ï¿½ï¿½Ô¼ï¿½
 rem --------------------------------------------------------------
-echo [1/3] »·¾³×Ô¼ì
+echo [1/3] ï¿½ï¿½ï¿½ï¿½ï¿½Ô¼ï¿½
 echo --------------------------------------------------------------
 
 call :check_cmd "python" "Python"
 call :check_cmd "node" "Node.js"
 
 if not exist "%ROOT%\backend\.env" (
-    echo   [X] È±ÉÙ backend\.env  -- Ëü±ØÐëº¬ AUTH_SECRET_KEY£¬·ñÔòºó¶Ë¾Ü¾øÆô¶¯
+    echo   [X] È±ï¿½ï¿½ backend\.env  -- ï¿½ï¿½ï¿½ï¿½ï¿½ëº¬ AUTH_SECRET_KEYï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ë¾Ü¾ï¿½ï¿½ï¿½ï¿½ï¿½
     set /a FAIL+=1
 ) else (
-    echo   [OK] backend\.env ´æÔÚ
+    echo   [OK] backend\.env ï¿½ï¿½ï¿½ï¿½
 )
 
 if not exist "%ROOT%\frontend\.env.local" (
-    echo   [X] È±ÉÙ frontend\.env.local
+    echo   [X] È±ï¿½ï¿½ frontend\.env.local
     set /a FAIL+=1
 ) else (
-    echo   [OK] frontend\.env.local ´æÔÚ
+    echo   [OK] frontend\.env.local ï¿½ï¿½ï¿½ï¿½
 )
 
-rem AUTH_SECRET_KEY£ºÁ½´¦¶¼±ØÐë·Ç¿ÕÇÒÈ¡ÖµÒ»ÖÂ
+rem AUTH_SECRET_KEYï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ç¿ï¿½ï¿½ï¿½È¡ÖµÒ»ï¿½ï¿½
 set "K_BE="
 for /f "usebackq tokens=1,* delims==" %%A in (`findstr /R /C:"^AUTH_SECRET_KEY=." "%ROOT%\backend\.env" 2^>nul`) do set "K_BE=%%B"
 set "K_FE="
 for /f "usebackq tokens=1,* delims==" %%A in (`findstr /R /C:"^AUTH_SECRET_KEY=." "%ROOT%\frontend\.env.local" 2^>nul`) do set "K_FE=%%B"
 
 if not defined K_BE (
-    echo   [X] backend\.env ÀïÃ»ÓÐ·Ç¿ÕµÄ AUTH_SECRET_KEY  -- ºó¶Ë»á¾Ü¾øÆô¶¯
+    echo   [X] backend\.env ï¿½ï¿½Ã»ï¿½Ð·Ç¿Õµï¿½ AUTH_SECRET_KEY  -- ï¿½ï¿½Ë»ï¿½Ü¾ï¿½ï¿½ï¿½ï¿½ï¿½
     set /a FAIL+=1
 ) else if not defined K_FE (
-    echo   [X] frontend\.env.local ÀïÃ»ÓÐ·Ç¿ÕµÄ AUTH_SECRET_KEY
+    echo   [X] frontend\.env.local ï¿½ï¿½Ã»ï¿½Ð·Ç¿Õµï¿½ AUTH_SECRET_KEY
     set /a FAIL+=1
 ) else (
     if "!K_BE!"=="!K_FE!" (
-        echo   [OK] Ç°ºó¶Ë AUTH_SECRET_KEY Ò»ÖÂ
+        echo   [OK] Ç°ï¿½ï¿½ï¿½ AUTH_SECRET_KEY Ò»ï¿½ï¿½
     ) else (
-        echo   [X] Ç°ºó¶Ë AUTH_SECRET_KEY ²»Ò»ÖÂ  -- »á±íÏÖÎª¡¸µÇÂ¼³É¹¦µ«ÈÔÎ´µÇÂ¼¡¹
+        echo   [X] Ç°ï¿½ï¿½ï¿½ AUTH_SECRET_KEY ï¿½ï¿½Ò»ï¿½ï¿½  -- ï¿½ï¿½ï¿½ï¿½ï¿½Îªï¿½ï¿½ï¿½ï¿½Â¼ï¿½É¹ï¿½ï¿½ï¿½ï¿½ï¿½Î´ï¿½ï¿½Â¼ï¿½ï¿½
         set /a FAIL+=1
     )
 )
 
 if not exist "%ROOT%\frontend\node_modules\next\dist\bin\next" (
-    echo   [X] È±ÉÙ frontend\node_modules  -- ÇëÏÈÔÚ frontend\ ÏÂ°²×°ÒÀÀµ
+    echo   [X] È±ï¿½ï¿½ frontend\node_modules  -- ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ frontend\ ï¿½Â°ï¿½×°ï¿½ï¿½ï¿½ï¿½
     set /a FAIL+=1
 ) else (
-    echo   [OK] Ç°¶ËÒÀÀµÒÑ°²×°
+    echo   [OK] Ç°ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ñ°ï¿½×°
 )
 
 python -c "import fastapi, uvicorn" >nul 2>nul
 if errorlevel 1 (
-    echo   [X] ºó¶Ë Python ÒÀÀµ²»ÍêÕû  -- ÇëÖ´ÐÐ: pip install -r backend\requirements.txt
+    echo   [X] ï¿½ï¿½ï¿½ Python ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½  -- ï¿½ï¿½Ö´ï¿½ï¿½: pip install -r backend\requirements.txt
     set /a FAIL+=1
 ) else (
-    echo   [OK] ºó¶Ë Python ÒÀÀµ¿ÉÓÃ (fastapi / uvicorn)
+    echo   [OK] ï¿½ï¿½ï¿½ Python ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ^(fastapi / uvicorn^)
+    call :sync_schema
 )
 
 if "%HAVE_CURL%"=="0" (
-    echo   [!] Î´ÕÒµ½ curl.exe£¬½«Ìø¹ý¡¸·þÎñ¾ÍÐ÷¡¹Ì½²â£¬ÇëÖ±½Ó¿´·þÎñ´°¿ÚÈÕÖ¾
+    echo   [!] Î´ï¿½Òµï¿½ curl.exeï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ì½ï¿½â£¬ï¿½ï¿½Ö±ï¿½Ó¿ï¿½ï¿½ï¿½ï¿½ñ´°¿ï¿½ï¿½ï¿½Ö¾
 )
 
 rem --------------------------------------------------------------
-rem  [2/3] ¶Ë¿Ú¼ì²é
+rem  [2/3] ï¿½Ë¿Ú¼ï¿½ï¿½
 rem --------------------------------------------------------------
 echo.
-echo [2/3] ¶Ë¿Ú¼ì²é
+echo [2/3] ï¿½Ë¿Ú¼ï¿½ï¿½
 echo --------------------------------------------------------------
 
-call :check_port %BACKEND_PORT% "ºó¶Ë"
-call :check_port %FRONTEND_PORT% "Ç°¶Ë"
+call :check_port %BACKEND_PORT% "ï¿½ï¿½ï¿½"
+call :check_port %FRONTEND_PORT% "Ç°ï¿½ï¿½"
 
 if !FAIL! GTR 0 (
     echo.
     echo ==============================================================
-    echo   ×Ô¼ìÎ´Í¨¹ý£º¹² !FAIL! ÏîÎÊÌâ£¬ÒÑÖÐÖ¹Æô¶¯¡£
+    echo   ï¿½Ô¼ï¿½Î´Í¨ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ !FAIL! ï¿½ï¿½ï¿½ï¿½ï¿½â£¬ï¿½ï¿½ï¿½ï¿½Ö¹ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½
     echo ==============================================================
     echo.
     pause
@@ -133,33 +136,33 @@ if !FAIL! GTR 0 (
 )
 
 rem --------------------------------------------------------------
-rem  [3/3] Æô¶¯·þÎñ
+rem  [3/3] ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½
 rem --------------------------------------------------------------
 echo.
-echo [3/3] Æô¶¯Ç°ºó¶Ë£¨¸÷×ÔµÄÈÕÖ¾´°¿Ú¼´½«µ¯³ö£©
+echo [3/3] ï¿½ï¿½ï¿½ï¿½Ç°ï¿½ï¿½Ë£ï¿½ï¿½ï¿½ï¿½Ôµï¿½ï¿½ï¿½Ö¾ï¿½ï¿½ï¿½Ú¼ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½
 echo --------------------------------------------------------------
 
 start "%TITLE_BACKEND%" /D "%ROOT%\backend" cmd /k "python -m uvicorn app.main:app --reload --host 127.0.0.1 --port %BACKEND_PORT%"
 start "%TITLE_FRONTEND%" /D "%ROOT%\frontend" cmd /k "node ./node_modules/next/dist/bin/next dev -p %FRONTEND_PORT%"
-echo   [OK] ÒÑÆô¶¯ºó¶Ë´°¿Ú ^(%TITLE_BACKEND%^)
-echo   [OK] ÒÑÆô¶¯Ç°¶Ë´°¿Ú ^(%TITLE_FRONTEND%^)
+echo   [OK] ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ë´ï¿½ï¿½ï¿½ ^(%TITLE_BACKEND%^)
+echo   [OK] ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ç°ï¿½Ë´ï¿½ï¿½ï¿½ ^(%TITLE_FRONTEND%^)
 
 echo.
-echo   µÈ´ý·þÎñ¾ÍÐ÷ ...
-call :wait_http "%BACKEND_URL%/openapi.json" 60 "ºó¶Ë"
+echo   ï¿½È´ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ...
+call :wait_http "%BACKEND_URL%/openapi.json" 60 "ï¿½ï¿½ï¿½"
 set "OK_BE=!ERRORLEVEL!"
-call :wait_http "%FRONTEND_URL%/login" 90 "Ç°¶Ë"
+call :wait_http "%FRONTEND_URL%/login" 90 "Ç°ï¿½ï¿½"
 set "OK_FE=!ERRORLEVEL!"
 
 echo.
 echo ==============================================================
-if "!OK_BE!"=="0" (echo   [OK] ºó¶Ë¾ÍÐ÷   %BACKEND_URL%) else (echo   [X] ºó¶ËÎ´¾ÍÐ÷   Çë¿´ºó¶Ë´°¿ÚµÄ±¨´í)
-if "!OK_FE!"=="0" (echo   [OK] Ç°¶Ë¾ÍÐ÷   %FRONTEND_URL%) else (echo   [X] Ç°¶ËÎ´¾ÍÐ÷   Çë¿´Ç°¶Ë´°¿ÚµÄ±¨´í)
+if "!OK_BE!"=="0" (echo   [OK] ï¿½ï¿½Ë¾ï¿½ï¿½ï¿½   %BACKEND_URL%) else (echo   [X] ï¿½ï¿½ï¿½Î´ï¿½ï¿½ï¿½ï¿½   ï¿½ë¿´ï¿½ï¿½Ë´ï¿½ï¿½ÚµÄ±ï¿½ï¿½ï¿½)
+if "!OK_FE!"=="0" (echo   [OK] Ç°ï¿½Ë¾ï¿½ï¿½ï¿½   %FRONTEND_URL%) else (echo   [X] Ç°ï¿½ï¿½Î´ï¿½ï¿½ï¿½ï¿½   ï¿½ë¿´Ç°ï¿½Ë´ï¿½ï¿½ÚµÄ±ï¿½ï¿½ï¿½)
 echo ==============================================================
-echo   ä¯ÀÀÆ÷·ÃÎÊ : %FRONTEND_URL%
-echo   ×¢Òâ       : ÇëÓÃ localhost£¬²»ÒªÓÃ¾ÖÓòÍø IP
-echo                Next.js 16 »áÀ¹½Ø·Ç localhost µÄ¿ª·¢×ÊÔ´£¬Ò³Ãæ»á¿¨ÔÚ¡¸¼ÓÔØÖÐ¡¹
-echo   Í£Ö¹·þÎñ   : ¹Ø±ÕÄÇÁ½¸öÈÕÖ¾´°¿Ú£¬»òÔÚ´°¿ÚÄÚ°´ Ctrl+C
+echo   ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ : %FRONTEND_URL%
+echo   ×¢ï¿½ï¿½       : ï¿½ï¿½ï¿½ï¿½ localhostï¿½ï¿½ï¿½ï¿½Òªï¿½Ã¾ï¿½ï¿½ï¿½ï¿½ï¿½ IP
+echo                Next.js 16 ï¿½ï¿½ï¿½ï¿½ï¿½Ø·ï¿½ localhost ï¿½Ä¿ï¿½ï¿½ï¿½ï¿½ï¿½Ô´ï¿½ï¿½Ò³ï¿½ï¿½á¿¨ï¿½Ú¡ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ð¡ï¿½
+echo   Í£Ö¹ï¿½ï¿½ï¿½ï¿½   : ï¿½Ø±ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ö¾ï¿½ï¿½ï¿½Ú£ï¿½ï¿½ï¿½ï¿½Ú´ï¿½ï¿½ï¿½ï¿½Ú°ï¿½ Ctrl+C
 echo ==============================================================
 echo.
 
@@ -171,39 +174,53 @@ pause
 exit /b 0
 
 rem ==============================================================
-rem  ×Ó¹ý³Ì
+rem  ï¿½Ó¹ï¿½ï¿½ï¿½
 rem ==============================================================
 
-rem --- ¼ì²éÃüÁîÊÇ·ñ´æÔÚ£¬²¢´òÓ¡°æ±¾ ---
+rem --- ï¿½ÝµÈ²ï¿½ï¿½ï¿½ SQLite È±Ê§ï¿½Ð£ï¿½Ê§ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ FAIL ---
+:sync_schema
+pushd "%ROOT%\backend"
+python -m scripts.sync_schema
+if errorlevel 1 (
+    echo   [X] ï¿½ï¿½ï¿½Ý¿ï¿½ï¿½Ð¶ï¿½ï¿½ï¿½Ê§ï¿½ï¿½ -- ï¿½ï¿½Ë»ï¿½ï¿½ï¿½È±ï¿½ï¿½ï¿½Þ·ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½
+    set /a FAIL+=1
+    popd
+    exit /b 1
+)
+popd
+echo   [OK] ï¿½ï¿½ï¿½Ý¿ï¿½ï¿½ï¿½ï¿½Ñ¶ï¿½ï¿½ï¿½
+exit /b 0
+
+rem --- ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ç·ï¿½ï¿½ï¿½Ú£ï¿½ï¿½ï¿½ï¿½ï¿½Ó¡ï¿½æ±¾ ---
 :check_cmd
 set "CMDEXE=%~1"
 set "CMDLABEL=%~2"
 set "CMDVER="
 for /f "delims=" %%V in ('!CMDEXE! --version 2^>^&1') do if not defined CMDVER set "CMDVER=%%V"
 if not defined CMDVER (
-    echo   [X] Î´ÕÒµ½ !CMDLABEL! ^(!CMDEXE!^)  -- Çë°²×°²¢¼ÓÈë PATH
+    echo   [X] Î´ï¿½Òµï¿½ !CMDLABEL! ^(!CMDEXE!^)  -- ï¿½ë°²×°ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ PATH
     set /a FAIL+=1
 ) else (
     echo   [OK] !CMDLABEL! : !CMDVER!
 )
 exit /b 0
 
-rem --- ¼ì²é¶Ë¿ÚÊÇ·ñ¿ÕÏÐ£»Õ¼ÓÃÔò¸ø³ö½áÊøÃüÁî ---
+rem --- ï¿½ï¿½ï¿½Ë¿ï¿½ï¿½Ç·ï¿½ï¿½ï¿½Ð£ï¿½Õ¼ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ---
 :check_port
 set "CPORT=%~1"
 set "CPNAME=%~2"
 set "CPID="
 for /f "tokens=5" %%P in ('netstat -ano -p TCP ^| findstr /R /C:":!CPORT! .*LISTENING"') do set "CPID=%%P"
 if defined CPID (
-    echo   [X] ¶Ë¿Ú !CPORT! ^(!CPNAME!^) ÒÑ±» PID !CPID! Õ¼ÓÃ
-    echo       ÇëÏÈ½áÊøËüÔÙÖØÊÔ:  taskkill /F /T /PID !CPID!
+    echo   [X] ï¿½Ë¿ï¿½ !CPORT! ^(!CPNAME!^) ï¿½Ñ±ï¿½ PID !CPID! Õ¼ï¿½ï¿½
+    echo       ï¿½ï¿½ï¿½È½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½:  taskkill /F /T /PID !CPID!
     set /a FAIL+=1
 ) else (
-    echo   [OK] ¶Ë¿Ú !CPORT! ^(!CPNAME!^) ¿ÕÏÐ
+    echo   [OK] ï¿½Ë¿ï¿½ !CPORT! ^(!CPNAME!^) ï¿½ï¿½ï¿½ï¿½
 )
 exit /b 0
 
-rem --- ÂÖÑ¯ URL Ö±µ½·µ»ØÈÎÒâ HTTP ×´Ì¬Âë£»%1=url %2=³¬Ê±Ãë %3=ÏÔÊ¾Ãû ---
+rem --- ï¿½ï¿½Ñ¯ URL Ö±ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ HTTP ×´Ì¬ï¿½ë£»%1=url %2=ï¿½ï¿½Ê±ï¿½ï¿½ %3=ï¿½ï¿½Ê¾ï¿½ï¿½ ---
 :wait_http
 setlocal EnableDelayedExpansion
 set "WURL=%~1"
@@ -212,25 +229,25 @@ set "WNAME=%~3"
 set /a WELAPSED=0
 
 if "%HAVE_CURL%"=="0" (
-    echo   [!] !WNAME! ¾ÍÐ÷Ì½²âÒÑÌø¹ý£¨Ã»ÓÐ curl.exe£©
+    echo   [!] !WNAME! ï¿½ï¿½ï¿½ï¿½Ì½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ã»ï¿½ï¿½ curl.exeï¿½ï¿½
     endlocal & exit /b 0
 )
 
 :wait_http_loop
 call :probe_http "!WURL!"
 if not "!HTTP_CODE!"=="000" (
-    echo   [OK] !WNAME! ÒÑ¾ÍÐ÷ ^(HTTP !HTTP_CODE!^)
+    echo   [OK] !WNAME! ï¿½Ñ¾ï¿½ï¿½ï¿½ ^(HTTP !HTTP_CODE!^)
     endlocal & exit /b 0
 )
 set /a WELAPSED+=2
 if !WELAPSED! GEQ !WTIMEOUT! (
-    echo   [X] !WNAME! ÔÚ !WTIMEOUT! ÃëÄÚÎ´¾ÍÐ÷
+    echo   [X] !WNAME! ï¿½ï¿½ !WTIMEOUT! ï¿½ï¿½ï¿½ï¿½Î´ï¿½ï¿½ï¿½ï¿½
     endlocal & exit /b 1
 )
 ping -n 3 127.0.0.1 >nul 2>nul
 goto :wait_http_loop
 
-rem --- Ì½²â URL£¬½á¹ûÐ´Èë HTTP_CODE£¨000 ±íÊ¾Á¬²»ÉÏ£© ---
+rem --- Ì½ï¿½ï¿½ URLï¿½ï¿½ï¿½ï¿½ï¿½Ð´ï¿½ï¿½ HTTP_CODEï¿½ï¿½000 ï¿½ï¿½Ê¾ï¿½ï¿½ï¿½ï¿½ï¿½Ï£ï¿½ ---
 :probe_http
 set "HTTP_CODE=000"
 if "%HAVE_CURL%"=="0" exit /b 0

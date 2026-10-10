@@ -52,17 +52,15 @@ export default function RecallDueList({ courseId }: { courseId: number }) {
     }
   };
 
-  if (error == null && (items == null || items.length === 0)) {
-    return null;
-  }
-
   return (
-    <Card title="复习已掌握的点">
+    <Card title="到期回忆" className="reader-panel">
       {error && (
         <Banner tone="danger" className="mb-3">
           {error}
         </Banner>
       )}
+      {!error && items == null && <p className="py-5 text-sm text-secondary">正在读取到期回忆…</p>}
+      {!error && items?.length === 0 && <p className="py-5 text-sm text-secondary">今天没有到期的已掌握点。小测答对的题会在到期后回到这里。</p>}
       {items && items.length > 0 && (
         <ol className="space-y-3">
           {items.map((item) => {

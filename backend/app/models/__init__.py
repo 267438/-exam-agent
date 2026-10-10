@@ -20,8 +20,10 @@ from app.models.custom_course import (
 )
 from app.models.custom_course_recall import CustomCourseRecall
 from app.models.llm_usage_event import LlmUsageEvent
+from app.models.exam_learning import ExamPlan, ExamTask, ExamAttempt
 
 __all__ = [
+    "ExamPlan", "ExamTask", "ExamAttempt",
     "WrongQuestion",
     "UserProfile",
     "StudyPlan",

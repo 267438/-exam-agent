@@ -158,9 +158,9 @@ public class StringLab {
 String 不可变的关键原因是：
 
 A. 内部数组被 `final` 修饰，所以数组内容也不能改  
-B. 类是 final，且不提供修改内部存储的方法  
-C. 所有 String 都在栈上  
-D. `hashCode` 被缓存所以不能变
+B. 所有 `String` 对象都只能分配在栈上  
+C. `hashCode` 被缓存所以不能变  
+D. 类是 `final`，且不提供修改内部存储的方法
 
 ---
 
@@ -174,10 +174,10 @@ String s3 = s2.intern();
 
 在首次执行、池中原本没有其它代码 intern 过的前提下，哪项最准确？
 
-A. `s1 == s2` 一定 true  
-B. `s1 == s3` 为 true，`s1.equals(s2)` 为 true  
-C. `intern` 会修改 `s2` 内部数组  
-D. `s2 == s3` 一定 true，因为 intern 返回 this
+A. `s1 == s3` 为 true，`s1.equals(s2)` 也为 true  
+B. `s1 == s2` 一定为 true，两者都指向常量池  
+C. `intern` 会原地修改 `s2` 指向的字符数组，影响后续比较  
+D. `s2 == s3` 一定为 true，因为 `intern` 返回自身
 
 ---
 

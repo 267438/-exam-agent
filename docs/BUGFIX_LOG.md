@@ -18,6 +18,33 @@
 
 ---
 
+### 2026-10-10 一键启动脚本被误转码，中文显示为“锟斤拷”
+
+- **现象：** 双击 `start.bat`，标题、自检与端口提示出现大量“锟斤拷”；用户同时报告一条未知命令错误，以及 3000 端口被 PID 35344 占用。
+- **排查：** 工作区为 255 行 CRLF、无 BOM，排除本次换行损坏。文件可按 UTF-8 解码，却含 1045 个 U+FFFD 替换字符，不能按 GBK 严格解码；`HEAD:start.bat` 同样损坏。历史提交 `77c4328` 的版本能按 GBK 严格解码且没有替换字符。本机 cmd 默认代码页为 936。
+- **根因：** GBK 中文曾被按 UTF-8 错误解码并以替换字符保存，随后又被 GBK 控制台读取，形成二次乱码；仅切换代码页无法恢复已丢失的字符。3000 端口占用是独立的启动阻断原因。
+- **修复：** 从历史版本逐行恢复 `start.bat` 的原始中文，补回后加的 schema 自检提示，以 GBK、无 BOM、CRLF 保存。全部 ASCII 命令保持一致，保留启动前 `sync_schema` 及失败中止逻辑。
+- **验证：** 根目录执行 `python -c "from pathlib import Path; b=Path('start.bat').read_bytes(); s=b.decode('gbk'); assert chr(0xfffd) not in s; assert b.count(b'\r\n') == b.count(b'\n') == 255; assert not b.startswith(bytes.fromhex('efbbbf')); print('start.bat encoding OK')"`，exit 0；编码、换行与无替换字符检查通过。临时目录 cmd 演练（Python、端口、服务启动和 HTTP 等待均用替身）：端口空闲 exit 0，3000 占用 / 补列失败各 exit 1；中文可读，失败分支不启动服务。
+- **遗留：** 未启动真实服务或操作真实数据库，未终止用户进程。临时演练复现了乱码，未复现用户报告的首条未知命令错误；修复后各分支无 cmd 错误。重新启动前仍需确认并释放占用的 3000 端口。编辑本脚本须显式使用 GBK，不能按 UTF-8 解码后覆盖保存。
+
+### 2026-10-10 局域网 HTTP 下考公短诊断报 UUID 错误，确认计划发送空幂等键
+
+- **现象：** `http://192.168.1.19:3000` 点击开始短诊断报 `crypto.randomUUID is not a function`；确认计划返回 422，`idempotency_key` 为 `""`、未满足至少8字符。
+- **排查：** `examService.examKey` 直接调用仅安全上下文提供的 `randomUUID`；`ExamEnrollment` 先 `setPreview` 再生成确认键，异常留下可点击的预览和初始空键。`ExamWeekPanel` 的调整预览存在相同顺序。
+- **根因：** 内网 HTTP 不提供 `randomUUID`；预览发布与幂等键初始化顺序使同一异常进一步变成非法确认请求。
+- **修复：** `frontend/lib/examKey.ts` 优先原生UUID，否则用HTTP可用的 `getRandomValues` 生成36字符UUID v4，经 `examService` 统一供诊断、调整和逐题提交使用。两处组件先设置键再显示预览，确认时补齐空键；失败重试复用原键，新预览使用新键。后端校验与幂等契约不变。
+- **验证：** 在 `frontend` 执行 `node scripts/test-exam-drafts.mjs`，exit 0；覆盖原生/HTTP键、1000键格式与唯一性、真实组件诊断/确认/调整点击、失败重试和键失败时不发布预览。`node ./node_modules/typescript/bin/tsc --noEmit`，exit 0；类型通过。`node ./node_modules/eslint/bin/eslint.js lib/examKey.ts services/examService.ts components/exam/ExamEnrollment.tsx components/exam/ExamWeekPanel.tsx scripts/test-exam-drafts.mjs scripts/test-exam-interactions.mjs`，exit 0；变更Lint通过。`node ./node_modules/next/dist/bin/next build`，exit 0；生产构建通过。在 `backend` 执行 `python -B tests/test_exam_learning.py`，exit 0；21项临时数据库专项回归通过。
+- **遗留：** 未在用户浏览器真实点击；HTTP能力通过测试替身模拟。构建首次在沙箱中遇到路径访问拒绝，后端TestClient首次在沙箱中卡住；相同命令在沙箱外均通过。开发模式刷新页面加载修复；生产模式需重启前端以加载新构建。无需schema同步。
+
+### 2026-10-09 课程答案字母调整后，预生成调度测试误判未通过
+
+- **现象：** 质量门在 `test_pregen_on_pass.py` 失败；预期满分3，实际1，未调度下一课。
+- **排查：** API走确定性判分，而测试仍给三题统一填B；当前课程答案已经重排。专项未改公开课判分逻辑。
+- **根因：** 测试把会维护的答案字母当固定夹具，LLM全对桩不能覆盖确定性评分。
+- **修复：** `test_pregen_on_pass.main` 从数据库副本的实际判分规则构建全对答案，再仅把第二题换为错误字母。
+- **验证：** `powershell -ExecutionPolicy Bypass -File scripts/verify.ps1`，exit 0；预生成调度断言及全仓库质量门通过。
+- **遗留：** 无；未改业务评分或真实数据库。
+
 ### 2026-10-05 本地开发服务遗漏 BFF 代理路由，首页与课程列表整批 404
 
 - **现象：** `admin` 登录成功，`/api/auth/me` 返回 200，但今日待办、错题列表及自建课列表的 `/api/proxy/*` 请求均返回 404。

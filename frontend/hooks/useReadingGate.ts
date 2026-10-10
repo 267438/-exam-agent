@@ -68,6 +68,8 @@ export function useReadingGate(
   options?: {
     /** 该天门禁的持久化 key（由 `lib/readingGate` 的构造函数给出）；不传则不持久化 */
     storageKey?: string;
+    /** 面板切换时暂停计时和滚动测算，保留本次阅读进度。 */
+    active?: boolean;
   },
 ): {
   state: ReadingGateState;
@@ -75,6 +77,7 @@ export function useReadingGate(
   contentRef: React.RefObject<HTMLDivElement | null>;
 } {
   const storageKey = options?.storageKey;
+  const active = options?.active ?? true;
   const requiredSeconds = requiredSecondsForChars(totalChars);
   const contentRef = useRef<HTMLDivElement | null>(null);
   const [snapshot, setSnapshot] = useState<GateSnapshot>({
@@ -118,11 +121,12 @@ export function useReadingGate(
 
   // 停留计时：每秒 +1，页面隐藏时暂停；已持久化解锁时不再空转
   useEffect(() => {
-    if (disabled || totalChars <= 0 || persistedUnlocked || dwellSeconds >= requiredSeconds) {
+    if (!active || disabled || totalChars <= 0 || persistedUnlocked || dwellSeconds >= requiredSeconds) {
       return;
     }
     const timer = setInterval(() => {
       if (typeof document !== "undefined" && document.hidden) return;
+      if (!contentRef.current?.getClientRects().length) return;
       setSnapshot((prev) => {
         if (prev.key !== contentKey || prev.chars !== totalChars) return prev;
         const next = Math.min(requiredSeconds, prev.dwellSeconds + 1);
@@ -130,15 +134,15 @@ export function useReadingGate(
       });
     }, 1000);
     return () => clearInterval(timer);
-  }, [disabled, totalChars, dwellSeconds, requiredSeconds, contentKey, persistedUnlocked]);
+  }, [active, disabled, totalChars, dwellSeconds, requiredSeconds, contentKey, persistedUnlocked]);
 
   // 滚动进度：捕获阶段监听 document 的 scroll（scroll 不冒泡），+ resize + 初次测算
   useEffect(() => {
-    if (disabled || totalChars <= 0) return;
+    if (!active || disabled || totalChars <= 0) return;
 
     const update = () => {
       const el = contentRef.current;
-      if (!el) return;
+      if (!el || !el.getClientRects().length) return;
       const rect = el.getBoundingClientRect();
       const vh = window.innerHeight || 1;
       const raw = (vh - rect.top) / Math.max(rect.height, 1);
@@ -165,7 +169,7 @@ export function useReadingGate(
       document.removeEventListener("scroll", update, true);
       window.removeEventListener("resize", update);
     };
-  }, [disabled, totalChars, contentKey]);
+  }, [active, disabled, totalChars, contentKey]);
 
   const dwellDone = dwellSeconds >= requiredSeconds;
   /** 本次会话内真正读满并滑到底（区别于持久化带来的「曾经读满」） */

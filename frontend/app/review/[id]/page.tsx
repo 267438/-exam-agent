@@ -147,6 +147,7 @@ export default function ReviewDetailPage() {
 
   return (
     <div className="space-y-5">
+      {item.module === "考公专项" && <Banner>这里的掌握标记是人工自评，专项验证仍以作答证据为准。<Link className="ml-2 underline" href="/exam">查看专项证据与到期任务</Link></Banner>}
       <PageHeader
         title="错题详情"
         description={`${item.module} · 创建于 ${new Date(item.created_at).toLocaleDateString("zh-CN")}`}
@@ -169,7 +170,7 @@ export default function ReviewDetailPage() {
                     tone={item.mastery_level === level ? MASTERY_TONES[level] : "neutral"}
                     className={item.mastery_level === level ? "" : "opacity-60"}
                   >
-                    {MASTERY_LABELS[level]}
+                    {item.module === "考公专项" ? "人工自评：" : ""}{MASTERY_LABELS[level]}
                   </Badge>
                 </button>
               ))}

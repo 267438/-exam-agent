@@ -162,8 +162,8 @@ public class BoxingDrill {
 
 A. 所有 `int` 都在栈上，所有 `Integer` 都在堆上  
 B. 局部 `int` 在栈帧；作为实例字段的 `int` 属于堆上的对象  
-C. `boolean` 规范规定占用 1 位  
-D. 静态 `int` 一定在元空间
+C. `boolean` 规范规定占 1 位，数组里每个元素也只占 1 位  
+D. 静态 `int` 字段一定存放在元空间里
 
 ---
 
@@ -171,10 +171,10 @@ D. 静态 `int` 一定在元空间
 
 `Integer x = 100; Integer y = 100; Integer m = 200; Integer n = 200;` 在默认 JVM 参数下，下列叙述哪项最妥当？
 
-A. `x == y` 与 `m == n` 都保证为 true，因为数值相等  
-B. `x == y` 通常为 true 是缓存导致的；数值比较应使用 `equals` 或拆箱  
-C. `Float` 也对 100f 做了同样的 -128～127 缓存  
-D. `new Integer(100)` 与 `Integer.valueOf(100)` 一定是同一对象
+A. `x == y` 与 `m == n` 都为 true，因为数值相等  
+B. `Float` 也对 `100f` 做了同样的 -128～127 缓存  
+C. `new Integer(100)` 与 `Integer.valueOf(100)` 一定是同一对象  
+D. `x == y` 为 true 来自缓存；比较数值应使用 `equals` 或拆箱
 
 ---
 

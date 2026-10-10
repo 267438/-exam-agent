@@ -77,6 +77,10 @@ export default function LessonPanel({
   onGateUpdate,
   courseSlug = "agent-learning",
   allowGeneratedDays = true,
+  view = "lesson",
+  active = true,
+  showDayNavigation = true,
+  onContinue,
 }: {
   maxUnlockedDay?: number;
   /** 外部刷新令牌：变化时重新取课（用于「按需生成的内容刚生效」） */
@@ -90,6 +94,10 @@ export default function LessonPanel({
   onGateUpdate?: (day: number, gate: ReadingGateState) => void;
   courseSlug?: string;
   allowGeneratedDays?: boolean;
+  view?: "lesson" | "practice";
+  active?: boolean;
+  showDayNavigation?: boolean;
+  onContinue?: () => void;
 }) {
   const [lesson, setLesson] = useState<LearningLesson | null>(null);
   const [openIds, setOpenIds] = useState<number[]>([]);
@@ -157,7 +165,7 @@ export default function LessonPanel({
     lesson ? lesson.day : "none",
     gated ? readableChars : 0,
     !gated,
-    lesson ? { storageKey: platformReadingGateKey(courseSlug, lesson.day) } : undefined,
+    lesson ? { storageKey: platformReadingGateKey(courseSlug, lesson.day), active: active && view === "lesson" } : undefined,
   );
   useEffect(() => {
     if (!gated || !lesson) return;
@@ -167,8 +175,8 @@ export default function LessonPanel({
   /** 生成内容生效后重新取课：此时新 Day 的内容才真正可读 */
   const handleGeneratedActivated = useCallback(async () => {
     setLoading(true);
-    await loadLesson();
-  }, [loadLesson]);
+    await loadLesson(focusDay);
+  }, [loadLesson, focusDay]);
 
   const dayOptions = useMemo(
     () => buildDayOptions(maxUnlockedDay, lesson?.day),
@@ -189,9 +197,10 @@ export default function LessonPanel({
 
   return (
     <Card
-      title="📖 学习内容"
+      title={view === "practice" ? "核心实战与自评" : "讲义"}
+      className="reader-panel"
       actions={
-        lesson && (
+        lesson && showDayNavigation && (
           <>
             <Button
               variant="secondary"
@@ -271,6 +280,8 @@ export default function LessonPanel({
 
       {!loading && lesson && (
         <>
+          <div hidden={view !== "lesson"}>
+          {lesson.project_contract && <div className="mb-6 border-l-[3px] border-primary bg-primary-subtle px-4 py-3"><p className="text-xs text-primary">今天只做这一件事</p><p className="mt-2 text-sm leading-relaxed text-ink">{lesson.project_contract.artifact}</p></div>}
           {/* 本日元信息 */}
           <div className="mb-4 flex flex-wrap items-center gap-2 border-b border-line pb-3">
             <span className="text-sm font-medium text-ink">Day {lesson.day}</span>
@@ -329,10 +340,10 @@ export default function LessonPanel({
             {lesson.sections.map((section, index) => {
               const open = openIds.includes(section.chunk_id);
               return (
-                <div key={section.chunk_id} className="rounded-lg border border-line">
+                <div key={section.chunk_id} className="reader-section">
                   <button
                     onClick={() => toggle(section.chunk_id)}
-                    className="flex w-full items-start gap-2 rounded-lg px-3 py-2.5 text-left hover:bg-subtle"
+                    className="flex w-full items-start gap-2 py-4 text-left hover:bg-subtle"
                   >
                     <span className="mt-0.5 w-5 shrink-0 font-mono text-xs text-muted">
                       {index + 1}.
@@ -361,7 +372,7 @@ export default function LessonPanel({
                   </button>
 
                   {open && (
-                    <div className="border-t border-line px-3 pt-1 pb-3">
+                    <div className="pt-1 pb-6">
                       <MarkdownView content={section.content} />
                     </div>
                   )}
@@ -374,10 +385,13 @@ export default function LessonPanel({
             <ReadingGateBadge gate={state} />
           ) : (
             <p className="mt-3 text-xs text-muted">
-              读完后请在下方「📝 小测」完成本日练习 — 3 题全对即进入下一 Day，未通过会留在今天。
+              读完后请切到「小测」完成本日练习 — 3 题全对即进入下一 Day，未通过会留在今天。
             </p>
           )}
-          {lesson.sections.length > 0 && lesson.project_contract && (
+          {onContinue && <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-line pt-5"><p className="text-xs text-secondary">实战自评单独记录，不替代小测成绩。</p><Button onClick={onContinue}>{lesson.project_contract ? "去做核心实战 →" : "查看小测 →"}</Button></div>}
+          </div>
+          <div hidden={view !== "practice"}>
+          {lesson.sections.length > 0 && lesson.project_contract ? (
             <PracticePanel
               key={`${lesson.day}:${lesson.practice_evidence?.submitted_at ?? "new"}`}
               day={lesson.day}
@@ -385,7 +399,8 @@ export default function LessonPanel({
               contract={lesson.project_contract}
               evidence={lesson.practice_evidence}
             />
-          )}
+          ) : <p className="text-sm text-secondary">本讲的实战内容尚未就绪，请先查看讲义。</p>}
+          </div>
         </>
       )}
     </Card>

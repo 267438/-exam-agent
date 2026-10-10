@@ -32,14 +32,15 @@ export default function OutlineNav({
   const [hint, setHint] = useState<string | null>(null);
 
   return (
-    <nav className={className ?? "max-h-[40%] shrink-0 space-y-0.5 overflow-y-auto px-3 py-2"}>
-      <h2 className="px-1 pb-1 text-xs font-medium text-secondary">🗺️ 课程大纲</h2>
+    <nav aria-label="课程路线" className={className ?? "max-h-[34%] shrink-0 space-y-1 overflow-y-auto px-3 py-3"}>
+      <h2 className="px-2 pb-2 text-xs font-medium text-secondary">课程路线</h2>
       {days.map((d) => {
         const locked = d.status === "locked";
         const active = d.day === selectedDay;
         return (
           <button
             key={d.day}
+            aria-current={active ? "step" : undefined}
             onClick={() => {
               if (locked) {
                 setHint(`请先通过 Day ${d.day - 1} 再学习 Day ${d.day}`);
@@ -55,7 +56,7 @@ export default function OutlineNav({
                   ? `${d.title}（${d.material_refs.map(formatMaterialRef).join("、")}）`
                   : d.title
             }
-            className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs transition-colors ${
+            className={`flex w-full items-start gap-2 rounded-lg px-3 py-2.5 text-left text-sm transition-colors ${
               active
                 ? "bg-primary-subtle text-primary"
                 : locked
@@ -64,10 +65,9 @@ export default function OutlineNav({
             }`}
           >
             <span
-              className={`h-2 w-2 shrink-0 rounded-full ${DOT_STYLE[d.status] ?? "bg-line-strong"}`}
+              className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${DOT_STYLE[d.status] ?? "bg-line-strong"}`}
             />
-            <span className="w-8 shrink-0 font-mono text-[10px]">Day {d.day}</span>
-            <span className="truncate">{d.title}</span>
+            <span className="min-w-0 flex-1"><span className="block">{d.title}</span><span className="mt-1 block text-xs opacity-80">Day {d.day} · {d.status === "done" ? "已通过" : locked ? "待解锁" : "可学习"}</span></span>
             {d.quiz_score !== null && (
               <span className="ml-auto shrink-0 text-[10px] text-muted">
                 {d.quiz_score}/{d.quiz_total ?? 3}

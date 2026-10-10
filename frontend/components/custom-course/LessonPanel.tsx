@@ -37,6 +37,7 @@ export default function LessonPanel({
   currentDay,
   onGateUpdate,
   onRegenerated,
+  active = true,
 }: {
   courseId: number;
   day: number;
@@ -48,6 +49,7 @@ export default function LessonPanel({
   onGateUpdate?: (day: number, gate: ReadingGateState) => void;
   /** 重生成成功：宿主须重挂讲义/小测 */
   onRegenerated?: () => void;
+  active?: boolean;
 }) {
   const [lesson, setLesson] = useState<CourseLesson | null>(null);
   const [loading, setLoading] = useState(true);
@@ -92,7 +94,7 @@ export default function LessonPanel({
     `${courseId}-${day}`,
     gated ? readableChars : 0,
     !gated,
-    { storageKey: customReadingGateKey(courseId, day) },
+    { storageKey: customReadingGateKey(courseId, day), active },
   );
   useEffect(() => {
     if (!gated) return;
@@ -101,7 +103,7 @@ export default function LessonPanel({
 
   return (
     <>
-    <Card title={`📖 Day ${day} 讲义${lesson?.day_title ? ` · ${lesson.day_title}` : ""}`}>
+    <Card title="讲义" className="reader-panel">
       {loading && (
         <div className="py-6 text-center">
           <p className="flex items-center justify-center gap-2 text-sm text-muted">
@@ -170,7 +172,7 @@ export default function LessonPanel({
             <ReadingGateBadge gate={state} />
           ) : (
             <p className="mt-4 text-xs text-muted">
-              读完后请在下方「📝 小测」完成练习 — 答对 2 题即可进入下一天，未答对 2 题留在今天。
+              读完后请切到「小测」完成练习 — 答对 2 题即可进入下一天，未答对 2 题留在今天。
             </p>
           )}
           {currentDay === day && (

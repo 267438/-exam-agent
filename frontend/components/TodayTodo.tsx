@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * 首页功课（CHG-037 的数据，CHG-052 的排法）。
+ * 首页功课：卷首行动版，主讲与到期复习分栏，其他在学与专项接在后面。
  *
  * 后端排序的第一条继续学习是「今天这一讲」，其余继续学习收成列表，
  * 到期复习单独成卡。待办仍然只跳转：按钮文案跟着生成状态变，
@@ -13,6 +13,7 @@ import Link from "next/link";
 
 import { useRegisterBand } from "@/components/layout/PageBand";
 import Badge from "@/components/ui/Badge";
+import CourseProgress from "@/components/learning/CourseProgress";
 import Banner from "@/components/ui/Banner";
 import { buttonClasses } from "@/components/ui/Button";
 import { getWrongQuestions } from "@/services/reviewService";
@@ -72,7 +73,7 @@ function passedDays(item: TodayTodoItem, data: TodayResponse): number {
     const course = data.public_courses?.find((row) => row.course_slug === item.course_slug);
     if (!course) return 0;
     if (course.completed) return course.total_days;
-    return Math.max(0, course.max_unlocked_day - 1);
+    return Math.max(0, course.max_unlocked_day);
   }
   return 0;
 }
@@ -301,7 +302,7 @@ export default function TodayTodo() {
           tall: true,
           eyebrow: formatAsOf(data.as_of),
           title: "今日功课",
-          subtitle: homeSubtitle(data),
+          subtitle: `${homeSubtitle(data)} 从上次停下的地方，接着学。`,
         }
       : error
         ? { tall: true, title: "今日功课", subtitle: "今天的功课没有加载出来。" }
@@ -315,171 +316,50 @@ export default function TodayTodo() {
   const cardItems = reviews.filter((item) => item.kind === "review_due");
   const wrong = reviews.find((item) => item.kind === "wrong_due");
   const recalls = reviews.filter((item) => item.kind === "recall_due");
+  const exam = data?.todos.find((item) => item.kind === "exam_session");
 
   return (
-    <div className="space-y-9">
-      {loading && (
-        <div className="rounded-[14px] bg-surface px-6 py-7 shadow-[0_1px_2px_rgba(30,39,51,0.06),0_18px_40px_-20px_rgba(30,39,51,0.32)] sm:px-8">
-          <div className="h-4 w-28 animate-pulse rounded bg-hover" />
-          <div className="mt-4 h-8 w-2/3 animate-pulse rounded bg-hover" />
-          <div className="mt-5 h-8 w-48 animate-pulse rounded bg-hover" />
-        </div>
-      )}
-
+    <div className="space-y-6">
+      {loading && <div className="h-64 animate-pulse rounded-xl border border-line bg-surface" aria-label="正在汇总今日功课" />}
       {!loading && error && (
-        <Banner tone="danger">
-          <div className="flex flex-wrap items-center gap-3">
-            <span>今日功课加载失败。</span>
-            <button type="button" className={buttonClasses({ variant: "secondary", size: "sm" })} onClick={retry}>
-              重试
-            </button>
-          </div>
-        </Banner>
+        <Banner tone="danger"><div className="flex flex-wrap items-center gap-3"><span>今日功课加载失败。</span><button type="button" className={buttonClasses({ variant: "secondary", size: "sm" })} onClick={retry}>重试</button></div></Banner>
       )}
-
-      {!loading && !error && data && !hero && (
-        <article className="rounded-[14px] bg-surface px-6 py-7 shadow-[0_1px_2px_rgba(30,39,51,0.06),0_18px_40px_-20px_rgba(30,39,51,0.32)] sm:px-8">
-          <h2 className="font-kai text-[28px] leading-snug font-normal text-ink">从一门课开始</h2>
-          <p className="mt-2 max-w-xl text-sm text-secondary">
-            公开课打开就能学。也可以写下一个想学的主题，助手按天给你排一门课。
-          </p>
-          <div className="mt-5 flex flex-col gap-2 sm:flex-row">
-            <Link href="/public-courses" className={buttonClasses({ className: "h-11 px-5" })}>
-              去公开课选一门
-            </Link>
-            <Link href="/courses/new" className={buttonClasses({ variant: "secondary", className: "h-11 px-5" })}>
-              用一个主题开自建课
-            </Link>
-          </div>
-        </article>
-      )}
-
-      {!loading && !error && data && hero && (
-        <article
-          className="rounded-[14px] bg-surface px-6 py-7 shadow-[0_1px_2px_rgba(30,39,51,0.06),0_18px_40px_-20px_rgba(30,39,51,0.32)] sm:px-8"
-          aria-label="今天这一讲"
-        >
-          <div className="grid items-end gap-5 sm:grid-cols-[minmax(0,1fr)_auto]">
+      {!loading && !error && data && (
+        <>
+          <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.8fr)_minmax(280px,1fr)]">
             <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2 text-[13px] text-secondary">
-                <span>今天这一讲</span>
-                <span className="inline-flex h-5 items-center rounded px-1.5 text-xs shadow-[inset_0_0_0_1px_var(--color-line-strong)]">
-                  {sourceLabel(hero)}
-                </span>
-                {STATUS_BADGES[hero.status] && (
-                  <Badge tone={STATUS_BADGES[hero.status].tone}>{STATUS_BADGES[hero.status].label}</Badge>
-                )}
-              </div>
-              <h2 className="mt-2.5 font-kai text-[26px] leading-snug font-normal text-ink sm:text-[30px]">
-                {hero.course_title || "公开课"}
-              </h2>
-              <p className="mt-1 text-sm text-secondary tabular-nums">
-                Day {hero.day ?? ""}，共 {hero.total_days ?? ""} 天
-              </p>
+              {hero ? (
+                <article className="rounded-xl border border-line bg-surface p-5 sm:p-7" aria-label="今天这一讲">
+                  <div className="flex gap-4 sm:gap-7">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-secondary"><span>今天这一讲</span><Badge tone="neutral">{sourceLabel(hero)}</Badge>{STATUS_BADGES[hero.status] && <Badge tone={STATUS_BADGES[hero.status].tone}>{STATUS_BADGES[hero.status].label}</Badge>}</div>
+                      <h2 className="mt-4 font-kai text-[27px] leading-snug text-ink sm:text-[32px]">{hero.course_title || "公开课"}</h2>
+                      <p className="mt-2 text-sm text-secondary">当前 Day {hero.day} · 共 {hero.total_days} 天</p>
+                      <Link href={todoHref(hero)} className={buttonClasses({ variant: heroAction(hero).primary ? "primary" : "secondary", className: "mt-6 min-h-11 px-4 sm:px-5" })}>{heroAction(hero).label}<span className="ml-2" aria-hidden="true">→</span></Link>
+                      <p className="mt-3 text-xs leading-relaxed text-muted">{heroAction(hero).hint}</p>
+                      <div className="mt-6 flex flex-wrap items-center justify-between gap-2 text-xs text-secondary"><span>已通过 {passedDays(hero, data)} / {hero.total_days} 天</span></div>
+                      <CourseProgress passed={passedDays(hero, data)} total={hero.total_days ?? 0} />
+                    </div>
+                    <div className="day-cover" aria-hidden="true"><span className="text-xs tracking-widest">DAY</span><strong>{String(hero.day ?? 1).padStart(2, "0")}</strong><span className="text-xs">循序 · 渐进</span></div>
+                  </div>
+                  <details className="mt-3"><summary className="w-fit cursor-pointer text-xs text-primary">查看学习路线</summary><div className="mt-3"><DayTiles total={hero.total_days ?? 0} passed={passedDays(hero, data)} current={hero.day ?? 0} /></div></details>
+                </article>
+              ) : (
+                <article className="rounded-xl border border-line bg-surface p-6 sm:p-8"><h2 className="font-kai text-[28px] text-ink">从一门课开始</h2><p className="mt-3 text-sm text-secondary">公开课打开就能学。也可以写下一个想学的主题，助手按天给你排一门课。</p><div className="mt-6 flex flex-wrap gap-3"><Link href="/public-courses" className={buttonClasses()}>去公开课选一门</Link><Link href="/courses/new" className={buttonClasses({ variant: "secondary" })}>用一个主题开自建课</Link></div></article>
+              )}
+              {others.length > 0 && (
+                <section className="mt-7" aria-labelledby="other-learning"><div className="flex items-center justify-between"><h2 id="other-learning" className="text-sm font-semibold">其他在学</h2><span className="text-xs text-muted">{others.length} 门</span></div>
+                  <ul className="mt-2">{others.map((item) => <li key={`${item.kind}:${item.course_slug ?? ""}:${item.course_id ?? ""}`}><Link href={todoHref(item)} className="group flex flex-wrap items-center gap-3 border-b border-line py-4 last:border-0"><span className="min-w-0 flex-1"><span className="block font-medium text-ink">{item.course_title}</span><span className="mt-1 block text-xs text-secondary">{sourceLabel(item)} · Day {item.day} / {item.total_days}</span></span>{STATUS_BADGES[item.status] && <Badge tone={STATUS_BADGES[item.status].tone}>{STATUS_BADGES[item.status].label}</Badge>}<span className="text-xs text-primary group-hover:underline">{heroAction(item).label} →</span></Link></li>)}</ul>
+                </section>
+              )}
             </div>
-            <div className="flex flex-col items-stretch gap-2 sm:items-end">
-              <Link
-                href={todoHref(hero)}
-                className={buttonClasses({
-                  variant: heroAction(hero).primary ? "primary" : "secondary",
-                  className: "h-11 px-5 text-[15px]",
-                })}
-              >
-                {heroAction(hero).label}
-              </Link>
-              <p className="text-xs text-muted sm:max-w-[260px] sm:text-right">{heroAction(hero).hint}</p>
-            </div>
+            <DueReview cardItems={cardItems} wrong={wrong} recalls={recalls} wrongTotal={wrongTotal} onRetry={retry} headingId="due-review" emptyNote={cardItems.length === 0 && !wrong && recalls.length === 0} />
           </div>
-          <div className="mt-5">
-            <DayTiles
-              hero
-              total={hero.total_days ?? 0}
-              passed={passedDays(hero, data)}
-              current={hero.day ?? 0}
-            />
-          </div>
-        </article>
-      )}
-
-      {!loading && !error && data && hero && (
-        <div className="grid items-start gap-9 lg:grid-cols-[minmax(0,1fr)_21rem]">
-          <section aria-labelledby="other-learning">
-            {others.length > 0 && (
-              <>
-                <div className="mb-1 flex items-baseline justify-between">
-                  <h2 id="other-learning" className="text-[15px] font-semibold text-ink">
-                    其他在学
-                  </h2>
-                  <Link href="/courses" className="text-sm text-primary hover:underline">
-                    全部课程
-                  </Link>
-                </div>
-                <ul>
-                  {others.map((item) => {
-                    const badge = STATUS_BADGES[item.status];
-                    return (
-                      <li key={`${item.kind}:${item.course_slug ?? ""}:${item.course_id ?? ""}:${item.day ?? ""}`}>
-                        <Link
-                          href={todoHref(item)}
-                          className="group grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 border-t border-line px-1 py-3.5 first:border-transparent sm:grid-cols-[minmax(0,1fr)_auto_auto_2.5rem]"
-                        >
-                          <span className="min-w-0">
-                            <span className="block truncate font-medium text-ink">{item.course_title}</span>
-                            <span className="mt-1 flex items-center gap-2 text-xs text-secondary tabular-nums">
-                              <span className="inline-flex h-5 items-center rounded px-1.5 shadow-[inset_0_0_0_1px_var(--color-line-strong)]">
-                                {sourceLabel(item)}
-                              </span>
-                              Day {item.day ?? ""}，共 {item.total_days ?? ""} 天
-                            </span>
-                          </span>
-                          <span className="hidden sm:block">
-                            <DayTiles
-                              total={item.total_days ?? 0}
-                              passed={passedDays(item, data)}
-                              current={item.day ?? 0}
-                            />
-                          </span>
-                          {badge ? <Badge tone={badge.tone}>{badge.label}</Badge> : <span />}
-                          <span className="text-sm text-primary group-hover:underline">继续</span>
-                        </Link>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </>
-            )}
-            <p className="mt-3.5 flex flex-wrap gap-x-4 gap-y-1 text-sm text-secondary">
-              <span>想学点新的：</span>
-              <Link href="/public-courses" className="text-primary hover:underline">
-                去公开课选一门
-              </Link>
-              <Link href="/courses/new" className="text-primary hover:underline">
-                用一个主题开自建课
-              </Link>
-            </p>
-          </section>
-
-          <DueReview
-            cardItems={cardItems}
-            wrong={wrong}
-            recalls={recalls}
-            wrongTotal={wrongTotal}
-            onRetry={retry}
-            headingId="due-review"
-          />
-        </div>
-      )}
-
-      {!loading && !error && data && !hero && (
-        <DueReview
-          cardItems={cardItems}
-          wrong={wrong}
-          recalls={recalls}
-          wrongTotal={wrongTotal}
-          onRetry={retry}
-          headingId="due-review-empty"
-          emptyNote={reviews.length === 0}
-        />
+          {exam && (
+            <article className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-line bg-surface px-5 py-4 sm:px-6"><div><p className="text-xs text-secondary">在学专项 · 河南省考</p><h2 className="mt-1 text-base font-medium">资料分析专项训练</h2><p className="mt-1 text-xs text-secondary">{exam.status === "awaiting_confirmation" ? "本周已结束，请预览下周或恢复安排。" : `今日专项预算 ${exam.estimated_minutes ?? 0} 分钟，${exam.count ?? 0} 项待完成。`}</p></div><Link href="/exam" className={buttonClasses({ variant: "secondary" })}>{exam.status === "awaiting_confirmation" ? "查看专项安排" : "进入今日专项"}<span className="ml-2" aria-hidden="true">↗</span></Link></article>
+          )}
+          {hero && <p className="flex flex-wrap gap-x-5 gap-y-2 text-sm text-secondary"><span>想学点新的：</span><Link href="/public-courses" className="text-primary hover:underline">去公开课选一门</Link><Link href="/courses/new" className="text-primary hover:underline">用一个主题开自建课</Link></p>}
+        </>
       )}
     </div>
   );

@@ -136,7 +136,7 @@ try {
 下列哪项是 Error 而不是 Exception？
 
 A. `ClassNotFoundException`  
-B. `SQLException`  
+B. `SQLException`，数据库访问出错时抛出  
 C. `NoClassDefFoundError`  
 D. `IllegalArgumentException`
 
@@ -146,10 +146,10 @@ D. `IllegalArgumentException`
 
 关于 finally，哪项正确？
 
-A. 任何情况下 finally 都会执行，包括 `System.exit(1)`  
-B. try 中 return 后 finally 仍会在真正返回前执行；不要在 finally 里再 return  
-C. finally 只在发生异常时执行  
-D. catch 与 finally 只能二选一
+A. try 中 return 后 finally 仍会执行，别在其中 return  
+B. 任何情况下 finally 都会执行，包括 `System.exit(1)`  
+C. finally 只在 try 块抛出异常时才会执行，正常返回时不执行  
+D. catch 与 finally 只能二选一，写了 finally 就不能再写 catch
 
 ---
 

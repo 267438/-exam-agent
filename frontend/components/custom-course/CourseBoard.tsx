@@ -8,7 +8,7 @@
  * 根容器高度由 AppShell 的 immersive 模式给出（CHG-032：由 `h-screen` 改为 `h-full`）。
  *
  * - status=draft：只渲染草稿大纲预览（确认 / 重新生成）。
- * - active|completed：左侧大纲导航 + 提问，右侧先显示到期的已掌握点，再是讲义 + 小测。
+ * - active|completed：左侧大纲导航 + 提问，右侧按讲义 / 小测 / 到期回忆切换。
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -20,6 +20,9 @@ import LessonPanel from "@/components/custom-course/LessonPanel";
 import OutlineNav from "@/components/custom-course/OutlineNav";
 import QuizPanel from "@/components/custom-course/QuizPanel";
 import RecallDueList from "@/components/custom-course/RecallDueList";
+import StudyTabs from "@/components/learning/StudyTabs";
+import CourseProgress from "@/components/learning/CourseProgress";
+import ResizableLearningSidebar from "@/components/learning/ResizableLearningSidebar";
 import type { ReadingGateState } from "@/hooks/useReadingGate";
 import { useElapsedSeconds } from "@/hooks/useElapsedSeconds";
 import { formatElapsed } from "@/lib/formatElapsed";
@@ -265,7 +268,11 @@ export default function CourseBoard({ courseId }: { courseId: number }) {
   const [detail, setDetail] = useState<CustomCourseDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [selectedDay, setSelectedDay] = useState(1);
+  const [selectedDay, setSelectedDay] = useState(0);
+  const [tab, setTab] = useState<"lesson" | "quiz" | "review">("lesson");
+  const mainRef = useRef<HTMLElement>(null);
+  const changeTab = (next: typeof tab) => { setTab(next); mainRef.current?.scrollTo({ top: 0 }); };
+  const selectDay = (day: number) => { setSelectedDay(day); changeTab("lesson"); };
   const [coachOpen, setCoachOpen] = useState(true);
   const [outlineOpen, setOutlineOpen] = useState(false);
   const [coachDrawerOpen, setCoachDrawerOpen] = useState(false);
@@ -392,6 +399,8 @@ export default function CourseBoard({ courseId }: { courseId: number }) {
     async (nextDay: number) => {
       await load();
       setSelectedDay(nextDay);
+      setTab("lesson");
+      mainRef.current?.scrollTo({ top: 0 });
     },
     [load],
   );
@@ -425,59 +434,10 @@ export default function CourseBoard({ courseId }: { courseId: number }) {
   const drawerOpen = outlineOpen || coachDrawerOpen;
 
   return (
-    <div className="bg-board flex h-full overflow-hidden">
-      {/* 桌面常驻侧栏：lg 以下隐藏，改走覆盖式抽屉 */}
-      <aside
-        className={`hidden shrink-0 flex-col border-r border-line bg-surface transition-[width] duration-200 lg:flex ${
-          coachOpen ? "w-[300px] 2xl:w-[340px]" : "w-12"
-        }`}
-      >
-        {coachOpen ? (
-          <>
-            <div className="shrink-0 px-4 pt-4 pb-3">
-              <div className="flex items-center gap-3">
-                <Link
-                  href="/courses"
-                  className="text-xs text-muted transition-colors hover:text-secondary"
-                >
-                  ← 课程列表
-                </Link>
-              </div>
-              <h1 className="mt-1 text-base leading-tight font-semibold text-ink">
-                {detail.title}
-              </h1>
-              <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-secondary">
-                <Badge tone={STATUS_TONES[detail.status] ?? "neutral"}>
-                  {STATUS_LABEL[detail.status] ?? detail.status}
-                </Badge>
-                <span>
-                  通过 {detail.passed_days}/{detail.total_days}
-                </span>
-                <span>当前 Day {detail.current_day}</span>
-              </div>
-              <p className="mt-1 text-xs text-muted">
-                主题：{detail.topic}
-                {detail.assumptions.length > 0 && " · 含模型假设"}
-              </p>
-            </div>
-
-            {detail.status !== "draft" &&
-              detail.status !== "generating" &&
-              detail.status !== "failed" && (
-              <div className="flex min-h-0 flex-1 flex-col overflow-hidden border-t border-line">
-                <OutlineNav
-                  days={detail.days}
-                  selectedDay={selectedDay}
-                  onSelect={setSelectedDay}
-                />
-                <div className="min-h-0 flex-1 border-t border-line">
-                  <AskPanel courseId={courseId} onCollapse={() => setCoachOpen(false)} />
-                </div>
-              </div>
-            )}
-          </>
-        ) : (
-          <div className="flex flex-col items-center gap-1 py-3">
+    <div className="bg-board flex h-full w-full overflow-hidden">
+      <ResizableLearningSidebar
+        collapsed={!coachOpen}
+        collapsedContent={<div className="flex flex-col items-center gap-1 py-3">
             <Button
               variant="ghost"
               size="sm"
@@ -495,13 +455,42 @@ export default function CourseBoard({ courseId }: { courseId: number }) {
             >
               📚
             </Link>
-          </div>
-        )}
-      </aside>
+          </div>}
+        header={<div className="shrink-0 px-4 pt-4 pb-3">
+              <div className="flex items-center gap-3">
+                <Link
+                  href="/courses"
+                  className="text-xs text-muted transition-colors hover:text-secondary"
+                >
+                  ← 课程列表
+                </Link>
+              </div>
+              <h2 className="mt-2 font-kai text-2xl leading-tight text-ink">
+                {detail.title}
+              </h2>
+              <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-secondary">
+                <Badge tone={STATUS_TONES[detail.status] ?? "neutral"}>
+                  {STATUS_LABEL[detail.status] ?? detail.status}
+                </Badge>
+                <span>
+                  通过 {detail.passed_days}/{detail.total_days}
+                </span>
+                <span>当前 Day {detail.current_day}</span>
+              </div>
+              <p className="mt-1 text-xs text-muted">
+                主题：{detail.topic}
+                {detail.assumptions.length > 0 && " · 含模型假设"}
+              </p>
+              <CourseProgress passed={detail.passed_days} total={detail.total_days} />
+            </div>}
+        outline={showLearningNav && <OutlineNav days={detail.days} selectedDay={selectedDay} onSelect={selectDay} className="h-full space-y-1 overflow-y-auto px-3 py-3" />}
+        coach={showLearningNav && <AskPanel courseId={courseId} onCollapse={() => setCoachOpen(false)} />}
+      />
 
       {/* 正文：唯一页面级滚动轴；抽屉打开时锁滚动 */}
       <main
-        className={`min-w-0 flex-1 p-3 sm:p-4 lg:p-6 ${drawerOpen ? "overflow-hidden" : "overflow-y-auto"}`}
+        ref={mainRef}
+        className={`min-w-0 flex-1 bg-surface px-4 py-6 sm:px-7 lg:px-9 ${drawerOpen ? "overflow-hidden" : "overflow-y-auto"}`}
       >
         <div className="mx-auto max-w-4xl space-y-5">
           <div className="space-y-3 lg:hidden">
@@ -511,7 +500,7 @@ export default function CourseBoard({ courseId }: { courseId: number }) {
             >
               ← 课程列表
             </Link>
-            <h1 className="text-base leading-tight font-semibold text-ink">{detail.title}</h1>
+            <h2 className="font-kai text-xl text-ink">{detail.title}</h2>
             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-secondary">
               <Badge tone={STATUS_TONES[detail.status] ?? "neutral"}>
                 {STATUS_LABEL[detail.status] ?? detail.status}
@@ -547,6 +536,7 @@ export default function CourseBoard({ courseId }: { courseId: number }) {
               {error}
             </Banner>
           )}
+          {showLearningNav && <><header><p className="text-xs text-secondary">自建课 / Day {selectedDay} · 共 {detail.total_days} 天</p><h1 className="mt-3 text-2xl leading-snug font-semibold sm:text-[28px]">{detail.days.find(day => day.day === selectedDay)?.title || detail.title}</h1><p className="mt-2 text-xs text-secondary">读完讲义后完成小测，答对 2 题进入下一天。</p></header><StudyTabs items={[{ value: "lesson", label: "讲义", panelId: "custom-lesson" }, { value: "quiz", label: "小测", panelId: "custom-quiz" }, { value: "review", label: "到期回忆", panelId: "custom-review" }]} value={tab} onChange={changeTab} label="本课内容" /></>}
 
           {detail.status === "generating" ? (
             <div className="rounded-lg border border-line bg-surface p-6">
@@ -585,11 +575,14 @@ export default function CourseBoard({ courseId }: { courseId: number }) {
             <DraftOutline detail={detail} onChanged={load} />
           ) : (
             <>
+              <section id="custom-review" role="tabpanel" hidden={tab !== "review"} aria-label="到期回忆">
               <RecallDueList
                 key={`recall-${contentRev}-${recallRev}`}
                 courseId={courseId}
               />
+              </section>
               {/* 兄弟 key 必须唯一：不能都写成 key={contentRev}（初始 0 会撞）。 */}
+              <section id="custom-lesson" role="tabpanel" hidden={tab !== "lesson"} aria-label="本日讲义" className="space-y-5">
               <LessonPanel
                 key={`lesson-${selectedDay}-${contentRev}`}
                 courseId={courseId}
@@ -597,6 +590,7 @@ export default function CourseBoard({ courseId }: { courseId: number }) {
                 maxUnlockedDay={detail.max_unlocked_day}
                 currentDay={detail.current_day}
                 onGateUpdate={handleGateUpdate}
+                active={tab === "lesson" && !drawerOpen}
                 onRegenerated={() => {
                   setContentRev((n) => n + 1);
                   void load();
@@ -613,6 +607,9 @@ export default function CourseBoard({ courseId }: { courseId: number }) {
                   setContentRev((n) => n + 1);
                 }}
               />
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-5"><p className="text-xs text-secondary">阅读解锁后开始小测；刷新会保留解锁标记。</p><Button onClick={() => changeTab("quiz")}>查看小测 →</Button></div>
+              </section>
+              <section id="custom-quiz" role="tabpanel" hidden={tab !== "quiz"} aria-label="本日小测">
               <QuizPanel
                 key={`quiz-${selectedDay}-${contentRev}`}
                 courseId={courseId}
@@ -626,6 +623,7 @@ export default function CourseBoard({ courseId }: { courseId: number }) {
                 gateMap={gateMap}
                 onGateSkip={handleGateSkip}
               />
+              </section>
             </>
           )}
         </div>
@@ -644,7 +642,7 @@ export default function CourseBoard({ courseId }: { courseId: number }) {
               days={detail.days}
               selectedDay={selectedDay}
               onSelect={(day) => {
-                setSelectedDay(day);
+                selectDay(day);
                 setOutlineOpen(false);
               }}
             />

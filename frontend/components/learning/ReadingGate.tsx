@@ -40,7 +40,7 @@ export function ReadingGateBadge({ gate }: { gate: ReadingGateState }) {
         <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-success-subtle text-[10px]">
           ✓
         </span>
-        阅读已解锁，可作答下方「📝 小测」。
+        阅读已解锁，可切到「小测」作答。
       </p>
     );
   }
@@ -50,8 +50,8 @@ export function ReadingGateBadge({ gate }: { gate: ReadingGateState }) {
   const overall = Math.min(dwellPct, scrollPct);
   const remaining = formatCountdown(gate.requiredSeconds - gate.dwellSeconds);
   return (
-    <div className="mt-3 flex h-8 items-center gap-3 rounded-md border border-line bg-subtle px-3 text-xs text-secondary">
-      <span className="shrink-0">🔒 读满时长并滑到底部后解锁小测</span>
+    <div className="mt-3 flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-line bg-subtle px-3 py-2 text-xs text-secondary">
+      <span className="w-full sm:w-auto">🔒 读满时长并滑到底部后解锁小测</span>
       <span
         className="shrink-0 font-mono text-sm tabular-nums text-primary"
         title="剩余阅读时长"
@@ -92,7 +92,7 @@ export function QuizGateLocked({
       <p className="text-2xl">🔒</p>
       <p className="text-sm font-medium text-ink">小测题目暂未解锁</p>
       <p className="text-xs leading-relaxed text-secondary">
-        请先在上方「📖 学习内容 / 讲义」阅读 Day {day}：
+        请先切到「讲义」阅读 Day {day}：
         <br />
         停留满预计阅读时长，并滑动到讲义底部后，题目会自动显示。
       </p>

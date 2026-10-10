@@ -24,6 +24,7 @@ export const BACKEND_URL =
  * 绕过前端的会话约定。
  */
 export const ALLOWED_PREFIXES = [
+  "exam",
   "ai-learning",
   "custom-courses",
   "chat",

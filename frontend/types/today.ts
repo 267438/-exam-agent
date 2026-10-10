@@ -16,6 +16,7 @@ export type LessonStatus = "not_generated" | "generating" | "ready" | "failed";
 
 /** 待办类型；href 与展示文案由前端按此映射（后端不感知前端路由） */
 export type TodoKind =
+  | "exam_session"
   | "review_due"
   | "learn_day"
   | "course_lesson"
@@ -70,6 +71,8 @@ export interface TodayPublicCourse {
 
 /** 一条今日待办（不含 href：前端路由由前端决定） */
 export interface TodayTodoItem {
+  plan_id?: number | null;
+  estimated_minutes?: number | null;
   kind: TodoKind;
   /** 排序权重，越小越靠前（后端已排序） */
   priority: number;

@@ -194,10 +194,10 @@
 
 你使用支持 temperature 的模型，同一输入和其他参数保持不变，已排除截断。哪个配置最可能增加采样随机性？怎样减少随机性（不要求完全确定）？
 
-A. `top_p` 设为 0.1 导致采样范围太窄
-B. `temperature` 从0.1提高到1.0，通常增加采样随机性
-C. `max_tokens` 设得太小导致截断
-D. `frequency_penalty` 设为 0 导致重复
+A. `top_p` 从 0.9 降到 0.1，候选范围变宽，随机性增加
+B. `max_tokens` 调大，每一步采样都会变得更随机
+C. `temperature` 从 0.1 提高到 1.0，通常增加采样随机性
+D. `frequency_penalty` 从 1.0 调成 0，会使输出更随机
 
 ---
 
@@ -205,10 +205,10 @@ D. `frequency_penalty` 设为 0 导致重复
 
 你的 Agent 需要从用户邮件中抽取订单信息（客户名、订单号、金额、日期）。固定测试集显示 Zero-shot 会遗漏字段和错误处理缺失日期。你希望用输入/输出示例明确这些边界，而不额外要求思维链。哪个改法直接满足要求？
 
-A. Zero-shot：直接告诉 LLM "请抽取邮件中的订单信息"
-B. Few-shot：给 3 个邮件抽取示例后让 LLM 处理新邮件
-C. Chain-of-Thought：让 LLM 先分析邮件结构再抽取
-D. 先用 Few-shot 做抽取，再用 CoT 做验证
+A. Zero-shot：直接要求 LLM「请抽取邮件中的订单信息」
+B. Chain-of-Thought：要求 LLM 先逐步分析邮件结构再抽取
+C. 先用 Few-shot 做抽取，再用 Chain-of-Thought 做验证
+D. Few-shot：给 3 个含缺失日期等边界的邮件示例，再处理新邮件
 
 ---
 

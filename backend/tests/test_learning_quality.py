@@ -24,6 +24,7 @@ from app.models.user import User
 from app.repositories.ai_learning_repository import AiLearningRepository
 from app.services.ai_learning_parser import parse_markdown
 from app.services.learning_contract import day_contract, public_quiz_rules
+from app.services.public_course_catalog import get_course
 from app.models.ai_learning_generated_day import AiLearningGeneratedDay
 from app.services.learning_grading import GradingOutputError, QuizAnswerError, validate_grades
 from app.services.ai_learning_service import DayLockedError, ai_learning_service as svc
@@ -102,7 +103,8 @@ class LearningQualityTests(unittest.TestCase):
     def test_public_choices_are_deterministic_and_answers_hidden(self):
         self.unlock(4)
         with patch.object(module, "complete_json") as model:
-            result = svc.grade_quiz(self.db, 4, [{"question_index": i, "answer": "B"} for i in (1, 2, 3)], "quality_a")
+            key4 = public_quiz_rules(4, "agent-learning")
+            result = svc.grade_quiz(self.db, 4, [{"question_index": i, "answer": key4[i]["answer"]} for i in (1, 2, 3)], "quality_a")
             model.assert_not_called()
         self.assertEqual(result["score"], 3)
         quiz = svc.get_quiz(self.db, "quality_a", 4)
@@ -110,7 +112,8 @@ class LearningQualityTests(unittest.TestCase):
         self.assertTrue(all("answer" not in q and "explanation" not in q for q in quiz["questions"]))
 
     def test_model_only_receives_free_question_and_exercise_material(self):
-        answers = [{"question_index": 1, "answer": "B"}, {"question_index": 2, "answer": "B"}, {"question_index": 3, "answer": "零金额应通过，缺失值保留null，只拒绝负金额"}]
+        key1 = public_quiz_rules(1, "agent-learning")
+        answers = [{"question_index": 1, "answer": key1[1]["answer"]}, {"question_index": 2, "answer": key1[2]["answer"]}, {"question_index": 3, "answer": "零金额应通过，缺失值保留null，只拒绝负金额"}]
         with patch.object(module, "complete_json", return_value={"items": [item(3, "部分正确")]}) as model:
             result = svc.grade_quiz(self.db, 1, answers, "quality_a")
         self.assertEqual(result["score"], 2.5)
@@ -152,7 +155,8 @@ class LearningQualityTests(unittest.TestCase):
         svc.get_lesson(self.db, "quality_a", 2)
         self.assertEqual(count(), 0)
         with patch.object(module, "complete_json", return_value={"items": [item(3, "无法判定")]}):
-            result = svc.grade_quiz(self.db, 2, [{"question_index": 1, "answer": "D"}, {"question_index": 2, "answer": "A"}, {"question_index": 3, "answer": "解释"}], "quality_a")
+            key2 = public_quiz_rules(2, "agent-learning")
+            result = svc.grade_quiz(self.db, 2, [{"question_index": 1, "answer": key2[1]["answer"]}, {"question_index": 2, "answer": key2[2]["answer"]}, {"question_index": 3, "answer": "解释"}], "quality_a")
         self.assertEqual(result["score"], 2)
         self.assertEqual(count(), 3)
         self.assertEqual(result["persisted"], 0)
@@ -329,6 +333,26 @@ class LearningQualityTests(unittest.TestCase):
             intervals = [(r.id, r.interval_days, r.due_date) for r in self.db.query(AiLearningReview).all()]
             svc.grade_quiz(self.db, 1, answers, "quality_a")
         self.assertEqual(intervals, [(r.id, r.interval_days, r.due_date) for r in self.db.query(AiLearningReview).all()])
+
+
+    def test_java_basics_answer_keys_match_published_options(self):
+        docs = Path(__file__).resolve().parents[2] / "docs" / "public-courses" / "java-basics"
+        pattern = get_course("java-basics").title_pattern
+        for day in range(1, 13):
+            name = f"day-{day:02d}.md"
+            doc = parse_markdown((docs / name).read_text(encoding="utf-8"), name, title_pattern=pattern)
+            questions = {c.anchor: c for c in doc.chunks if c.section_type == "question"}
+            rules = public_quiz_rules(day, "java-basics")
+            self.assertEqual(sorted(rules), [1, 2], f"day {day}: 选择题答案应只覆盖第 1、2 题")
+            for num, rule in rules.items():
+                self.assertEqual(rule["type"], "choice")
+                chunk = questions[f"day{day:02d}:question:{num}"]
+                keys = [o["key"] for o in chunk.options]
+                self.assertEqual(keys, ["A", "B", "C", "D"], f"day {day} Q{num}: 选项应为 A-D")
+                self.assertIn(rule["answer"], keys, f"day {day} Q{num}: 答案字母不在讲义选项中")
+
+    def test_public_quiz_rules_unknown_course_stays_empty(self):
+        self.assertEqual(public_quiz_rules(1, "unknown-course"), {})
 
 
 if __name__ == "__main__":

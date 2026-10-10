@@ -56,6 +56,8 @@ export default function QuizPanel({
   onEnterNextDay,
   courseSlug = "agent-learning",
   allowGeneratedDays = true,
+  focusDay,
+  showDayNavigation = true,
 }: {
   /** 提交判分成功后的回调，用于让看板刷新进度与小测成绩 */
   onSubmitted?: () => void;
@@ -75,6 +77,8 @@ export default function QuizPanel({
   onEnterNextDay?: (day: number) => void;
   courseSlug?: string;
   allowGeneratedDays?: boolean;
+  focusDay?: number;
+  showDayNavigation?: boolean;
 }) {
   const [quiz, setQuiz] = useState<QuizResponse | null>(null);
   const [answers, setAnswers] = useState<Record<number, string>>({});
@@ -103,7 +107,7 @@ export default function QuizPanel({
     let cancelled = false;
     void (async () => {
       try {
-        const data = await getQuiz(undefined, courseSlug);
+        const data = await getQuiz(focusDay, courseSlug);
         if (cancelled) return;
         setQuiz(data);
         setError(null);
@@ -118,7 +122,7 @@ export default function QuizPanel({
     return () => {
       cancelled = true;
     };
-  }, [courseSlug]);
+  }, [courseSlug, focusDay]);
 
   /**
    * 生成内容生效后的回调：重新取题（此时新 Day 已有题目），
@@ -126,9 +130,9 @@ export default function QuizPanel({
    */
   const handleGeneratedActivated = useCallback(async () => {
     setLoading(true);
-    await loadQuiz();
+    await loadQuiz(focusDay);
     onSubmitted?.();
-  }, [loadQuiz, onSubmitted]);
+  }, [loadQuiz, focusDay, onSubmitted]);
 
   const answeredCount = Object.values(answers).filter((v) => v.trim()).length;
   const allAnswered =
@@ -147,7 +151,7 @@ export default function QuizPanel({
     const target = confirmNextDay;
     setConfirmNextDay(null);
     setLoading(true);
-    void loadQuiz(target);
+    if (focusDay === undefined) void loadQuiz(target);
     onEnterNextDay?.(target);
   };
 
@@ -177,9 +181,10 @@ export default function QuizPanel({
 
   return (
     <Card
-      title="📝 小测"
+      title="小测"
+      className="reader-panel"
       actions={
-        quiz &&
+        showDayNavigation && quiz &&
         dayOptions.length > 1 && (
           <select
             value={quiz.day}

@@ -17,6 +17,7 @@ import { formatQuotaLine } from "@/lib/quota";
 
 import { useAuth } from "./AuthContext";
 import BackgroundMenu from "./BackgroundMenu";
+import { clearExamDrafts } from "@/lib/examDrafts";
 
 type NavItem = {
   href: string;
@@ -29,6 +30,7 @@ const NAV_ITEMS: NavItem[] = [
   { href: "/", label: "首页", isActive: (p) => p === "/" },
   { href: "/courses", label: "自建课", isActive: (p) => p.startsWith("/courses") },
   { href: "/public-courses", label: "公开课", isActive: (p) => p.startsWith("/public-courses") || p.startsWith("/ai-learning") },
+  { href: "/exam", label: "考公专项", isActive: (p) => p === "/exam" || p.startsWith("/exam/") },
   { href: "/review", label: "错题本", isActive: (p) => p.startsWith("/review") },
   { href: "/chat", label: "智能对话", isActive: (p) => p.startsWith("/chat") },
   {
@@ -91,6 +93,7 @@ export default function TopNav() {
 
   const handleLogout = async () => {
     setLoggingOut(true);
+    clearExamDrafts();
     try {
       await fetch("/api/auth/logout", { method: "POST" });
       window.location.href = "/login";
@@ -103,7 +106,7 @@ export default function TopNav() {
 
   return (
     <header className="sticky top-0 z-30 h-14 shrink-0 border-b border-line bg-[color-mix(in_srgb,var(--paper)_86%,transparent)] backdrop-blur-md">
-      <div className="relative flex h-full items-center gap-4 px-4 sm:px-6">
+      <div className="relative flex h-full items-center gap-2 px-4 sm:gap-4 sm:px-6">
         <Link href="/" className="flex shrink-0 items-center gap-2 text-[15px] font-semibold text-ink">
           <span
             aria-hidden="true"

@@ -143,9 +143,9 @@ static <T> void copy(List<? super T> dest, List<? extends T> src) {
 
 Java 泛型擦除后，`List<String>` 与 `List<Integer>`：
 
-A. 运行时是两个不同的类  
+A. 运行时是两个不同的类，各自保留了类型参数  
 B. 运行时是同一个 `List` 类，类型参数在编译期被检查  
-C. 擦除后仍保留 String/Integer 信息，所以 `instanceof List<String>` 合法  
+C. 擦除后仍保留 String/Integer 信息，可用于运行时判断  
 D. 只有 Android 擦除，标准 JDK 运行时保留泛型
 
 ---
@@ -154,10 +154,10 @@ D. 只有 Android 擦除，标准 JDK 运行时保留泛型
 
 `List<? extends Number> xs` 上哪项合法？
 
-A. `xs.add(1)`  
-B. `xs.add(1.0)`  
+A. `xs.add(1)`，把整数加入列表  
+B. `xs.add(1.0)`，把小数加入列表  
 C. `Number n = xs.get(0);`（列表非空时）  
-D. `xs.add(new Object())`
+D. `xs.add(new Object())`，加入任意对象
 
 ---
 

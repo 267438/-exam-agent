@@ -19,6 +19,7 @@ export type PageBandContent = {
 };
 
 const KNOWN: Record<string, PageBandContent> = {
+  "/exam": { title: "考公专项", subtitle: "河南省考 · 资料分析专项（试用）" },
   "/": {
     title: "今日功课",
     subtitle: "正在汇总今天的功课…",

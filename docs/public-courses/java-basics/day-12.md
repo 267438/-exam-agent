@@ -133,10 +133,10 @@ public final class Ticket implements Serializable {
 
 JDK 动态代理的限制是：
 
-A. 目标类必须是 final  
+A. 目标类必须声明为 final，否则无法代理  
 B. 目标必须暴露接口（生成类去实现这些接口）  
 C. 不能在 invoke 里调用目标方法  
-D. 只能代理 static 方法
+D. 只能代理 static 方法，实例方法无法代理
 
 ---
 
@@ -145,9 +145,9 @@ D. 只能代理 static 方法
 关于 JDK 序列化，哪项最妥当？
 
 A. 所有 DTO 都应 implements Serializable 作为默认传输方式  
-B. 应声明 serialVersionUID；不要对不可信字节使用 ObjectInputStream；新系统优先 schema 化协议  
-C. static 字段都会被写入流，所以 UID 能工作  
-D. 序列化发生在 TCP 传输层
+B. static 字段都会被写入序列化流，因此 UID 能保证兼容  
+C. 序列化发生在 TCP 传输层，由网络栈统一完成对象转换  
+D. 声明 `serialVersionUID`，勿反序列化不可信数据
 
 ---
 

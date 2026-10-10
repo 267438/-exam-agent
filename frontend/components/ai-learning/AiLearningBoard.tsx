@@ -25,6 +25,10 @@ import AskPanel from "@/components/ai-learning/AskPanel";
 import LessonPanel from "@/components/ai-learning/LessonPanel";
 import OutlineTable from "@/components/ai-learning/OutlineTable";
 import ProgressCard from "@/components/ai-learning/ProgressCard";
+import LearningOutline from "@/components/ai-learning/LearningOutline";
+import CourseProgress from "@/components/learning/CourseProgress";
+import ResizableLearningSidebar from "@/components/learning/ResizableLearningSidebar";
+import StudyTabs from "@/components/learning/StudyTabs";
 import QuizPanel from "@/components/ai-learning/QuizPanel";
 import ReviewDueList from "@/components/ai-learning/ReviewDueList";
 import Banner from "@/components/ui/Banner";
@@ -52,6 +56,11 @@ export default function AiLearningBoard({
   const [coachOpen, setCoachOpen] = useState(true);
   const [coachDrawerOpen, setCoachDrawerOpen] = useState(false);
   const coachBtnRef = useRef<HTMLButtonElement>(null);
+  const outlineBtnRef = useRef<HTMLButtonElement>(null);
+  const mainRef = useRef<HTMLElement>(null);
+  const [outlineOpen, setOutlineOpen] = useState(false);
+  const [tab, setTab] = useState<"lesson" | "practice" | "quiz" | "review">("lesson");
+  const changeTab = (next: typeof tab) => { setTab(next); mainRef.current?.scrollTo({ top: 0 }); };
   /**
    * 内容刷新令牌：按需生成的 Day 内容生效后自增，
    * 用于让常驻的 LessonPanel 重新取课（它自身不订阅 progress）。
@@ -146,6 +155,7 @@ export default function AiLearningBoard({
       ]);
         if (cancelled) return;
         setProgress(p);
+        setFocusDay(p.current_day);
         setDue(d);
         setError(null);
       } catch (err) {
@@ -182,167 +192,43 @@ export default function AiLearningBoard({
     return () => clearTimeout(timer);
   }, [toast]);
 
+  const selectedDay = focusDay ?? progress?.current_day ?? 1;
+  const selected = progress?.days.find(day => day.day === selectedDay);
+  const passed = progress?.days.filter(day => day.status === "done").length ?? 0;
+  const hasPractice = progress?.days.some(day => day.practice_available) ?? false;
+  const selectDay = (day: number) => { setFocusDay(day); changeTab("lesson"); setOutlineOpen(false); };
+  const tabs: { value: typeof tab; label: string; count?: number }[] = [
+    { value: "lesson", label: "讲义" },
+    ...(hasPractice ? [{ value: "practice" as const, label: "实战自评" }] : []),
+    { value: "quiz", label: "小测" }, { value: "review", label: "到期复习", count: due?.count },
+  ];
   return (
-    <div className="bg-board flex h-full overflow-hidden">
-      {/* 桌面常驻侧栏：lg 以下隐藏，改走覆盖式抽屉 */}
-      <aside
-        className={`hidden shrink-0 flex-col border-r border-line bg-surface transition-[width] duration-200 lg:flex ${
-          coachOpen ? "w-[300px] 2xl:w-[340px]" : "w-12"
-        }`}
-      >
-        {coachOpen ? (
-          <>
-            {/* 顶部信息区（固定高度） */}
-            <div className="shrink-0 px-4 pt-4 pb-3">
-              <h1 className="text-base leading-tight font-semibold text-ink">
-                {progress?.course_title || "公开课"}
-              </h1>
-              <p className="text-xs text-secondary">
-                {progress
-                  ? `${progress.total_days} 天学习路线`
-                  : "按课学习 · 满分过关"}
-              </p>
-
-              <Button
-                variant="secondary"
-                size="sm"
-                className="mt-3 w-full"
-                loading={loading}
-                onClick={() => {
-                setLoading(true);
-                void fetchData();
-              }}
-              >
-                {loading ? "刷新中…" : "🔄 刷新数据"}
-              </Button>
-
-              {progress && (
-                <div className="mt-3 flex flex-wrap gap-x-3 gap-y-0.5 border-t border-line pt-3 text-xs text-secondary">
-                  <span>门控上限 Day {progress.max_unlocked_day}</span>
-                  <span>待复习 {progress.review_due}</span>
-                  <span>薄弱点 {progress.weak_points.length}</span>
-                </div>
-              )}
-            </div>
-
-            {/* 教练提问区（占满剩余高度，内部独立滚动） */}
-            <div className="min-h-0 flex-1 border-t border-line">
-              <AskPanel onCollapse={() => setCoachOpen(false)} courseSlug={courseSlug} />
-            </div>
-          </>
-        ) : (
-          <div className="flex flex-col items-center gap-1 py-3">
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setCoachOpen(true)}
-              title="展开侧栏（教练提问）"
-              aria-label="展开侧栏"
-            >
-              »
-            </Button>
-          </div>
-        )}
-      </aside>
-
-      {/* 正文区（独立滚动轴）；抽屉打开时锁滚动 */}
-      <main
-        className={`min-w-0 flex-1 p-3 sm:p-4 lg:p-6 ${coachDrawerOpen ? "overflow-hidden" : "overflow-y-auto"}`}
-      >
-        <div className="mx-auto max-w-4xl space-y-5">
-          <div className="space-y-3 lg:hidden">
-            <h1 className="text-base leading-tight font-semibold text-ink">
-              {progress?.course_title || "公开课"}
-            </h1>
-            <p className="text-xs text-secondary">
-              {progress ? `${progress.total_days} 天学习路线` : "按课学习 · 满分过关"}
-            </p>
-            {progress && (
-              <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-secondary">
-                <span>门控上限 Day {progress.max_unlocked_day}</span>
-                <span>待复习 {progress.review_due}</span>
-                <span>薄弱点 {progress.weak_points.length}</span>
-              </div>
-            )}
-            <div className="flex gap-2">
-              <Button
-                ref={coachBtnRef}
-                variant="secondary"
-                size="sm"
-                onClick={() => setCoachDrawerOpen(true)}
-              >
-                教练
-              </Button>
-              <Button
-                variant="secondary"
-                size="sm"
-                loading={loading}
-                onClick={() => {
-                  setLoading(true);
-                  void fetchData();
-                }}
-              >
-                {loading ? "刷新中…" : "🔄 刷新数据"}
-              </Button>
-            </div>
-          </div>
-          {error && (
-            <Banner tone="danger" onDismiss={() => setError(null)}>
-              {error}
-            </Banner>
-          )}
-
-          {toast && <Banner tone="success">✅ {toast}</Banner>}
-
-          {loading && !progress && (
-            <p className="flex items-center gap-2 text-sm text-muted">
-              <Spinner size="md" />
-              加载中…
-            </p>
-          )}
-
-          {progress && (
-            <>
-              <ProgressCard progress={progress} />
-              <LessonPanel
-                maxUnlockedDay={progress.max_unlocked_day}
-                reloadToken={contentToken}
-                focusDay={focusDay}
-                onGateUpdate={handleGateUpdate}
-                courseSlug={courseSlug}
-                allowGeneratedDays={progress.allow_generated_days !== false}
-              />
-              <QuizPanel
-                onSubmitted={handleContentChanged}
-                maxUnlockedDay={progress.max_unlocked_day}
-                gateMap={gateMap}
-                onGateSkip={handleGateSkip}
-                onEnterNextDay={setFocusDay}
-                courseSlug={courseSlug}
-                allowGeneratedDays={progress.allow_generated_days !== false}
-              />
-              <ReviewDueList
-                items={due?.items ?? []}
-                onComplete={handleComplete}
-                completingId={completingId}
-              />
-              <OutlineTable
-                days={progress.days}
-                maxUnlockedDay={progress.max_unlocked_day}
-              />
-            </>
-          )}
+    <div className="bg-board flex h-full w-full overflow-hidden">
+      <ResizableLearningSidebar
+        collapsed={!coachOpen}
+        collapsedContent={<Button variant="ghost" size="sm" className="mt-3" aria-label="展开课程路线和教练" onClick={() => setCoachOpen(true)}>»</Button>}
+        header={<div className="shrink-0 px-5 pt-5 pb-4"><p className="text-xs text-secondary">公开课 · {progress?.total_days ?? "—"} 天</p><h2 className="mt-2 font-kai text-2xl">{progress?.course_title || "公开课"}</h2><div className="mt-4 flex items-center justify-between text-xs text-secondary"><span>已通过 {passed} 天</span><span>{passed} / {progress?.total_days ?? "—"}</span></div><CourseProgress passed={passed} total={progress?.total_days ?? 0} /><Button variant="ghost" size="sm" loading={loading} onClick={() => { setLoading(true); void fetchData(); }}>刷新</Button></div>}
+        outline={progress && <LearningOutline days={progress.days} selectedDay={selectedDay} onSelect={selectDay} className="h-full overflow-y-auto px-3 py-3" />}
+        coach={<AskPanel onCollapse={() => setCoachOpen(false)} courseSlug={courseSlug} />}
+      />
+      <main ref={mainRef} className={`min-w-0 flex-1 bg-surface px-4 py-6 sm:px-7 lg:px-9 ${coachDrawerOpen || outlineOpen ? "overflow-hidden" : "overflow-y-auto"}`}>
+        <div className="mx-auto max-w-4xl">
+          {error && <Banner tone="danger" className="mb-5" onDismiss={() => setError(null)}>{error}</Banner>}
+          {toast && <Banner tone="success" className="mb-5">{toast}</Banner>}
+          {loading && !progress && <p className="flex items-center gap-2 text-sm text-muted"><Spinner size="md" />正在读取课程…</p>}
+          {progress && <>
+            <header className="mb-6"><div className="flex flex-wrap items-center justify-between gap-3"><p className="text-xs text-secondary">{selected?.stage || progress.course_title || "公开课"} / Day {selectedDay}</p><div className="flex gap-2 lg:hidden"><Button ref={outlineBtnRef} variant="secondary" size="sm" onClick={() => setOutlineOpen(true)}>大纲</Button><Button ref={coachBtnRef} variant="secondary" size="sm" onClick={() => setCoachDrawerOpen(true)}>教练</Button></div></div><h1 className="mt-3 text-2xl leading-snug font-semibold text-ink sm:text-[28px]">{selected?.topic || `${progress.course_title || "公开课"} · Day ${selectedDay}`}</h1><p className="mt-2 text-xs text-secondary">{hasPractice ? "阅读讲义、完成核心实战，再做小测。" : "阅读讲义后完成小测。"}3 题全对进入下一天。</p></header>
+            <StudyTabs items={tabs.map(item => ({ ...item, panelId: `public-${item.value === "practice" ? "lesson" : item.value}` }))} value={tab} onChange={changeTab} label="本讲内容" />
+            <section id="public-lesson" role="tabpanel" hidden={tab !== "lesson" && tab !== "practice"} aria-label={tab === "practice" ? "实战自评" : "讲义"}>
+              <LessonPanel key={`${courseSlug}:${selectedDay}`} maxUnlockedDay={progress.max_unlocked_day} reloadToken={contentToken} focusDay={selectedDay} onGateUpdate={handleGateUpdate} courseSlug={courseSlug} allowGeneratedDays={progress.allow_generated_days !== false} view={tab === "practice" ? "practice" : "lesson"} active={tab === "lesson" && !outlineOpen && !coachDrawerOpen} showDayNavigation={false} onContinue={() => changeTab(selected?.practice_available ? "practice" : "quiz")} />
+            </section>
+            <section id="public-quiz" role="tabpanel" hidden={tab !== "quiz"} aria-label="本日小测"><QuizPanel key={`${courseSlug}:${selectedDay}`} onSubmitted={handleContentChanged} maxUnlockedDay={progress.max_unlocked_day} gateMap={gateMap} onGateSkip={handleGateSkip} onEnterNextDay={selectDay} focusDay={selectedDay} showDayNavigation={false} courseSlug={courseSlug} allowGeneratedDays={progress.allow_generated_days !== false} /></section>
+            <section id="public-review" role="tabpanel" hidden={tab !== "review"} aria-label="到期复习与学习记录" className="space-y-6"><ReviewDueList items={due?.items ?? []} onComplete={handleComplete} completingId={completingId} /><details><summary className="cursor-pointer text-sm text-primary">学习进度与薄弱点</summary><div className="mt-4"><ProgressCard progress={progress} /></div></details><details><summary className="cursor-pointer text-sm text-primary">完整路线与成绩</summary><div className="mt-4"><OutlineTable days={progress.days} maxUnlockedDay={progress.max_unlocked_day} /></div></details></section>
+          </>}
         </div>
       </main>
-
-      <BoardDrawer
-        open={coachDrawerOpen}
-        title="向教练提问"
-        onClose={() => setCoachDrawerOpen(false)}
-        returnFocusRef={coachBtnRef}
-      >
-        <AskPanel courseSlug={courseSlug} />
-      </BoardDrawer>
+      <BoardDrawer open={outlineOpen} title="课程路线" onClose={() => setOutlineOpen(false)} returnFocusRef={outlineBtnRef}>{progress && <LearningOutline days={progress.days} selectedDay={selectedDay} onSelect={selectDay} className="min-h-0 flex-1 overflow-y-auto px-3 py-3" />}</BoardDrawer>
+      <BoardDrawer open={coachDrawerOpen} title="向本课提问" onClose={() => setCoachDrawerOpen(false)} returnFocusRef={coachBtnRef}><AskPanel courseSlug={courseSlug} /></BoardDrawer>
     </div>
   );
 }

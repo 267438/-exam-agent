@@ -119,7 +119,7 @@ export default function QuizPanel({
   };
 
   return (
-    <Card title="📝 小测">
+    <Card title="小测" className="reader-panel">
       {/* 静态信息收敛为标题下一行 meta 文本，不与标题抢层级 */}
       <p className="mb-3 text-xs text-muted">答对 2 题即可进入下一天，未答对 2 题留在今天</p>
 

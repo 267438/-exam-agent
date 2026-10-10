@@ -212,6 +212,13 @@ def main() -> int:
     try:
         with client:
             headers = auth_headers(client)
+            # 答案字母会随内容维护变化；从副本的判分题取键，测试只验证调度。
+            from app.repositories.ai_learning_repository import AiLearningRepository
+            with SessionLocal() as db:
+                questions = AiLearningRepository(db).get_quiz_questions(4, USER)
+                answer_rules = svc.ai_learning_service._quiz_rules(AiLearningRepository(db), USER, 4, "agent-learning")
+                correct_answers = [{"question_index": i, "answer": answer_rules.get(i, {}).get("answer", "B")}
+                                   for i, _q in enumerate(questions, start=1)]
 
             # ==================== 1. 满分通过 → 调度预生成 ====================
             print("\n--- 1. 大模型学习：满分通过 Day 4 → 后台预生成 Day 5 ---")
@@ -219,7 +226,7 @@ def main() -> int:
                 "/api/ai-learning/quiz/submit",
                 json={
                     "day": 4,
-                    "answers": [{"question_index": i, "answer": "B"} for i in (1, 2, 3)],
+                    "answers": correct_answers,
                 },
                 headers=headers,
             )
@@ -248,7 +255,7 @@ def main() -> int:
                 "/api/ai-learning/quiz/submit",
                 json={
                     "day": 4,
-                    "answers": [{"question_index": i, "answer": "A" if i == 2 else "B"} for i in (1, 2, 3)],
+                    "answers": [{**a, "answer": ("A" if a["answer"] != "A" else "B") if a["question_index"] == 2 else a["answer"]} for a in correct_answers],
                 },
                 headers=headers,
             )

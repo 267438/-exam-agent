@@ -140,10 +140,10 @@ public final class Money {
 
 金额计算最不应该使用哪一种？
 
-A. `long` 表示分  
-B. `BigDecimal` + 明确 `RoundingMode`  
-C. `double` 累加元  
-D. 接口传整数分
+A. `double` 累加元，每笔金额直接相加得到总额  
+B. `long` 表示分，金额全部按整数分存储  
+C. `BigDecimal` 配合明确的 `RoundingMode` 处理  
+D. 接口只传整数分，金额单位在接口里说明
 
 ---
 
@@ -151,10 +151,10 @@ D. 接口传整数分
 
 `new BigDecimal("1").equals(new BigDecimal("1.0"))` 的结果以及原因：
 
-A. true，因为数值相同  
-B. false，因为 `equals` 还比较 scale  
-C. 编译失败  
-D. 抛 ArithmeticException
+A. `true`，因为两个数值的大小完全相同，结果自然相等  
+B. 编译失败，`BigDecimal` 不允许这样比较数值大小  
+C. `false`，因为 `equals` 还比较 scale  
+D. 抛 `ArithmeticException`，因为两个数值不一致
 
 ---
 

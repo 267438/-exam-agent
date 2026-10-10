@@ -168,10 +168,10 @@ final class User {
 
 `Object` 默认的 `equals` 比较的是：
 
-A. 所有字段的值  
-B. 引用是否同一对象  
+A. 所有字段的值是否都相等  
+B. 引用是否指向同一个对象（`==` 的结果）  
 C. `toString()` 是否相同  
-D. `hashCode` 是否相同（hash 相同即 equal）
+D. `hashCode` 是否相同（hash 相同即相等）
 
 ---
 
@@ -179,10 +179,10 @@ D. `hashCode` 是否相同（hash 相同即 equal）
 
 只重写 `equals`、不重写 `hashCode`，把对象放进 `HashMap` 当键，最典型的后果是：
 
-A. 编译失败  
-B. `equals` 为 true 的两个实例可能放进不同桶，表现为放了取不出  
-C. JVM 会自动补 hashCode  
-D. 只会占用更多内存，查找仍然正确
+A. `equals` 相等的两个实例可能落在不同桶里，放了取不出  
+B. 编译失败，编译器会强制要求重写 `hashCode`  
+C. JVM 会自动为对象补上一个正确的 `hashCode`  
+D. 只会占用更多内存，查找结果仍然正确
 
 ---
 

@@ -14,7 +14,7 @@ courses:
       question: 3
       exercise: 1
       strategy: 1
-    content_version: 4
+    content_version: 5
 
   - slug: java-basics
     title: Java 基础学习

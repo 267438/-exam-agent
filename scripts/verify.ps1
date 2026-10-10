@@ -36,6 +36,7 @@ Invoke-Step "test-markdown-blocks" $Frontend "node" @("scripts/test-markdown-blo
 Invoke-Step "test-material-refs" $Frontend "node" @("scripts/test-material-refs.mjs")
 Invoke-Step "test-material-validation" $Frontend "node" @("scripts/test-material-validation.mjs")
 Invoke-Step "test-reading-gate" $Frontend "node" @("scripts/test-reading-gate.mjs")
+Invoke-Step "test-exam-drafts" $Frontend "node" @("scripts/test-exam-drafts.mjs")
 Invoke-Step "next build" $Frontend "node" @("./node_modules/next/dist/bin/next", "build")
 
 Write-Host ""

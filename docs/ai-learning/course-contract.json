@@ -506,12 +506,12 @@
     "1": {
       "1": {
         "type": "choice",
-        "answer": "B",
+        "answer": "C",
         "explanation": "Day 1 知识点 1：降低支持该参数的模型的 temperature 通常能减少输出随机性，但不保证完全确定或事实正确。"
       },
       "2": {
         "type": "choice",
-        "answer": "B",
+        "answer": "D",
         "explanation": "Day 1 知识点 3：已知模型不能稳定理解字段与缺失值处理规则时，增加覆盖边界的输入/输出示例；是否改善仍用固定测试集验证。"
       },
       "3": {
@@ -522,12 +522,12 @@
     "2": {
       "1": {
         "type": "choice",
-        "answer": "D",
+        "answer": "C",
         "explanation": "Day 2 知识点 1：单次请求输入加输出预算必须在窗口内；分块摘要后汇总与按需检索都可避免一次塞入全文。"
       },
       "2": {
         "type": "choice",
-        "answer": "A",
+        "answer": "D",
         "explanation": "Day 2 知识点 2：仅增加重试不降低请求压力；队列限流、缓存和有明确额度的备用模型能减少该瓶颈。"
       },
       "3": {
@@ -543,7 +543,7 @@
       },
       "2": {
         "type": "choice",
-        "answer": "A",
+        "answer": "B",
         "explanation": "Day 3 知识点 3：保存检查点才能恢复中间进度；有副作用的工具还需幂等记录，不能把检查点等同于恰好一次执行。"
       },
       "3": {
@@ -554,12 +554,12 @@
     "4": {
       "1": {
         "type": "choice",
-        "answer": "B",
+        "answer": "D",
         "explanation": "Day 4 知识点 1：语义检索能匹配不同表述，精确企业代码仍适合关键词或结构化查询。"
       },
       "2": {
         "type": "choice",
-        "answer": "B",
+        "answer": "D",
         "explanation": "Day 4 知识点 1：查询与文档必须处于同一向量空间；升级模型后重建对应文档向量并一起切换。"
       },
       "3": {
@@ -571,63 +571,63 @@
     "5": {
       "1": {
         "type": "choice",
-        "answer": "B",
+        "answer": "C",
         "explanation": "Day 5 知识点 1：回答所需的条件必须与规则一起保留，模型和采样参数不能弥补缺失证据。"
       },
       "2": {
         "type": "choice",
-        "answer": "C",
+        "answer": "B",
         "explanation": "Day 5 知识点 2：重排的作用域是候选集；候选缺证据必须在召回阶段解决。"
       },
       "3": {
         "type": "choice",
-        "answer": "A",
+        "answer": "D",
         "explanation": "Day 5 知识点 3：固定基线、保留独立查询并记录成本，才能识别过拟合。"
       }
     },
     "6": {
       "1": {
         "type": "choice",
-        "answer": "C",
+        "answer": "A",
         "explanation": "Day 6 知识点 1：RRF 使用排名避免直接混合不同尺度，但仍须评估效果。"
       },
       "2": {
         "type": "choice",
-        "answer": "B",
+        "answer": "A",
         "explanation": "Day 6 知识点 2：引用必须指向实际提供且可访问的来源，存在性与语义支持分别检查。"
       },
       "3": {
         "type": "choice",
-        "answer": "D",
+        "answer": "C",
         "explanation": "Day 6 知识点 3：相关性不是政策优先级，不能靠排名掩盖有效来源冲突。"
       }
     },
     "7": {
       "1": {
         "type": "choice",
-        "answer": "B",
+        "answer": "A",
         "explanation": "Day 7 知识点 1：近邻召回只相对于精确向量排名；证据召回需业务标注。"
       },
       "2": {
         "type": "choice",
-        "answer": "A",
+        "answer": "C",
         "explanation": "Day 7 知识点 2：上下文容量不保证证据使用，必须通过固定用例检查质量和成本。"
       },
       "3": {
         "type": "choice",
-        "answer": "C",
+        "answer": "D",
         "explanation": "Day 7 知识点 3：单变量或受控对照才能定位贡献，成功样本也要保留。"
       }
     },
     "8": {
       "1": {
         "type": "choice",
-        "answer": "B",
+        "answer": "D",
         "explanation": "Day 8 知识点 1：模型输出是调用提议，应用负责执行与授权。"
       },
       "2": {
         "type": "choice",
-        "answer": "C",
+        "answer": "A",
         "explanation": "Day 8 知识点 2：结构约束不提供资源授权，属主检查必须在服务端。"
       },
       "3": {
@@ -644,46 +644,46 @@
       },
       "2": {
         "type": "choice",
-        "answer": "C",
+        "answer": "B",
         "explanation": "Day 9 知识点 2：初始化协商和能力检查应在调用前完成。"
       },
       "3": {
         "type": "choice",
-        "answer": "D",
+        "answer": "A",
         "explanation": "Day 9 知识点 3：宿主控制授权与上下文范围，外部结果无法提升权限。"
       }
     },
     "10": {
       "1": {
         "type": "choice",
-        "answer": "C",
+        "answer": "A",
         "explanation": "Day 10 知识点 1：身份不能由模型或资源正文决定，资源授权绑定认证用户。"
       },
       "2": {
         "type": "choice",
-        "answer": "A",
+        "answer": "C",
         "explanation": "Day 10 知识点 2：同键必须绑定同一业务请求；变化的参数不能复用既有结果。"
       },
       "3": {
         "type": "choice",
-        "answer": "B",
+        "answer": "C",
         "explanation": "Day 10 知识点 3：审批绑定具体动作，变化需重新审批和授权。"
       }
     },
     "11": {
       "1": {
         "type": "choice",
-        "answer": "B",
+        "answer": "A",
         "explanation": "Day 11 知识点 1：一次请求的全部组成部分都占用上下文或输出预算。"
       },
       "2": {
         "type": "choice",
-        "answer": "C",
+        "answer": "A",
         "explanation": "Day 11 知识点 2：工具协议按组保留，不能任意删掉调用消息。"
       },
       "3": {
         "type": "choice",
-        "answer": "B",
+        "answer": "C",
         "explanation": "Day 11 知识点 3：摘要可能改变事实，关键条件需结构化保留和独立验证。"
       }
     },
@@ -695,53 +695,53 @@
       },
       "2": {
         "type": "choice",
-        "answer": "C",
+        "answer": "A",
         "explanation": "Day 12 知识点 2：属主是权限边界，不是检索权重。"
       },
       "3": {
         "type": "choice",
-        "answer": "D",
+        "answer": "C",
         "explanation": "Day 12 知识点 3：删除须覆盖可检索副本，才能避免旧事实继续进入上下文。"
       }
     },
     "13": {
       "1": {
         "type": "choice",
-        "answer": "B",
+        "answer": "C",
         "explanation": "Day 13 知识点 1：检查点是可执行的任务状态，聊天和偏好不包含完整恢复约束。"
       },
       "2": {
         "type": "choice",
-        "answer": "B",
+        "answer": "A",
         "explanation": "Day 13 知识点 2：检查点不保证业务效果与状态原子提交，需要幂等及结果未知处理。"
       },
       "3": {
         "type": "choice",
-        "answer": "C",
+        "answer": "D",
         "explanation": "Day 13 知识点 3：版本检查避免覆盖更新，恢复还需复核权限和审批。"
       }
     },
     "14": {
       "1": {
         "type": "choice",
-        "answer": "B",
+        "answer": "C",
         "explanation": "Day 14 知识点 1：外部观察帮助调整动作，可核验依据是工具与证据。"
       },
       "2": {
         "type": "choice",
-        "answer": "C",
+        "answer": "B",
         "explanation": "Day 14 知识点 2：结构化轨迹定位真实执行节点，并需对日志脱敏。"
       },
       "3": {
         "type": "choice",
-        "answer": "A",
+        "answer": "D",
         "explanation": "Day 14 知识点 3：Agent 循环是工程取舍，须与较简单基线对照。"
       }
     },
     "15": {
       "1": {
         "type": "choice",
-        "answer": "B",
+        "answer": "C",
         "explanation": "Day 15 知识点 1：结构化步骤使依赖、工具和预算可在执行前检查。"
       },
       "2": {
@@ -751,7 +751,7 @@
       },
       "3": {
         "type": "choice",
-        "answer": "A",
+        "answer": "D",
         "explanation": "Day 15 知识点 3：重规划不撤销已发生效果，预算和幂等仍然有效。"
       }
     },
@@ -763,19 +763,19 @@
       },
       "2": {
         "type": "choice",
-        "answer": "D",
+        "answer": "A",
         "explanation": "Day 16 知识点 2：独立检查应保持固定，不能为了通过改断言。"
       },
       "3": {
         "type": "choice",
-        "answer": "C",
+        "answer": "B",
         "explanation": "Day 16 知识点 3：有界修订与明确失败状态控制费用和错误传播。"
       }
     },
     "17": {
       "1": {
         "type": "choice",
-        "answer": "B",
+        "answer": "A",
         "explanation": "Day 17 知识点 1：在已验证节点存在的前提下，未处理完整图表示依赖环。"
       },
       "2": {
@@ -785,7 +785,7 @@
       },
       "3": {
         "type": "choice",
-        "answer": "A",
+        "answer": "B",
         "explanation": "Day 17 知识点 3：依赖与生命周期是不同问题，恢复和幂等另有责任。"
       }
     },
@@ -802,31 +802,31 @@
       },
       "3": {
         "type": "choice",
-        "answer": "A",
+        "answer": "B",
         "explanation": "Day 18 知识点 3：持久化与中断并不自动定义具体业务资源权限和副作用规则。"
       }
     },
     "19": {
       "1": {
         "type": "choice",
-        "answer": "D",
+        "answer": "C",
         "explanation": "Day 19 知识点 1：批准必须来自有权限的人类事件，并绑定具体动作。"
       },
       "2": {
         "type": "choice",
-        "answer": "B",
+        "answer": "A",
         "explanation": "Day 19 知识点 2：批准与当前资源授权是两条都要满足的条件。"
       },
       "3": {
         "type": "choice",
-        "answer": "C",
+        "answer": "D",
         "explanation": "Day 19 知识点 3：审批重放须幂等，结合版本更新与业务动作键控制效果。"
       }
     },
     "20": {
       "1": {
         "type": "choice",
-        "answer": "B",
+        "answer": "D",
         "explanation": "Day 20 知识点 1：拆分需针对可测瓶颈，并与简单基线对照。"
       },
       "2": {
@@ -843,12 +843,12 @@
     "21": {
       "1": {
         "type": "choice",
-        "answer": "B",
+        "answer": "A",
         "explanation": "Day 21 知识点 1：任务 ID 与状态使异步进度及结果可追踪。"
       },
       "2": {
         "type": "choice",
-        "answer": "C",
+        "answer": "D",
         "explanation": "Day 21 知识点 2：版本规则防止乱序更新覆盖终态。"
       },
       "3": {
@@ -865,12 +865,12 @@
       },
       "2": {
         "type": "choice",
-        "answer": "C",
+        "answer": "B",
         "explanation": "Day 22 知识点 2：必须观察真实或 Mock 效果与稳定幂等恢复，而非推断超时等于未写。"
       },
       "3": {
         "type": "choice",
-        "answer": "D",
+        "answer": "A",
         "explanation": "Day 22 知识点 3：授权失败不能靠扩大权限降级，必须保持拒绝边界。"
       }
     },
@@ -882,24 +882,24 @@
       },
       "2": {
         "type": "choice",
-        "answer": "C",
+        "answer": "B",
         "explanation": "Day 23 知识点 2：拒答质量需要两类输入共同评估。"
       },
       "3": {
         "type": "choice",
-        "answer": "A",
+        "answer": "D",
         "explanation": "Day 23 知识点 3：采样配置不能消除所有实现或模型版本差异，单次结果需谨慎解释。"
       }
     },
     "24": {
       "1": {
         "type": "choice",
-        "answer": "B",
+        "answer": "D",
         "explanation": "Day 24 知识点 1：任务关联各阶段 span，便于定位耗时和错误。"
       },
       "2": {
         "type": "choice",
-        "answer": "C",
+        "answer": "B",
         "explanation": "Day 24 知识点 2：已发生调用即使失败也可能计费，应记录实际用量和所有尝试。"
       },
       "3": {
@@ -911,17 +911,17 @@
     "25": {
       "1": {
         "type": "choice",
-        "answer": "C",
+        "answer": "D",
         "explanation": "Day 25 知识点 1：贯穿项目和可复现证据比单次演示更能说明能力。"
       },
       "2": {
         "type": "choice",
-        "answer": "B",
+        "answer": "D",
         "explanation": "Day 25 知识点 2：关键业务路径以实际效果和状态验收，不以表面成功代替。"
       },
       "3": {
         "type": "choice",
-        "answer": "D",
+        "answer": "A",
         "explanation": "Day 25 知识点 3：架构复杂性应由任务需求与对照证据支持。"
       }
     }

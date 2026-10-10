@@ -29,7 +29,7 @@ import {
   updateWrongQuestion,
 } from "@/services/reviewService";
 
-const MODULES = ["全部", "自定义课程", "大模型学习", "Java 基础学习", "行测", "申论", "通用", "错题复盘"];
+const MODULES = ["全部", "考公专项", "自定义课程", "大模型学习", "Java 基础学习", "行测", "申论", "通用", "错题复盘"];
 const MASTERY_LABELS: Record<number, string> = {
   0: "未掌握",
   1: "已复习",
@@ -162,6 +162,8 @@ export default function ReviewBoard({ dueOnly = false }: { dueOnly?: boolean }) 
           dueOnly ? "已到复习日、尚未掌握的学习错题" : "错题归档 · LLM 复盘分析 · 掌握度追踪"
         }${data ? `（共 ${data.total} 条）` : ""}`}
       />
+
+      {(filterModule === "考公专项" || data?.items.some(item => item.module === "考公专项")) && <Banner>考公专项的掌握标记是人工自评，不改变独立首答或隔天验证结果。<Link className="ml-2 underline" href="/exam">查看专项证据与到期任务</Link></Banner>}
 
       {/* 筛选工具栏 */}
       <div className="flex flex-wrap items-center gap-3">
@@ -318,7 +320,7 @@ export default function ReviewBoard({ dueOnly = false }: { dueOnly?: boolean }) 
                   className="mt-0.5 shrink-0"
                 >
                   <Badge tone={MASTERY_TONES[item.mastery_level]}>
-                    {MASTERY_LABELS[item.mastery_level]}
+                    {item.module === "考公专项" ? "人工自评：" : ""}{MASTERY_LABELS[item.mastery_level]}
                   </Badge>
                 </button>
 

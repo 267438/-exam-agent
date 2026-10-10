@@ -154,28 +154,28 @@ if ($LASTEXITCODE -ne 0) { throw '本讲断言失败' }
 
 模型返回调用 search_policy，什么时候查询才真正发生？
 
-A. 模型写出工具名就已查询
-B. 应用校验参数与授权并执行工具时
-C. 生成完最终答案之后自动发生
-D. Schema 里写描述时
+A. 模型写出工具名的那一刻，查询就已经发生
+B. 生成完最终答案之后，系统会自动执行查询
+C. 工具定义写进 Schema 的那一刻，查询就会执行
+D. 应用校验参数与授权、真正执行工具时
 
 ### 题目 2
 
 strict 参数符合 Schema，但 companyCode 属于另一用户，应如何处理？
 
-A. Schema 合法就执行
-B. 让模型再次确认即可
-C. 服务端拒绝，身份从认证上下文取得
-D. 把 userId 写进 Prompt 就足够
+A. 服务端拒绝，身份从认证上下文取得
+B. Schema 合法，就直接按参数执行即可
+C. 让模型再确认一次 companyCode 是否正确
+D. 把 userId 写进 Prompt 让模型自觉遵守
 
 ### 题目 3
 
 Chat Completions 返回两条 tool_calls，正确回传方式是？
 
-A. 分别回传匹配 tool_call_id 的结果并保留 assistant 调用消息
-B. 只回传最后一条
-C. 把两条都写成普通 user 消息
-D. 使用 Responses 的 call_id 混入该协议
+A. 分别回传匹配 tool_call_id 的结果，保留调用消息
+B. 只回传最后一条工具结果，前一条可以省略，省得重复
+C. 把两条结果都包成普通 user 消息发回去，让模型自己分辨
+D. 直接沿用 Responses 接口的 call_id 字段配对
 
 ## 五、学习策略说明
 

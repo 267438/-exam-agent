@@ -71,6 +71,8 @@ class TodoItem(BaseModel):
     #: learn_day / course_lesson / wrong_due / recall_due / review_due
     #: learn_day 只在该公开课已开始且未学完时产出
     kind: str = Field(description="待办类型")
+    plan_id: int | None = None
+    estimated_minutes: int | None = None
     priority: int = Field(description="排序权重，越小越靠前（后端已排序）")
     count: int | None = Field(
         default=None, description="review_due / wrong_due / recall_due：到期条数"

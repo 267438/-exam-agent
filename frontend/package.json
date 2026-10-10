@@ -13,8 +13,9 @@
     "test:material-validation": "node scripts/test-material-validation.mjs",
     "test:reading-gate": "node scripts/test-reading-gate.mjs",
     "test:showcase-items": "node scripts/test-showcase-items.mjs",
-    "test": "node scripts/test-markdown-blocks.mjs && node scripts/test-material-refs.mjs && node scripts/test-material-validation.mjs && node scripts/test-reading-gate.mjs && node scripts/test-showcase-items.mjs",
-    "check": "tsc --noEmit && eslint . && node scripts/test-markdown-blocks.mjs && node scripts/test-material-refs.mjs && node scripts/test-material-validation.mjs && node scripts/test-reading-gate.mjs && node scripts/test-showcase-items.mjs && next build"
+    "test:exam": "node scripts/test-exam-drafts.mjs",
+    "test": "node scripts/test-markdown-blocks.mjs && node scripts/test-material-refs.mjs && node scripts/test-material-validation.mjs && node scripts/test-reading-gate.mjs && node scripts/test-showcase-items.mjs && node scripts/test-exam-drafts.mjs",
+    "check": "tsc --noEmit && eslint . && node scripts/test-markdown-blocks.mjs && node scripts/test-material-refs.mjs && node scripts/test-material-validation.mjs && node scripts/test-reading-gate.mjs && node scripts/test-showcase-items.mjs && node scripts/test-exam-drafts.mjs && next build"
   },
   "dependencies": {
     "next": "16.2.9",

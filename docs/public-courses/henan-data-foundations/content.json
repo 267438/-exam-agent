@@ -1,0 +1,3165 @@
+{
+  "version": "1",
+  "title": "河南省考 · 资料分析专项（试用）",
+  "skills": [
+    {
+      "id": "reading",
+      "title": "读表、单位与时期",
+      "prerequisites": [],
+      "outcome": "识别所求时期、单位与表格对应数据"
+    },
+    {
+      "id": "growth",
+      "title": "增长量与增长率",
+      "prerequisites": [
+        "reading"
+      ],
+      "outcome": "区分增长量、增长率与百分点"
+    },
+    {
+      "id": "base",
+      "title": "现期与基期",
+      "prerequisites": [
+        "growth"
+      ],
+      "outcome": "先列倍率关系，再反求基期"
+    }
+  ],
+  "lessons": [
+    {
+      "skill_id": "reading",
+      "version": "1",
+      "markdown": "# 读表、单位与时期\n\n## 先自检\n1 万等于多少？年份表示时期，万元表示单位。\n\n## 一个方法\n先圈出所求时期、指标、单位，再定位对应行列。题目要元而表中是万元时，需要乘 10000。\n\n## 例题\n虚构社区服务表：2024 年 120 人次，2025 年 180 人次。问 2024 年服务量，直接定位 120；不要拿最近年份代替所求时期。\n\n## 错误对照\n把“增加多少”当作“今年多少”、把万元当元，都会改变所求量。\n\n## 总结\n用一句话说明你先圈了哪三个信息。之后独立做未见题；看过例题不算新题迁移。",
+      "review_status": "pending_review"
+    },
+    {
+      "skill_id": "growth",
+      "version": "1",
+      "markdown": "# 增长量与增长率\n\n## 先自检\n20% 等于 0.2。100 到 120，增加量为 20。\n\n## 一个概念\n基期 B 是原来的规模；现期 C 是比较后的规模。增长量=C−B，有原数量单位；增长率=(C−B)/B，没有原数量单位。B 必须大于 0。\n\n## 例题\n虚构甲站去年 240 人次，今年 300 人次。增长量 60 人次；增长率 60÷240=25%。60÷300 算的是增加量占今年的比重。\n\n## 错误对照\n覆盖率从 20% 到 25%，增加 5 个百分点，相对增长 25%；不能把两个量混用。\n\n## 总结\n增长率为什么以原来规模为分母？先自己解释，再做独立练习。",
+      "review_status": "pending_review"
+    },
+    {
+      "skill_id": "base",
+      "version": "1",
+      "markdown": "# 现期与基期\n\n## 先自检\n增长 20% 后的倍率为 1.2；减少 20% 后为 0.8。\n\n## 一个方法\n现期=基期×(1+增长率)，所以基期=现期÷(1+增长率)。先判断题目给的是哪个时期，再列式。\n\n## 例题\n虚构乙站今年 360 人次，比去年增长 20%。360=去年×1.2，去年=300 人次。减少时把增长率作为负数：今年 960，比去年减少 20%，去年=960÷0.8=1200。\n\n## 错误对照\n360−360×20% 用错了增幅对应的基准。比较起点为 0 时不能套普通增长率公式。\n\n## 总结\n为什么反求去年使用除法？看过例题之后，换题面独立验证，隔天再检验。",
+      "review_status": "pending_review"
+    }
+  ],
+  "questions": [
+    {
+      "id": "reading-01",
+      "version": "1",
+      "family_id": "reading-method-0",
+      "skill_id": "reading",
+      "purpose": "diagnostic",
+      "difficulty": "基础",
+      "estimated_minutes": 4,
+      "stem": "虚构项目服务表：2024年120件，2025年200件。2024年完成多少件？",
+      "options": [
+        {
+          "key": "A",
+          "text": "120件",
+          "value": "120"
+        },
+        {
+          "key": "B",
+          "text": "132件",
+          "value": "132"
+        },
+        {
+          "key": "C",
+          "text": "150件",
+          "value": "150"
+        },
+        {
+          "key": "D",
+          "text": "112件",
+          "value": "112"
+        }
+      ],
+      "answer": "A",
+      "analysis": "先定位比较时期和单位。独立算术依据：identity(120) = 120件。答案为 A。",
+      "hints": [
+        "先圈出题目问的时期、指标、单位。",
+        "定位对应行列，检查是否需要换算或求和。"
+      ],
+      "arithmetic": {
+        "operation": "identity",
+        "values": [
+          "120"
+        ]
+      },
+      "source": {
+        "type": "ai_assisted_original",
+        "label": "AI辅助原创 · 虚构数据 · 非真题",
+        "created_at": "2026-10-09"
+      },
+      "review_status": "pending_review",
+      "transfer_type": "near"
+    },
+    {
+      "id": "reading-02",
+      "version": "1",
+      "family_id": "reading-method-1",
+      "skill_id": "reading",
+      "purpose": "diagnostic",
+      "difficulty": "基础",
+      "estimated_minutes": 4,
+      "stem": "虚构项目金额表（单位：万元）：甲项目4，乙项目7。甲项目金额相当于多少元？",
+      "options": [
+        {
+          "key": "A",
+          "text": "40013元",
+          "value": "40013"
+        },
+        {
+          "key": "B",
+          "text": "40031元",
+          "value": "40031"
+        },
+        {
+          "key": "C",
+          "text": "39991元",
+          "value": "39991"
+        },
+        {
+          "key": "D",
+          "text": "40000元",
+          "value": "40000"
+        }
+      ],
+      "answer": "D",
+      "analysis": "先定位比较时期和单位。独立算术依据：multiply(4, 10000) = 40000元。答案为 D。",
+      "hints": [
+        "先圈出题目问的时期、指标、单位。",
+        "定位对应行列，检查是否需要换算或求和。"
+      ],
+      "arithmetic": {
+        "operation": "multiply",
+        "values": [
+          "4",
+          "10000"
+        ]
+      },
+      "source": {
+        "type": "ai_assisted_original",
+        "label": "AI辅助原创 · 虚构数据 · 非真题",
+        "created_at": "2026-10-09"
+      },
+      "review_status": "pending_review",
+      "transfer_type": "near"
+    },
+    {
+      "id": "reading-03",
+      "version": "1",
+      "family_id": "reading-method-2",
+      "skill_id": "reading",
+      "purpose": "diagnostic",
+      "difficulty": "基础",
+      "estimated_minutes": 4,
+      "stem": "虚构场馆来访量：2024年140人次，2025年240人次。2025年比2024年增加多少人次？",
+      "options": [
+        {
+          "key": "A",
+          "text": "132人次",
+          "value": "132"
+        },
+        {
+          "key": "B",
+          "text": "90人次",
+          "value": "90"
+        },
+        {
+          "key": "C",
+          "text": "100人次",
+          "value": "100"
+        },
+        {
+          "key": "D",
+          "text": "114人次",
+          "value": "114"
+        }
+      ],
+      "answer": "C",
+      "analysis": "先定位比较时期和单位。独立算术依据：subtract(240, 140) = 100人次。答案为 C。",
+      "hints": [
+        "先圈出题目问的时期、指标、单位。",
+        "定位对应行列，检查是否需要换算或求和。"
+      ],
+      "arithmetic": {
+        "operation": "subtract",
+        "values": [
+          "240",
+          "140"
+        ]
+      },
+      "source": {
+        "type": "ai_assisted_original",
+        "label": "AI辅助原创 · 虚构数据 · 非真题",
+        "created_at": "2026-10-09"
+      },
+      "review_status": "pending_review",
+      "transfer_type": "near"
+    },
+    {
+      "id": "reading-04",
+      "version": "1",
+      "family_id": "reading-method-3",
+      "skill_id": "reading",
+      "purpose": "diagnostic",
+      "difficulty": "基础",
+      "estimated_minutes": 4,
+      "stem": "虚构社区活动表：甲社区150场，乙社区260场。两个社区合计开展多少场？",
+      "options": [
+        {
+          "key": "A",
+          "text": "399场",
+          "value": "399"
+        },
+        {
+          "key": "B",
+          "text": "410场",
+          "value": "410"
+        },
+        {
+          "key": "C",
+          "text": "425场",
+          "value": "425"
+        },
+        {
+          "key": "D",
+          "text": "443场",
+          "value": "443"
+        }
+      ],
+      "answer": "B",
+      "analysis": "先定位比较时期和单位。独立算术依据：add(150, 260) = 410场。答案为 B。",
+      "hints": [
+        "先圈出题目问的时期、指标、单位。",
+        "定位对应行列，检查是否需要换算或求和。"
+      ],
+      "arithmetic": {
+        "operation": "add",
+        "values": [
+          "150",
+          "260"
+        ]
+      },
+      "source": {
+        "type": "ai_assisted_original",
+        "label": "AI辅助原创 · 虚构数据 · 非真题",
+        "created_at": "2026-10-09"
+      },
+      "review_status": "pending_review",
+      "transfer_type": "near"
+    },
+    {
+      "id": "reading-05",
+      "version": "1",
+      "family_id": "reading-method-0",
+      "skill_id": "reading",
+      "purpose": "practice",
+      "difficulty": "基础",
+      "estimated_minutes": 4,
+      "stem": "虚构项目服务表：2024年160件，2025年280件。2024年完成多少件？",
+      "options": [
+        {
+          "key": "A",
+          "text": "160件",
+          "value": "160"
+        },
+        {
+          "key": "B",
+          "text": "176件",
+          "value": "176"
+        },
+        {
+          "key": "C",
+          "text": "194件",
+          "value": "194"
+        },
+        {
+          "key": "D",
+          "text": "148件",
+          "value": "148"
+        }
+      ],
+      "answer": "A",
+      "analysis": "先定位比较时期和单位。独立算术依据：identity(160) = 160件。答案为 A。",
+      "hints": [
+        "先圈出题目问的时期、指标、单位。",
+        "定位对应行列，检查是否需要换算或求和。"
+      ],
+      "arithmetic": {
+        "operation": "identity",
+        "values": [
+          "160"
+        ]
+      },
+      "source": {
+        "type": "ai_assisted_original",
+        "label": "AI辅助原创 · 虚构数据 · 非真题",
+        "created_at": "2026-10-09"
+      },
+      "review_status": "pending_review",
+      "transfer_type": "near"
+    },
+    {
+      "id": "reading-06",
+      "version": "1",
+      "family_id": "reading-method-1",
+      "skill_id": "reading",
+      "purpose": "practice",
+      "difficulty": "基础",
+      "estimated_minutes": 4,
+      "stem": "虚构项目金额表（单位：万元）：甲项目8，乙项目11。甲项目金额相当于多少元？",
+      "options": [
+        {
+          "key": "A",
+          "text": "80017元",
+          "value": "80017"
+        },
+        {
+          "key": "B",
+          "text": "80035元",
+          "value": "80035"
+        },
+        {
+          "key": "C",
+          "text": "79987元",
+          "value": "79987"
+        },
+        {
+          "key": "D",
+          "text": "80000元",
+          "value": "80000"
+        }
+      ],
+      "answer": "D",
+      "analysis": "先定位比较时期和单位。独立算术依据：multiply(8, 10000) = 80000元。答案为 D。",
+      "hints": [
+        "先圈出题目问的时期、指标、单位。",
+        "定位对应行列，检查是否需要换算或求和。"
+      ],
+      "arithmetic": {
+        "operation": "multiply",
+        "values": [
+          "8",
+          "10000"
+        ]
+      },
+      "source": {
+        "type": "ai_assisted_original",
+        "label": "AI辅助原创 · 虚构数据 · 非真题",
+        "created_at": "2026-10-09"
+      },
+      "review_status": "pending_review",
+      "transfer_type": "near"
+    },
+    {
+      "id": "reading-07",
+      "version": "1",
+      "family_id": "reading-method-2",
+      "skill_id": "reading",
+      "purpose": "practice",
+      "difficulty": "基础",
+      "estimated_minutes": 4,
+      "stem": "虚构场馆来访量：2024年180人次，2025年320人次。2025年比2024年增加多少人次？",
+      "options": [
+        {
+          "key": "A",
+          "text": "176人次",
+          "value": "176"
+        },
+        {
+          "key": "B",
+          "text": "126人次",
+          "value": "126"
+        },
+        {
+          "key": "C",
+          "text": "140人次",
+          "value": "140"
+        },
+        {
+          "key": "D",
+          "text": "158人次",
+          "value": "158"
+        }
+      ],
+      "answer": "C",
+      "analysis": "先定位比较时期和单位。独立算术依据：subtract(320, 180) = 140人次。答案为 C。",
+      "hints": [
+        "先圈出题目问的时期、指标、单位。",
+        "定位对应行列，检查是否需要换算或求和。"
+      ],
+      "arithmetic": {
+        "operation": "subtract",
+        "values": [
+          "320",
+          "180"
+        ]
+      },
+      "source": {
+        "type": "ai_assisted_original",
+        "label": "AI辅助原创 · 虚构数据 · 非真题",
+        "created_at": "2026-10-09"
+      },
+      "review_status": "pending_review",
+      "transfer_type": "near"
+    },
+    {
+      "id": "reading-08",
+      "version": "1",
+      "family_id": "reading-method-3",
+      "skill_id": "reading",
+      "purpose": "practice",
+      "difficulty": "基础",
+      "estimated_minutes": 4,
+      "stem": "虚构社区活动表：甲社区190场，乙社区340场。两个社区合计开展多少场？",
+      "options": [
+        {
+          "key": "A",
+          "text": "515场",
+          "value": "515"
+        },
+        {
+          "key": "B",
+          "text": "530场",
+          "value": "530"
+        },
+        {
+          "key": "C",
+          "text": "549场",
+          "value": "549"
+        },
+        {
+          "key": "D",
+          "text": "567场",
+          "value": "567"
+        }
+      ],
+      "answer": "B",
+      "analysis": "先定位比较时期和单位。独立算术依据：add(190, 340) = 530场。答案为 B。",
+      "hints": [
+        "先圈出题目问的时期、指标、单位。",
+        "定位对应行列，检查是否需要换算或求和。"
+      ],
+      "arithmetic": {
+        "operation": "add",
+        "values": [
+          "190",
+          "340"
+        ]
+      },
+      "source": {
+        "type": "ai_assisted_original",
+        "label": "AI辅助原创 · 虚构数据 · 非真题",
+        "created_at": "2026-10-09"
+      },
+      "review_status": "pending_review",
+      "transfer_type": "near"
+    },
+    {
+      "id": "reading-09",
+      "version": "1",
+      "family_id": "reading-method-0",
+      "skill_id": "reading",
+      "purpose": "practice",
+      "difficulty": "基础",
+      "estimated_minutes": 4,
+      "stem": "虚构项目服务表：2024年200件，2025年360件。2024年完成多少件？",
+      "options": [
+        {
+          "key": "A",
+          "text": "200件",
+          "value": "200"
+        },
+        {
+          "key": "B",
+          "text": "220件",
+          "value": "220"
+        },
+        {
+          "key": "C",
+          "text": "238件",
+          "value": "238"
+        },
+        {
+          "key": "D",
+          "text": "184件",
+          "value": "184"
+        }
+      ],
+      "answer": "A",
+      "analysis": "先定位比较时期和单位。独立算术依据：identity(200) = 200件。答案为 A。",
+      "hints": [
+        "先圈出题目问的时期、指标、单位。",
+        "定位对应行列，检查是否需要换算或求和。"
+      ],
+      "arithmetic": {
+        "operation": "identity",
+        "values": [
+          "200"
+        ]
+      },
+      "source": {
+        "type": "ai_assisted_original",
+        "label": "AI辅助原创 · 虚构数据 · 非真题",
+        "created_at": "2026-10-09"
+      },
+      "review_status": "pending_review",
+      "transfer_type": "near"
+    },
+    {
+      "id": "reading-10",
+      "version": "1",
+      "family_id": "reading-method-1",
+      "skill_id": "reading",
+      "purpose": "practice",
+      "difficulty": "基础",
+      "estimated_minutes": 4,
+      "stem": "虚构项目金额表（单位：万元）：甲项目12，乙项目15。甲项目金额相当于多少元？",
+      "options": [
+        {
+          "key": "A",
+          "text": "120021元",
+          "value": "120021"
+        },
+        {
+          "key": "B",
+          "text": "120039元",
+          "value": "120039"
+        },
+        {
+          "key": "C",
+          "text": "119983元",
+          "value": "119983"
+        },
+        {
+          "key": "D",
+          "text": "120000元",
+          "value": "120000"
+        }
+      ],
+      "answer": "D",
+      "analysis": "先定位比较时期和单位。独立算术依据：multiply(12, 10000) = 120000元。答案为 D。",
+      "hints": [
+        "先圈出题目问的时期、指标、单位。",
+        "定位对应行列，检查是否需要换算或求和。"
+      ],
+      "arithmetic": {
+        "operation": "multiply",
+        "values": [
+          "12",
+          "10000"
+        ]
+      },
+      "source": {
+        "type": "ai_assisted_original",
+        "label": "AI辅助原创 · 虚构数据 · 非真题",
+        "created_at": "2026-10-09"
+      },
+      "review_status": "pending_review",
+      "transfer_type": "near"
+    },
+    {
+      "id": "reading-11",
+      "version": "1",
+      "family_id": "reading-method-2",
+      "skill_id": "reading",
+      "purpose": "review",
+      "difficulty": "基础",
+      "estimated_minutes": 4,
+      "stem": "虚构场馆来访量：2024年220人次，2025年400人次。2025年比2024年增加多少人次？",
+      "options": [
+        {
+          "key": "A",
+          "text": "220人次",
+          "value": "220"
+        },
+        {
+          "key": "B",
+          "text": "162人次",
+          "value": "162"
+        },
+        {
+          "key": "C",
+          "text": "180人次",
+          "value": "180"
+        },
+        {
+          "key": "D",
+          "text": "202人次",
+          "value": "202"
+        }
+      ],
+      "answer": "C",
+      "analysis": "先定位比较时期和单位。独立算术依据：subtract(400, 220) = 180人次。答案为 C。",
+      "hints": [
+        "先圈出题目问的时期、指标、单位。",
+        "定位对应行列，检查是否需要换算或求和。"
+      ],
+      "arithmetic": {
+        "operation": "subtract",
+        "values": [
+          "400",
+          "220"
+        ]
+      },
+      "source": {
+        "type": "ai_assisted_original",
+        "label": "AI辅助原创 · 虚构数据 · 非真题",
+        "created_at": "2026-10-09"
+      },
+      "review_status": "pending_review",
+      "transfer_type": "near"
+    },
+    {
+      "id": "reading-12",
+      "version": "1",
+      "family_id": "reading-method-3",
+      "skill_id": "reading",
+      "purpose": "review",
+      "difficulty": "基础",
+      "estimated_minutes": 4,
+      "stem": "虚构社区活动表：甲社区230场，乙社区420场。两个社区合计开展多少场？",
+      "options": [
+        {
+          "key": "A",
+          "text": "631场",
+          "value": "631"
+        },
+        {
+          "key": "B",
+          "text": "650场",
+          "value": "650"
+        },
+        {
+          "key": "C",
+          "text": "673场",
+          "value": "673"
+        },
+        {
+          "key": "D",
+          "text": "691场",
+          "value": "691"
+        }
+      ],
+      "answer": "B",
+      "analysis": "先定位比较时期和单位。独立算术依据：add(230, 420) = 650场。答案为 B。",
+      "hints": [
+        "先圈出题目问的时期、指标、单位。",
+        "定位对应行列，检查是否需要换算或求和。"
+      ],
+      "arithmetic": {
+        "operation": "add",
+        "values": [
+          "230",
+          "420"
+        ]
+      },
+      "source": {
+        "type": "ai_assisted_original",
+        "label": "AI辅助原创 · 虚构数据 · 非真题",
+        "created_at": "2026-10-09"
+      },
+      "review_status": "pending_review",
+      "transfer_type": "near"
+    },
+    {
+      "id": "reading-13",
+      "version": "1",
+      "family_id": "reading-method-0",
+      "skill_id": "reading",
+      "purpose": "review",
+      "difficulty": "基础",
+      "estimated_minutes": 4,
+      "stem": "虚构项目服务表：2024年240件，2025年440件。2024年完成多少件？",
+      "options": [
+        {
+          "key": "A",
+          "text": "240件",
+          "value": "240"
+        },
+        {
+          "key": "B",
+          "text": "264件",
+          "value": "264"
+        },
+        {
+          "key": "C",
+          "text": "282件",
+          "value": "282"
+        },
+        {
+          "key": "D",
+          "text": "220件",
+          "value": "220"
+        }
+      ],
+      "answer": "A",
+      "analysis": "先定位比较时期和单位。独立算术依据：identity(240) = 240件。答案为 A。",
+      "hints": [
+        "先圈出题目问的时期、指标、单位。",
+        "定位对应行列，检查是否需要换算或求和。"
+      ],
+      "arithmetic": {
+        "operation": "identity",
+        "values": [
+          "240"
+        ]
+      },
+      "source": {
+        "type": "ai_assisted_original",
+        "label": "AI辅助原创 · 虚构数据 · 非真题",
+        "created_at": "2026-10-09"
+      },
+      "review_status": "pending_review",
+      "transfer_type": "near"
+    },
+    {
+      "id": "reading-14",
+      "version": "1",
+      "family_id": "reading-method-1",
+      "skill_id": "reading",
+      "purpose": "review",
+      "difficulty": "基础",
+      "estimated_minutes": 4,
+      "stem": "虚构项目金额表（单位：万元）：甲项目16，乙项目19。甲项目金额相当于多少元？",
+      "options": [
+        {
+          "key": "A",
+          "text": "160025元",
+          "value": "160025"
+        },
+        {
+          "key": "B",
+          "text": "160043元",
+          "value": "160043"
+        },
+        {
+          "key": "C",
+          "text": "159979元",
+          "value": "159979"
+        },
+        {
+          "key": "D",
+          "text": "160000元",
+          "value": "160000"
+        }
+      ],
+      "answer": "D",
+      "analysis": "先定位比较时期和单位。独立算术依据：multiply(16, 10000) = 160000元。答案为 D。",
+      "hints": [
+        "先圈出题目问的时期、指标、单位。",
+        "定位对应行列，检查是否需要换算或求和。"
+      ],
+      "arithmetic": {
+        "operation": "multiply",
+        "values": [
+          "16",
+          "10000"
+        ]
+      },
+      "source": {
+        "type": "ai_assisted_original",
+        "label": "AI辅助原创 · 虚构数据 · 非真题",
+        "created_at": "2026-10-09"
+      },
+      "review_status": "pending_review",
+      "transfer_type": "near"
+    },
+    {
+      "id": "reading-15",
+      "version": "1",
+      "family_id": "reading-method-2",
+      "skill_id": "reading",
+      "purpose": "weekly_check",
+      "difficulty": "基础",
+      "estimated_minutes": 4,
+      "stem": "虚构场馆来访量：2024年260人次，2025年480人次。2025年比2024年增加多少人次？",
+      "options": [
+        {
+          "key": "A",
+          "text": "264人次",
+          "value": "264"
+        },
+        {
+          "key": "B",
+          "text": "198人次",
+          "value": "198"
+        },
+        {
+          "key": "C",
+          "text": "220人次",
+          "value": "220"
+        },
+        {
+          "key": "D",
+          "text": "246人次",
+          "value": "246"
+        }
+      ],
+      "answer": "C",
+      "analysis": "先定位比较时期和单位。独立算术依据：subtract(480, 260) = 220人次。答案为 C。",
+      "hints": [
+        "先圈出题目问的时期、指标、单位。",
+        "定位对应行列，检查是否需要换算或求和。"
+      ],
+      "arithmetic": {
+        "operation": "subtract",
+        "values": [
+          "480",
+          "260"
+        ]
+      },
+      "source": {
+        "type": "ai_assisted_original",
+        "label": "AI辅助原创 · 虚构数据 · 非真题",
+        "created_at": "2026-10-09"
+      },
+      "review_status": "pending_review",
+      "transfer_type": "near"
+    },
+    {
+      "id": "reading-16",
+      "version": "1",
+      "family_id": "reading-method-3",
+      "skill_id": "reading",
+      "purpose": "weekly_check",
+      "difficulty": "基础",
+      "estimated_minutes": 4,
+      "stem": "虚构社区活动表：甲社区270场，乙社区500场。两个社区合计开展多少场？",
+      "options": [
+        {
+          "key": "A",
+          "text": "747场",
+          "value": "747"
+        },
+        {
+          "key": "B",
+          "text": "770场",
+          "value": "770"
+        },
+        {
+          "key": "C",
+          "text": "797场",
+          "value": "797"
+        },
+        {
+          "key": "D",
+          "text": "815场",
+          "value": "815"
+        }
+      ],
+      "answer": "B",
+      "analysis": "先定位比较时期和单位。独立算术依据：add(270, 500) = 770场。答案为 B。",
+      "hints": [
+        "先圈出题目问的时期、指标、单位。",
+        "定位对应行列，检查是否需要换算或求和。"
+      ],
+      "arithmetic": {
+        "operation": "add",
+        "values": [
+          "270",
+          "500"
+        ]
+      },
+      "source": {
+        "type": "ai_assisted_original",
+        "label": "AI辅助原创 · 虚构数据 · 非真题",
+        "created_at": "2026-10-09"
+      },
+      "review_status": "pending_review",
+      "transfer_type": "near"
+    },
+    {
+      "id": "reading-17",
+      "version": "1",
+      "family_id": "reading-method-0",
+      "skill_id": "reading",
+      "purpose": "weekly_check",
+      "difficulty": "基础",
+      "estimated_minutes": 4,
+      "stem": "虚构项目服务表：2024年280件，2025年520件。2024年完成多少件？",
+      "options": [
+        {
+          "key": "A",
+          "text": "280件",
+          "value": "280"
+        },
+        {
+          "key": "B",
+          "text": "308件",
+          "value": "308"
+        },
+        {
+          "key": "C",
+          "text": "326件",
+          "value": "326"
+        },
+        {
+          "key": "D",
+          "text": "256件",
+          "value": "256"
+        }
+      ],
+      "answer": "A",
+      "analysis": "先定位比较时期和单位。独立算术依据：identity(280) = 280件。答案为 A。",
+      "hints": [
+        "先圈出题目问的时期、指标、单位。",
+        "定位对应行列，检查是否需要换算或求和。"
+      ],
+      "arithmetic": {
+        "operation": "identity",
+        "values": [
+          "280"
+        ]
+      },
+      "source": {
+        "type": "ai_assisted_original",
+        "label": "AI辅助原创 · 虚构数据 · 非真题",
+        "created_at": "2026-10-09"
+      },
+      "review_status": "pending_review",
+      "transfer_type": "near"
+    },
+    {
+      "id": "reading-18",
+      "version": "1",
+      "family_id": "reading-method-1",
+      "skill_id": "reading",
+      "purpose": "weekly_check",
+      "difficulty": "基础",
+      "estimated_minutes": 4,
+      "stem": "虚构项目金额表（单位：万元）：甲项目20，乙项目23。甲项目金额相当于多少元？",
+      "options": [
+        {
+          "key": "A",
+          "text": "200029元",
+          "value": "200029"
+        },
+        {
+          "key": "B",
+          "text": "200047元",
+          "value": "200047"
+        },
+        {
+          "key": "C",
+          "text": "199975元",
+          "value": "199975"
+        },
+        {
+          "key": "D",
+          "text": "200000元",
+          "value": "200000"
+        }
+      ],
+      "answer": "D",
+      "analysis": "先定位比较时期和单位。独立算术依据：multiply(20, 10000) = 200000元。答案为 D。",
+      "hints": [
+        "先圈出题目问的时期、指标、单位。",
+        "定位对应行列，检查是否需要换算或求和。"
+      ],
+      "arithmetic": {
+        "operation": "multiply",
+        "values": [
+          "20",
+          "10000"
+        ]
+      },
+      "source": {
+        "type": "ai_assisted_original",
+        "label": "AI辅助原创 · 虚构数据 · 非真题",
+        "created_at": "2026-10-09"
+      },
+      "review_status": "pending_review",
+      "transfer_type": "near"
+    },
+    {
+      "id": "reading-19",
+      "version": "1",
+      "family_id": "reading-method-2",
+      "skill_id": "reading",
+      "purpose": "reserve",
+      "difficulty": "基础",
+      "estimated_minutes": 4,
+      "stem": "虚构场馆来访量：2024年300人次，2025年560人次。2025年比2024年增加多少人次？",
+      "options": [
+        {
+          "key": "A",
+          "text": "308人次",
+          "value": "308"
+        },
+        {
+          "key": "B",
+          "text": "234人次",
+          "value": "234"
+        },
+        {
+          "key": "C",
+          "text": "260人次",
+          "value": "260"
+        },
+        {
+          "key": "D",
+          "text": "290人次",
+          "value": "290"
+        }
+      ],
+      "answer": "C",
+      "analysis": "先定位比较时期和单位。独立算术依据：subtract(560, 300) = 260人次。答案为 C。",
+      "hints": [
+        "先圈出题目问的时期、指标、单位。",
+        "定位对应行列，检查是否需要换算或求和。"
+      ],
+      "arithmetic": {
+        "operation": "subtract",
+        "values": [
+          "560",
+          "300"
+        ]
+      },
+      "source": {
+        "type": "ai_assisted_original",
+        "label": "AI辅助原创 · 虚构数据 · 非真题",
+        "created_at": "2026-10-09"
+      },
+      "review_status": "pending_review",
+      "transfer_type": "near"
+    },
+    {
+      "id": "reading-20",
+      "version": "1",
+      "family_id": "reading-method-3",
+      "skill_id": "reading",
+      "purpose": "reserve",
+      "difficulty": "基础",
+      "estimated_minutes": 4,
+      "stem": "虚构社区活动表：甲社区310场，乙社区580场。两个社区合计开展多少场？",
+      "options": [
+        {
+          "key": "A",
+          "text": "863场",
+          "value": "863"
+        },
+        {
+          "key": "B",
+          "text": "890场",
+          "value": "890"
+        },
+        {
+          "key": "C",
+          "text": "921场",
+          "value": "921"
+        },
+        {
+          "key": "D",
+          "text": "939场",
+          "value": "939"
+        }
+      ],
+      "answer": "B",
+      "analysis": "先定位比较时期和单位。独立算术依据：add(310, 580) = 890场。答案为 B。",
+      "hints": [
+        "先圈出题目问的时期、指标、单位。",
+        "定位对应行列，检查是否需要换算或求和。"
+      ],
+      "arithmetic": {
+        "operation": "add",
+        "values": [
+          "310",
+          "580"
+        ]
+      },
+      "source": {
+        "type": "ai_assisted_original",
+        "label": "AI辅助原创 · 虚构数据 · 非真题",
+        "created_at": "2026-10-09"
+      },
+      "review_status": "pending_review",
+      "transfer_type": "near"
+    },
+    {
+      "id": "growth-01",
+      "version": "1",
+      "family_id": "growth-method-0",
+      "skill_id": "growth",
+      "purpose": "diagnostic",
+      "difficulty": "基础",
+      "estimated_minutes": 4,
+      "stem": "虚构项目去年完成300件，今年完成330件。同比增长率是多少？",
+      "options": [
+        {
+          "key": "A",
+          "text": "10%",
+          "value": "10"
+        },
+        {
+          "key": "B",
+          "text": "22%",
+          "value": "22"
+        },
+        {
+          "key": "C",
+          "text": "40%",
+          "value": "40"
+        },
+        {
+          "key": "D",
+          "text": "2%",
+          "value": "2"
+        }
+      ],
+      "answer": "A",
+      "analysis": "先定位比较时期和单位。独立算术依据：growth_rate(300, 330) = 10%。答案为 A。",
+      "hints": [
+        "题目问的是增长量、增长率，还是百分点？",
+        "增长率的分母应取比较起点；百分点直接求百分数之差。"
+      ],
+      "arithmetic": {
+        "operation": "growth_rate",
+        "values": [
+          "300",
+          "330"
+        ]
+      },
+      "source": {
+        "type": "ai_assisted_original",
+        "label": "AI辅助原创 · 虚构数据 · 非真题",
+        "created_at": "2026-10-09"
+      },
+      "review_status": "pending_review",
+      "transfer_type": "near"
+    },
+    {
+      "id": "growth-02",
+      "version": "1",
+      "family_id": "growth-method-1",
+      "skill_id": "growth",
+      "purpose": "diagnostic",
+      "difficulty": "基础",
+      "estimated_minutes": 4,
+      "stem": "虚构项目去年完成400件，今年完成480件。同比增长率是多少？",
+      "options": [
+        {
+          "key": "A",
+          "text": "33%",
+          "value": "33"
+        },
+        {
+          "key": "B",
+          "text": "51%",
+          "value": "51"
+        },
+        {
+          "key": "C",
+          "text": "11%",
+          "value": "11"
+        },
+        {
+          "key": "D",
+          "text": "20%",
+          "value": "20"
+        }
+      ],
+      "answer": "D",
+      "analysis": "先定位比较时期和单位。独立算术依据：growth_rate(400, 480) = 20%。答案为 D。",
+      "hints": [
+        "题目问的是增长量、增长率，还是百分点？",
+        "增长率的分母应取比较起点；百分点直接求百分数之差。"
+      ],
+      "arithmetic": {
+        "operation": "growth_rate",
+        "values": [
+          "400",
+          "480"
+        ]
+      },
+      "source": {
+        "type": "ai_assisted_original",
+        "label": "AI辅助原创 · 虚构数据 · 非真题",
+        "created_at": "2026-10-09"
+      },
+      "review_status": "pending_review",
+      "transfer_type": "near"
+    },
+    {
+      "id": "growth-03",
+      "version": "1",
+      "family_id": "growth-method-2",
+      "skill_id": "growth",
+      "purpose": "diagnostic",
+      "difficulty": "基础",
+      "estimated_minutes": 4,
+      "stem": "虚构项目去年完成500件，今年完成625件。今年增长量是多少件？",
+      "options": [
+        {
+          "key": "A",
+          "text": "157件",
+          "value": "157"
+        },
+        {
+          "key": "B",
+          "text": "115件",
+          "value": "115"
+        },
+        {
+          "key": "C",
+          "text": "125件",
+          "value": "125"
+        },
+        {
+          "key": "D",
+          "text": "139件",
+          "value": "139"
+        }
+      ],
+      "answer": "C",
+      "analysis": "先定位比较时期和单位。独立算术依据：subtract(625, 500) = 125件。答案为 C。",
+      "hints": [
+        "题目问的是增长量、增长率，还是百分点？",
+        "增长率的分母应取比较起点；百分点直接求百分数之差。"
+      ],
+      "arithmetic": {
+        "operation": "subtract",
+        "values": [
+          "625",
+          "500"
+        ]
+      },
+      "source": {
+        "type": "ai_assisted_original",
+        "label": "AI辅助原创 · 虚构数据 · 非真题",
+        "created_at": "2026-10-09"
+      },
+      "review_status": "pending_review",
+      "transfer_type": "near"
+    },
+    {
+      "id": "growth-04",
+      "version": "1",
+      "family_id": "growth-method-3",
+      "skill_id": "growth",
+      "purpose": "diagnostic",
+      "difficulty": "基础",
+      "estimated_minutes": 4,
+      "stem": "虚构项目覆盖率从14%升至21%。提高了多少个百分点？",
+      "options": [
+        {
+          "key": "A",
+          "text": "-4个百分点",
+          "value": "-4"
+        },
+        {
+          "key": "B",
+          "text": "7个百分点",
+          "value": "7"
+        },
+        {
+          "key": "C",
+          "text": "22个百分点",
+          "value": "22"
+        },
+        {
+          "key": "D",
+          "text": "40个百分点",
+          "value": "40"
+        }
+      ],
+      "answer": "B",
+      "analysis": "先定位比较时期和单位。独立算术依据：subtract(21, 14) = 7个百分点。答案为 B。",
+      "hints": [
+        "题目问的是增长量、增长率，还是百分点？",
+        "增长率的分母应取比较起点；百分点直接求百分数之差。"
+      ],
+      "arithmetic": {
+        "operation": "subtract",
+        "values": [
+          "21",
+          "14"
+        ]
+      },
+      "source": {
+        "type": "ai_assisted_original",
+        "label": "AI辅助原创 · 虚构数据 · 非真题",
+        "created_at": "2026-10-09"
+      },
+      "review_status": "pending_review",
+      "transfer_type": "near"
+    },
+    {
+      "id": "growth-05",
+      "version": "1",
+      "family_id": "growth-method-0",
+      "skill_id": "growth",
+      "purpose": "practice",
+      "difficulty": "基础",
+      "estimated_minutes": 4,
+      "stem": "虚构项目去年完成700件，今年完成770件。同比增长率是多少？",
+      "options": [
+        {
+          "key": "A",
+          "text": "10%",
+          "value": "10"
+        },
+        {
+          "key": "B",
+          "text": "26%",
+          "value": "26"
+        },
+        {
+          "key": "C",
+          "text": "44%",
+          "value": "44"
+        },
+        {
+          "key": "D",
+          "text": "-2%",
+          "value": "-2"
+        }
+      ],
+      "answer": "A",
+      "analysis": "先定位比较时期和单位。独立算术依据：growth_rate(700, 770) = 10%。答案为 A。",
+      "hints": [
+        "题目问的是增长量、增长率，还是百分点？",
+        "增长率的分母应取比较起点；百分点直接求百分数之差。"
+      ],
+      "arithmetic": {
+        "operation": "growth_rate",
+        "values": [
+          "700",
+          "770"
+        ]
+      },
+      "source": {
+        "type": "ai_assisted_original",
+        "label": "AI辅助原创 · 虚构数据 · 非真题",
+        "created_at": "2026-10-09"
+      },
+      "review_status": "pending_review",
+      "transfer_type": "near"
+    },
+    {
+      "id": "growth-06",
+      "version": "1",
+      "family_id": "growth-method-1",
+      "skill_id": "growth",
+      "purpose": "practice",
+      "difficulty": "基础",
+      "estimated_minutes": 4,
+      "stem": "虚构项目去年完成800件，今年完成960件。同比增长率是多少？",
+      "options": [
+        {
+          "key": "A",
+          "text": "37%",
+          "value": "37"
+        },
+        {
+          "key": "B",
+          "text": "55%",
+          "value": "55"
+        },
+        {
+          "key": "C",
+          "text": "7%",
+          "value": "7"
+        },
+        {
+          "key": "D",
+          "text": "20%",
+          "value": "20"
+        }
+      ],
+      "answer": "D",
+      "analysis": "先定位比较时期和单位。独立算术依据：growth_rate(800, 960) = 20%。答案为 D。",
+      "hints": [
+        "题目问的是增长量、增长率，还是百分点？",
+        "增长率的分母应取比较起点；百分点直接求百分数之差。"
+      ],
+      "arithmetic": {
+        "operation": "growth_rate",
+        "values": [
+          "800",
+          "960"
+        ]
+      },
+      "source": {
+        "type": "ai_assisted_original",
+        "label": "AI辅助原创 · 虚构数据 · 非真题",
+        "created_at": "2026-10-09"
+      },
+      "review_status": "pending_review",
+      "transfer_type": "near"
+    },
+    {
+      "id": "growth-07",
+      "version": "1",
+      "family_id": "growth-method-2",
+      "skill_id": "growth",
+      "purpose": "practice",
+      "difficulty": "基础",
+      "estimated_minutes": 4,
+      "stem": "虚构项目去年完成900件，今年完成1125件。今年增长量是多少件？",
+      "options": [
+        {
+          "key": "A",
+          "text": "261件",
+          "value": "261"
+        },
+        {
+          "key": "B",
+          "text": "211件",
+          "value": "211"
+        },
+        {
+          "key": "C",
+          "text": "225件",
+          "value": "225"
+        },
+        {
+          "key": "D",
+          "text": "243件",
+          "value": "243"
+        }
+      ],
+      "answer": "C",
+      "analysis": "先定位比较时期和单位。独立算术依据：subtract(1125, 900) = 225件。答案为 C。",
+      "hints": [
+        "题目问的是增长量、增长率，还是百分点？",
+        "增长率的分母应取比较起点；百分点直接求百分数之差。"
+      ],
+      "arithmetic": {
+        "operation": "subtract",
+        "values": [
+          "1125",
+          "900"
+        ]
+      },
+      "source": {
+        "type": "ai_assisted_original",
+        "label": "AI辅助原创 · 虚构数据 · 非真题",
+        "created_at": "2026-10-09"
+      },
+      "review_status": "pending_review",
+      "transfer_type": "near"
+    },
+    {
+      "id": "growth-08",
+      "version": "1",
+      "family_id": "growth-method-3",
+      "skill_id": "growth",
+      "purpose": "practice",
+      "difficulty": "基础",
+      "estimated_minutes": 4,
+      "stem": "虚构项目覆盖率从18%升至25%。提高了多少个百分点？",
+      "options": [
+        {
+          "key": "A",
+          "text": "-8个百分点",
+          "value": "-8"
+        },
+        {
+          "key": "B",
+          "text": "7个百分点",
+          "value": "7"
+        },
+        {
+          "key": "C",
+          "text": "26个百分点",
+          "value": "26"
+        },
+        {
+          "key": "D",
+          "text": "44个百分点",
+          "value": "44"
+        }
+      ],
+      "answer": "B",
+      "analysis": "先定位比较时期和单位。独立算术依据：subtract(25, 18) = 7个百分点。答案为 B。",
+      "hints": [
+        "题目问的是增长量、增长率，还是百分点？",
+        "增长率的分母应取比较起点；百分点直接求百分数之差。"
+      ],
+      "arithmetic": {
+        "operation": "subtract",
+        "values": [
+          "25",
+          "18"
+        ]
+      },
+      "source": {
+        "type": "ai_assisted_original",
+        "label": "AI辅助原创 · 虚构数据 · 非真题",
+        "created_at": "2026-10-09"
+      },
+      "review_status": "pending_review",
+      "transfer_type": "near"
+    },
+    {
+      "id": "growth-09",
+      "version": "1",
+      "family_id": "growth-method-0",
+      "skill_id": "growth",
+      "purpose": "practice",
+      "difficulty": "基础",
+      "estimated_minutes": 4,
+      "stem": "虚构项目去年完成1100件，今年完成1210件。同比增长率是多少？",
+      "options": [
+        {
+          "key": "A",
+          "text": "10%",
+          "value": "10"
+        },
+        {
+          "key": "B",
+          "text": "30%",
+          "value": "30"
+        },
+        {
+          "key": "C",
+          "text": "48%",
+          "value": "48"
+        },
+        {
+          "key": "D",
+          "text": "-6%",
+          "value": "-6"
+        }
+      ],
+      "answer": "A",
+      "analysis": "先定位比较时期和单位。独立算术依据：growth_rate(1100, 1210) = 10%。答案为 A。",
+      "hints": [
+        "题目问的是增长量、增长率，还是百分点？",
+        "增长率的分母应取比较起点；百分点直接求百分数之差。"
+      ],
+      "arithmetic": {
+        "operation": "growth_rate",
+        "values": [
+          "1100",
+          "1210"
+        ]
+      },
+      "source": {
+        "type": "ai_assisted_original",
+        "label": "AI辅助原创 · 虚构数据 · 非真题",
+        "created_at": "2026-10-09"
+      },
+      "review_status": "pending_review",
+      "transfer_type": "near"
+    },
+    {
+      "id": "growth-10",
+      "version": "1",
+      "family_id": "growth-method-1",
+      "skill_id": "growth",
+      "purpose": "practice",
+      "difficulty": "基础",
+      "estimated_minutes": 4,
+      "stem": "虚构项目去年完成1200件，今年完成1440件。同比增长率是多少？",
+      "options": [
+        {
+          "key": "A",
+          "text": "41%",
+          "value": "41"
+        },
+        {
+          "key": "B",
+          "text": "59%",
+          "value": "59"
+        },
+        {
+          "key": "C",
+          "text": "3%",
+          "value": "3"
+        },
+        {
+          "key": "D",
+          "text": "20%",
+          "value": "20"
+        }
+      ],
+      "answer": "D",
+      "analysis": "先定位比较时期和单位。独立算术依据：growth_rate(1200, 1440) = 20%。答案为 D。",
+      "hints": [
+        "题目问的是增长量、增长率，还是百分点？",
+        "增长率的分母应取比较起点；百分点直接求百分数之差。"
+      ],
+      "arithmetic": {
+        "operation": "growth_rate",
+        "values": [
+          "1200",
+          "1440"
+        ]
+      },
+      "source": {
+        "type": "ai_assisted_original",
+        "label": "AI辅助原创 · 虚构数据 · 非真题",
+        "created_at": "2026-10-09"
+      },
+      "review_status": "pending_review",
+      "transfer_type": "near"
+    },
+    {
+      "id": "growth-11",
+      "version": "1",
+      "family_id": "growth-method-2",
+      "skill_id": "growth",
+      "purpose": "review",
+      "difficulty": "基础",
+      "estimated_minutes": 4,
+      "stem": "虚构项目去年完成1300件，今年完成1625件。今年增长量是多少件？",
+      "options": [
+        {
+          "key": "A",
+          "text": "365件",
+          "value": "365"
+        },
+        {
+          "key": "B",
+          "text": "307件",
+          "value": "307"
+        },
+        {
+          "key": "C",
+          "text": "325件",
+          "value": "325"
+        },
+        {
+          "key": "D",
+          "text": "347件",
+          "value": "347"
+        }
+      ],
+      "answer": "C",
+      "analysis": "先定位比较时期和单位。独立算术依据：subtract(1625, 1300) = 325件。答案为 C。",
+      "hints": [
+        "题目问的是增长量、增长率，还是百分点？",
+        "增长率的分母应取比较起点；百分点直接求百分数之差。"
+      ],
+      "arithmetic": {
+        "operation": "subtract",
+        "values": [
+          "1625",
+          "1300"
+        ]
+      },
+      "source": {
+        "type": "ai_assisted_original",
+        "label": "AI辅助原创 · 虚构数据 · 非真题",
+        "created_at": "2026-10-09"
+      },
+      "review_status": "pending_review",
+      "transfer_type": "near"
+    },
+    {
+      "id": "growth-12",
+      "version": "1",
+      "family_id": "growth-method-3",
+      "skill_id": "growth",
+      "purpose": "review",
+      "difficulty": "基础",
+      "estimated_minutes": 4,
+      "stem": "虚构项目覆盖率从22%升至29%。提高了多少个百分点？",
+      "options": [
+        {
+          "key": "A",
+          "text": "-12个百分点",
+          "value": "-12"
+        },
+        {
+          "key": "B",
+          "text": "7个百分点",
+          "value": "7"
+        },
+        {
+          "key": "C",
+          "text": "30个百分点",
+          "value": "30"
+        },
+        {
+          "key": "D",
+          "text": "48个百分点",
+          "value": "48"
+        }
+      ],
+      "answer": "B",
+      "analysis": "先定位比较时期和单位。独立算术依据：subtract(29, 22) = 7个百分点。答案为 B。",
+      "hints": [
+        "题目问的是增长量、增长率，还是百分点？",
+        "增长率的分母应取比较起点；百分点直接求百分数之差。"
+      ],
+      "arithmetic": {
+        "operation": "subtract",
+        "values": [
+          "29",
+          "22"
+        ]
+      },
+      "source": {
+        "type": "ai_assisted_original",
+        "label": "AI辅助原创 · 虚构数据 · 非真题",
+        "created_at": "2026-10-09"
+      },
+      "review_status": "pending_review",
+      "transfer_type": "near"
+    },
+    {
+      "id": "growth-13",
+      "version": "1",
+      "family_id": "growth-method-0",
+      "skill_id": "growth",
+      "purpose": "review",
+      "difficulty": "基础",
+      "estimated_minutes": 4,
+      "stem": "虚构项目去年完成1500件，今年完成1650件。同比增长率是多少？",
+      "options": [
+        {
+          "key": "A",
+          "text": "10%",
+          "value": "10"
+        },
+        {
+          "key": "B",
+          "text": "34%",
+          "value": "34"
+        },
+        {
+          "key": "C",
+          "text": "52%",
+          "value": "52"
+        },
+        {
+          "key": "D",
+          "text": "-10%",
+          "value": "-10"
+        }
+      ],
+      "answer": "A",
+      "analysis": "先定位比较时期和单位。独立算术依据：growth_rate(1500, 1650) = 10%。答案为 A。",
+      "hints": [
+        "题目问的是增长量、增长率，还是百分点？",
+        "增长率的分母应取比较起点；百分点直接求百分数之差。"
+      ],
+      "arithmetic": {
+        "operation": "growth_rate",
+        "values": [
+          "1500",
+          "1650"
+        ]
+      },
+      "source": {
+        "type": "ai_assisted_original",
+        "label": "AI辅助原创 · 虚构数据 · 非真题",
+        "created_at": "2026-10-09"
+      },
+      "review_status": "pending_review",
+      "transfer_type": "near"
+    },
+    {
+      "id": "growth-14",
+      "version": "1",
+      "family_id": "growth-method-1",
+      "skill_id": "growth",
+      "purpose": "review",
+      "difficulty": "基础",
+      "estimated_minutes": 4,
+      "stem": "虚构项目去年完成1600件，今年完成1920件。同比增长率是多少？",
+      "options": [
+        {
+          "key": "A",
+          "text": "45%",
+          "value": "45"
+        },
+        {
+          "key": "B",
+          "text": "63%",
+          "value": "63"
+        },
+        {
+          "key": "C",
+          "text": "-1%",
+          "value": "-1"
+        },
+        {
+          "key": "D",
+          "text": "20%",
+          "value": "20"
+        }
+      ],
+      "answer": "D",
+      "analysis": "先定位比较时期和单位。独立算术依据：growth_rate(1600, 1920) = 20%。答案为 D。",
+      "hints": [
+        "题目问的是增长量、增长率，还是百分点？",
+        "增长率的分母应取比较起点；百分点直接求百分数之差。"
+      ],
+      "arithmetic": {
+        "operation": "growth_rate",
+        "values": [
+          "1600",
+          "1920"
+        ]
+      },
+      "source": {
+        "type": "ai_assisted_original",
+        "label": "AI辅助原创 · 虚构数据 · 非真题",
+        "created_at": "2026-10-09"
+      },
+      "review_status": "pending_review",
+      "transfer_type": "near"
+    },
+    {
+      "id": "growth-15",
+      "version": "1",
+      "family_id": "growth-method-2",
+      "skill_id": "growth",
+      "purpose": "weekly_check",
+      "difficulty": "基础",
+      "estimated_minutes": 4,
+      "stem": "虚构项目去年完成1700件，今年完成2125件。今年增长量是多少件？",
+      "options": [
+        {
+          "key": "A",
+          "text": "469件",
+          "value": "469"
+        },
+        {
+          "key": "B",
+          "text": "403件",
+          "value": "403"
+        },
+        {
+          "key": "C",
+          "text": "425件",
+          "value": "425"
+        },
+        {
+          "key": "D",
+          "text": "451件",
+          "value": "451"
+        }
+      ],
+      "answer": "C",
+      "analysis": "先定位比较时期和单位。独立算术依据：subtract(2125, 1700) = 425件。答案为 C。",
+      "hints": [
+        "题目问的是增长量、增长率，还是百分点？",
+        "增长率的分母应取比较起点；百分点直接求百分数之差。"
+      ],
+      "arithmetic": {
+        "operation": "subtract",
+        "values": [
+          "2125",
+          "1700"
+        ]
+      },
+      "source": {
+        "type": "ai_assisted_original",
+        "label": "AI辅助原创 · 虚构数据 · 非真题",
+        "created_at": "2026-10-09"
+      },
+      "review_status": "pending_review",
+      "transfer_type": "near"
+    },
+    {
+      "id": "growth-16",
+      "version": "1",
+      "family_id": "growth-method-3",
+      "skill_id": "growth",
+      "purpose": "weekly_check",
+      "difficulty": "基础",
+      "estimated_minutes": 4,
+      "stem": "虚构项目覆盖率从26%升至33%。提高了多少个百分点？",
+      "options": [
+        {
+          "key": "A",
+          "text": "-16个百分点",
+          "value": "-16"
+        },
+        {
+          "key": "B",
+          "text": "7个百分点",
+          "value": "7"
+        },
+        {
+          "key": "C",
+          "text": "34个百分点",
+          "value": "34"
+        },
+        {
+          "key": "D",
+          "text": "52个百分点",
+          "value": "52"
+        }
+      ],
+      "answer": "B",
+      "analysis": "先定位比较时期和单位。独立算术依据：subtract(33, 26) = 7个百分点。答案为 B。",
+      "hints": [
+        "题目问的是增长量、增长率，还是百分点？",
+        "增长率的分母应取比较起点；百分点直接求百分数之差。"
+      ],
+      "arithmetic": {
+        "operation": "subtract",
+        "values": [
+          "33",
+          "26"
+        ]
+      },
+      "source": {
+        "type": "ai_assisted_original",
+        "label": "AI辅助原创 · 虚构数据 · 非真题",
+        "created_at": "2026-10-09"
+      },
+      "review_status": "pending_review",
+      "transfer_type": "near"
+    },
+    {
+      "id": "growth-17",
+      "version": "1",
+      "family_id": "growth-method-0",
+      "skill_id": "growth",
+      "purpose": "weekly_check",
+      "difficulty": "基础",
+      "estimated_minutes": 4,
+      "stem": "虚构项目去年完成1900件，今年完成2090件。同比增长率是多少？",
+      "options": [
+        {
+          "key": "A",
+          "text": "10%",
+          "value": "10"
+        },
+        {
+          "key": "B",
+          "text": "38%",
+          "value": "38"
+        },
+        {
+          "key": "C",
+          "text": "56%",
+          "value": "56"
+        },
+        {
+          "key": "D",
+          "text": "-14%",
+          "value": "-14"
+        }
+      ],
+      "answer": "A",
+      "analysis": "先定位比较时期和单位。独立算术依据：growth_rate(1900, 2090) = 10%。答案为 A。",
+      "hints": [
+        "题目问的是增长量、增长率，还是百分点？",
+        "增长率的分母应取比较起点；百分点直接求百分数之差。"
+      ],
+      "arithmetic": {
+        "operation": "growth_rate",
+        "values": [
+          "1900",
+          "2090"
+        ]
+      },
+      "source": {
+        "type": "ai_assisted_original",
+        "label": "AI辅助原创 · 虚构数据 · 非真题",
+        "created_at": "2026-10-09"
+      },
+      "review_status": "pending_review",
+      "transfer_type": "near"
+    },
+    {
+      "id": "growth-18",
+      "version": "1",
+      "family_id": "growth-method-1",
+      "skill_id": "growth",
+      "purpose": "weekly_check",
+      "difficulty": "基础",
+      "estimated_minutes": 4,
+      "stem": "虚构项目去年完成2000件，今年完成2400件。同比增长率是多少？",
+      "options": [
+        {
+          "key": "A",
+          "text": "49%",
+          "value": "49"
+        },
+        {
+          "key": "B",
+          "text": "67%",
+          "value": "67"
+        },
+        {
+          "key": "C",
+          "text": "-5%",
+          "value": "-5"
+        },
+        {
+          "key": "D",
+          "text": "20%",
+          "value": "20"
+        }
+      ],
+      "answer": "D",
+      "analysis": "先定位比较时期和单位。独立算术依据：growth_rate(2000, 2400) = 20%。答案为 D。",
+      "hints": [
+        "题目问的是增长量、增长率，还是百分点？",
+        "增长率的分母应取比较起点；百分点直接求百分数之差。"
+      ],
+      "arithmetic": {
+        "operation": "growth_rate",
+        "values": [
+          "2000",
+          "2400"
+        ]
+      },
+      "source": {
+        "type": "ai_assisted_original",
+        "label": "AI辅助原创 · 虚构数据 · 非真题",
+        "created_at": "2026-10-09"
+      },
+      "review_status": "pending_review",
+      "transfer_type": "near"
+    },
+    {
+      "id": "growth-19",
+      "version": "1",
+      "family_id": "growth-method-2",
+      "skill_id": "growth",
+      "purpose": "reserve",
+      "difficulty": "基础",
+      "estimated_minutes": 4,
+      "stem": "虚构项目去年完成2100件，今年完成2625件。今年增长量是多少件？",
+      "options": [
+        {
+          "key": "A",
+          "text": "573件",
+          "value": "573"
+        },
+        {
+          "key": "B",
+          "text": "499件",
+          "value": "499"
+        },
+        {
+          "key": "C",
+          "text": "525件",
+          "value": "525"
+        },
+        {
+          "key": "D",
+          "text": "555件",
+          "value": "555"
+        }
+      ],
+      "answer": "C",
+      "analysis": "先定位比较时期和单位。独立算术依据：subtract(2625, 2100) = 525件。答案为 C。",
+      "hints": [
+        "题目问的是增长量、增长率，还是百分点？",
+        "增长率的分母应取比较起点；百分点直接求百分数之差。"
+      ],
+      "arithmetic": {
+        "operation": "subtract",
+        "values": [
+          "2625",
+          "2100"
+        ]
+      },
+      "source": {
+        "type": "ai_assisted_original",
+        "label": "AI辅助原创 · 虚构数据 · 非真题",
+        "created_at": "2026-10-09"
+      },
+      "review_status": "pending_review",
+      "transfer_type": "near"
+    },
+    {
+      "id": "growth-20",
+      "version": "1",
+      "family_id": "growth-method-3",
+      "skill_id": "growth",
+      "purpose": "reserve",
+      "difficulty": "基础",
+      "estimated_minutes": 4,
+      "stem": "虚构项目覆盖率从30%升至37%。提高了多少个百分点？",
+      "options": [
+        {
+          "key": "A",
+          "text": "-20个百分点",
+          "value": "-20"
+        },
+        {
+          "key": "B",
+          "text": "7个百分点",
+          "value": "7"
+        },
+        {
+          "key": "C",
+          "text": "38个百分点",
+          "value": "38"
+        },
+        {
+          "key": "D",
+          "text": "56个百分点",
+          "value": "56"
+        }
+      ],
+      "answer": "B",
+      "analysis": "先定位比较时期和单位。独立算术依据：subtract(37, 30) = 7个百分点。答案为 B。",
+      "hints": [
+        "题目问的是增长量、增长率，还是百分点？",
+        "增长率的分母应取比较起点；百分点直接求百分数之差。"
+      ],
+      "arithmetic": {
+        "operation": "subtract",
+        "values": [
+          "37",
+          "30"
+        ]
+      },
+      "source": {
+        "type": "ai_assisted_original",
+        "label": "AI辅助原创 · 虚构数据 · 非真题",
+        "created_at": "2026-10-09"
+      },
+      "review_status": "pending_review",
+      "transfer_type": "near"
+    },
+    {
+      "id": "base-01",
+      "version": "1",
+      "family_id": "base-method-0",
+      "skill_id": "base",
+      "purpose": "diagnostic",
+      "difficulty": "基础",
+      "estimated_minutes": 4,
+      "stem": "虚构项目今年完成550件，比去年增长10%。去年完成多少件？",
+      "options": [
+        {
+          "key": "A",
+          "text": "500件",
+          "value": "500"
+        },
+        {
+          "key": "B",
+          "text": "512件",
+          "value": "512"
+        },
+        {
+          "key": "C",
+          "text": "530件",
+          "value": "530"
+        },
+        {
+          "key": "D",
+          "text": "492件",
+          "value": "492"
+        }
+      ],
+      "answer": "A",
+      "analysis": "先定位比较时期和单位。独立算术依据：base(550, 10) = 500件。答案为 A。",
+      "hints": [
+        "先判断题目给的是今年还是去年。",
+        "用现期=基期×倍率列式，减少时倍率小于1。"
+      ],
+      "arithmetic": {
+        "operation": "base",
+        "values": [
+          "550",
+          "10"
+        ]
+      },
+      "source": {
+        "type": "ai_assisted_original",
+        "label": "AI辅助原创 · 虚构数据 · 非真题",
+        "created_at": "2026-10-09"
+      },
+      "review_status": "pending_review",
+      "transfer_type": "near"
+    },
+    {
+      "id": "base-02",
+      "version": "1",
+      "family_id": "base-method-1",
+      "skill_id": "base",
+      "purpose": "diagnostic",
+      "difficulty": "基础",
+      "estimated_minutes": 4,
+      "stem": "虚构项目今年完成720件，比去年增长20%。去年完成多少件？",
+      "options": [
+        {
+          "key": "A",
+          "text": "613件",
+          "value": "613"
+        },
+        {
+          "key": "B",
+          "text": "631件",
+          "value": "631"
+        },
+        {
+          "key": "C",
+          "text": "591件",
+          "value": "591"
+        },
+        {
+          "key": "D",
+          "text": "600件",
+          "value": "600"
+        }
+      ],
+      "answer": "D",
+      "analysis": "先定位比较时期和单位。独立算术依据：base(720, 20) = 600件。答案为 D。",
+      "hints": [
+        "先判断题目给的是今年还是去年。",
+        "用现期=基期×倍率列式，减少时倍率小于1。"
+      ],
+      "arithmetic": {
+        "operation": "base",
+        "values": [
+          "720",
+          "20"
+        ]
+      },
+      "source": {
+        "type": "ai_assisted_original",
+        "label": "AI辅助原创 · 虚构数据 · 非真题",
+        "created_at": "2026-10-09"
+      },
+      "review_status": "pending_review",
+      "transfer_type": "near"
+    },
+    {
+      "id": "base-03",
+      "version": "1",
+      "family_id": "base-method-2",
+      "skill_id": "base",
+      "purpose": "diagnostic",
+      "difficulty": "基础",
+      "estimated_minutes": 4,
+      "stem": "虚构项目今年完成875件，比去年增长25%。去年完成多少件？",
+      "options": [
+        {
+          "key": "A",
+          "text": "732件",
+          "value": "732"
+        },
+        {
+          "key": "B",
+          "text": "690件",
+          "value": "690"
+        },
+        {
+          "key": "C",
+          "text": "700件",
+          "value": "700"
+        },
+        {
+          "key": "D",
+          "text": "714件",
+          "value": "714"
+        }
+      ],
+      "answer": "C",
+      "analysis": "先定位比较时期和单位。独立算术依据：base(875, 25) = 700件。答案为 C。",
+      "hints": [
+        "先判断题目给的是今年还是去年。",
+        "用现期=基期×倍率列式，减少时倍率小于1。"
+      ],
+      "arithmetic": {
+        "operation": "base",
+        "values": [
+          "875",
+          "25"
+        ]
+      },
+      "source": {
+        "type": "ai_assisted_original",
+        "label": "AI辅助原创 · 虚构数据 · 非真题",
+        "created_at": "2026-10-09"
+      },
+      "review_status": "pending_review",
+      "transfer_type": "near"
+    },
+    {
+      "id": "base-04",
+      "version": "1",
+      "family_id": "base-method-3",
+      "skill_id": "base",
+      "purpose": "diagnostic",
+      "difficulty": "基础",
+      "estimated_minutes": 4,
+      "stem": "虚构项目今年完成640件，比去年减少20%。去年完成多少件？",
+      "options": [
+        {
+          "key": "A",
+          "text": "789件",
+          "value": "789"
+        },
+        {
+          "key": "B",
+          "text": "800件",
+          "value": "800"
+        },
+        {
+          "key": "C",
+          "text": "815件",
+          "value": "815"
+        },
+        {
+          "key": "D",
+          "text": "833件",
+          "value": "833"
+        }
+      ],
+      "answer": "B",
+      "analysis": "先定位比较时期和单位。独立算术依据：base(640, -20) = 800件。答案为 B。",
+      "hints": [
+        "先判断题目给的是今年还是去年。",
+        "用现期=基期×倍率列式，减少时倍率小于1。"
+      ],
+      "arithmetic": {
+        "operation": "base",
+        "values": [
+          "640",
+          "-20"
+        ]
+      },
+      "source": {
+        "type": "ai_assisted_original",
+        "label": "AI辅助原创 · 虚构数据 · 非真题",
+        "created_at": "2026-10-09"
+      },
+      "review_status": "pending_review",
+      "transfer_type": "near"
+    },
+    {
+      "id": "base-05",
+      "version": "1",
+      "family_id": "base-method-0",
+      "skill_id": "base",
+      "purpose": "practice",
+      "difficulty": "基础",
+      "estimated_minutes": 4,
+      "stem": "虚构项目今年完成990件，比去年增长10%。去年完成多少件？",
+      "options": [
+        {
+          "key": "A",
+          "text": "900件",
+          "value": "900"
+        },
+        {
+          "key": "B",
+          "text": "916件",
+          "value": "916"
+        },
+        {
+          "key": "C",
+          "text": "934件",
+          "value": "934"
+        },
+        {
+          "key": "D",
+          "text": "888件",
+          "value": "888"
+        }
+      ],
+      "answer": "A",
+      "analysis": "先定位比较时期和单位。独立算术依据：base(990, 10) = 900件。答案为 A。",
+      "hints": [
+        "先判断题目给的是今年还是去年。",
+        "用现期=基期×倍率列式，减少时倍率小于1。"
+      ],
+      "arithmetic": {
+        "operation": "base",
+        "values": [
+          "990",
+          "10"
+        ]
+      },
+      "source": {
+        "type": "ai_assisted_original",
+        "label": "AI辅助原创 · 虚构数据 · 非真题",
+        "created_at": "2026-10-09"
+      },
+      "review_status": "pending_review",
+      "transfer_type": "near"
+    },
+    {
+      "id": "base-06",
+      "version": "1",
+      "family_id": "base-method-1",
+      "skill_id": "base",
+      "purpose": "practice",
+      "difficulty": "基础",
+      "estimated_minutes": 4,
+      "stem": "虚构项目今年完成1200件，比去年增长20%。去年完成多少件？",
+      "options": [
+        {
+          "key": "A",
+          "text": "1017件",
+          "value": "1017"
+        },
+        {
+          "key": "B",
+          "text": "1035件",
+          "value": "1035"
+        },
+        {
+          "key": "C",
+          "text": "987件",
+          "value": "987"
+        },
+        {
+          "key": "D",
+          "text": "1000件",
+          "value": "1000"
+        }
+      ],
+      "answer": "D",
+      "analysis": "先定位比较时期和单位。独立算术依据：base(1200, 20) = 1000件。答案为 D。",
+      "hints": [
+        "先判断题目给的是今年还是去年。",
+        "用现期=基期×倍率列式，减少时倍率小于1。"
+      ],
+      "arithmetic": {
+        "operation": "base",
+        "values": [
+          "1200",
+          "20"
+        ]
+      },
+      "source": {
+        "type": "ai_assisted_original",
+        "label": "AI辅助原创 · 虚构数据 · 非真题",
+        "created_at": "2026-10-09"
+      },
+      "review_status": "pending_review",
+      "transfer_type": "near"
+    },
+    {
+      "id": "base-07",
+      "version": "1",
+      "family_id": "base-method-2",
+      "skill_id": "base",
+      "purpose": "practice",
+      "difficulty": "基础",
+      "estimated_minutes": 4,
+      "stem": "虚构项目今年完成1375件，比去年增长25%。去年完成多少件？",
+      "options": [
+        {
+          "key": "A",
+          "text": "1136件",
+          "value": "1136"
+        },
+        {
+          "key": "B",
+          "text": "1086件",
+          "value": "1086"
+        },
+        {
+          "key": "C",
+          "text": "1100件",
+          "value": "1100"
+        },
+        {
+          "key": "D",
+          "text": "1118件",
+          "value": "1118"
+        }
+      ],
+      "answer": "C",
+      "analysis": "先定位比较时期和单位。独立算术依据：base(1375, 25) = 1100件。答案为 C。",
+      "hints": [
+        "先判断题目给的是今年还是去年。",
+        "用现期=基期×倍率列式，减少时倍率小于1。"
+      ],
+      "arithmetic": {
+        "operation": "base",
+        "values": [
+          "1375",
+          "25"
+        ]
+      },
+      "source": {
+        "type": "ai_assisted_original",
+        "label": "AI辅助原创 · 虚构数据 · 非真题",
+        "created_at": "2026-10-09"
+      },
+      "review_status": "pending_review",
+      "transfer_type": "near"
+    },
+    {
+      "id": "base-08",
+      "version": "1",
+      "family_id": "base-method-3",
+      "skill_id": "base",
+      "purpose": "practice",
+      "difficulty": "基础",
+      "estimated_minutes": 4,
+      "stem": "虚构项目今年完成960件，比去年减少20%。去年完成多少件？",
+      "options": [
+        {
+          "key": "A",
+          "text": "1185件",
+          "value": "1185"
+        },
+        {
+          "key": "B",
+          "text": "1200件",
+          "value": "1200"
+        },
+        {
+          "key": "C",
+          "text": "1219件",
+          "value": "1219"
+        },
+        {
+          "key": "D",
+          "text": "1237件",
+          "value": "1237"
+        }
+      ],
+      "answer": "B",
+      "analysis": "先定位比较时期和单位。独立算术依据：base(960, -20) = 1200件。答案为 B。",
+      "hints": [
+        "先判断题目给的是今年还是去年。",
+        "用现期=基期×倍率列式，减少时倍率小于1。"
+      ],
+      "arithmetic": {
+        "operation": "base",
+        "values": [
+          "960",
+          "-20"
+        ]
+      },
+      "source": {
+        "type": "ai_assisted_original",
+        "label": "AI辅助原创 · 虚构数据 · 非真题",
+        "created_at": "2026-10-09"
+      },
+      "review_status": "pending_review",
+      "transfer_type": "near"
+    },
+    {
+      "id": "base-09",
+      "version": "1",
+      "family_id": "base-method-0",
+      "skill_id": "base",
+      "purpose": "practice",
+      "difficulty": "基础",
+      "estimated_minutes": 4,
+      "stem": "虚构项目今年完成1430件，比去年增长10%。去年完成多少件？",
+      "options": [
+        {
+          "key": "A",
+          "text": "1300件",
+          "value": "1300"
+        },
+        {
+          "key": "B",
+          "text": "1320件",
+          "value": "1320"
+        },
+        {
+          "key": "C",
+          "text": "1338件",
+          "value": "1338"
+        },
+        {
+          "key": "D",
+          "text": "1284件",
+          "value": "1284"
+        }
+      ],
+      "answer": "A",
+      "analysis": "先定位比较时期和单位。独立算术依据：base(1430, 10) = 1300件。答案为 A。",
+      "hints": [
+        "先判断题目给的是今年还是去年。",
+        "用现期=基期×倍率列式，减少时倍率小于1。"
+      ],
+      "arithmetic": {
+        "operation": "base",
+        "values": [
+          "1430",
+          "10"
+        ]
+      },
+      "source": {
+        "type": "ai_assisted_original",
+        "label": "AI辅助原创 · 虚构数据 · 非真题",
+        "created_at": "2026-10-09"
+      },
+      "review_status": "pending_review",
+      "transfer_type": "near"
+    },
+    {
+      "id": "base-10",
+      "version": "1",
+      "family_id": "base-method-1",
+      "skill_id": "base",
+      "purpose": "practice",
+      "difficulty": "基础",
+      "estimated_minutes": 4,
+      "stem": "虚构项目今年完成1680件，比去年增长20%。去年完成多少件？",
+      "options": [
+        {
+          "key": "A",
+          "text": "1421件",
+          "value": "1421"
+        },
+        {
+          "key": "B",
+          "text": "1439件",
+          "value": "1439"
+        },
+        {
+          "key": "C",
+          "text": "1383件",
+          "value": "1383"
+        },
+        {
+          "key": "D",
+          "text": "1400件",
+          "value": "1400"
+        }
+      ],
+      "answer": "D",
+      "analysis": "先定位比较时期和单位。独立算术依据：base(1680, 20) = 1400件。答案为 D。",
+      "hints": [
+        "先判断题目给的是今年还是去年。",
+        "用现期=基期×倍率列式，减少时倍率小于1。"
+      ],
+      "arithmetic": {
+        "operation": "base",
+        "values": [
+          "1680",
+          "20"
+        ]
+      },
+      "source": {
+        "type": "ai_assisted_original",
+        "label": "AI辅助原创 · 虚构数据 · 非真题",
+        "created_at": "2026-10-09"
+      },
+      "review_status": "pending_review",
+      "transfer_type": "near"
+    },
+    {
+      "id": "base-11",
+      "version": "1",
+      "family_id": "base-method-2",
+      "skill_id": "base",
+      "purpose": "review",
+      "difficulty": "基础",
+      "estimated_minutes": 4,
+      "stem": "虚构项目今年完成1875件，比去年增长25%。去年完成多少件？",
+      "options": [
+        {
+          "key": "A",
+          "text": "1540件",
+          "value": "1540"
+        },
+        {
+          "key": "B",
+          "text": "1482件",
+          "value": "1482"
+        },
+        {
+          "key": "C",
+          "text": "1500件",
+          "value": "1500"
+        },
+        {
+          "key": "D",
+          "text": "1522件",
+          "value": "1522"
+        }
+      ],
+      "answer": "C",
+      "analysis": "先定位比较时期和单位。独立算术依据：base(1875, 25) = 1500件。答案为 C。",
+      "hints": [
+        "先判断题目给的是今年还是去年。",
+        "用现期=基期×倍率列式，减少时倍率小于1。"
+      ],
+      "arithmetic": {
+        "operation": "base",
+        "values": [
+          "1875",
+          "25"
+        ]
+      },
+      "source": {
+        "type": "ai_assisted_original",
+        "label": "AI辅助原创 · 虚构数据 · 非真题",
+        "created_at": "2026-10-09"
+      },
+      "review_status": "pending_review",
+      "transfer_type": "near"
+    },
+    {
+      "id": "base-12",
+      "version": "1",
+      "family_id": "base-method-3",
+      "skill_id": "base",
+      "purpose": "review",
+      "difficulty": "基础",
+      "estimated_minutes": 4,
+      "stem": "虚构项目今年完成1280件，比去年减少20%。去年完成多少件？",
+      "options": [
+        {
+          "key": "A",
+          "text": "1581件",
+          "value": "1581"
+        },
+        {
+          "key": "B",
+          "text": "1600件",
+          "value": "1600"
+        },
+        {
+          "key": "C",
+          "text": "1623件",
+          "value": "1623"
+        },
+        {
+          "key": "D",
+          "text": "1641件",
+          "value": "1641"
+        }
+      ],
+      "answer": "B",
+      "analysis": "先定位比较时期和单位。独立算术依据：base(1280, -20) = 1600件。答案为 B。",
+      "hints": [
+        "先判断题目给的是今年还是去年。",
+        "用现期=基期×倍率列式，减少时倍率小于1。"
+      ],
+      "arithmetic": {
+        "operation": "base",
+        "values": [
+          "1280",
+          "-20"
+        ]
+      },
+      "source": {
+        "type": "ai_assisted_original",
+        "label": "AI辅助原创 · 虚构数据 · 非真题",
+        "created_at": "2026-10-09"
+      },
+      "review_status": "pending_review",
+      "transfer_type": "near"
+    },
+    {
+      "id": "base-13",
+      "version": "1",
+      "family_id": "base-method-0",
+      "skill_id": "base",
+      "purpose": "review",
+      "difficulty": "基础",
+      "estimated_minutes": 4,
+      "stem": "虚构项目今年完成1870件，比去年增长10%。去年完成多少件？",
+      "options": [
+        {
+          "key": "A",
+          "text": "1700件",
+          "value": "1700"
+        },
+        {
+          "key": "B",
+          "text": "1724件",
+          "value": "1724"
+        },
+        {
+          "key": "C",
+          "text": "1742件",
+          "value": "1742"
+        },
+        {
+          "key": "D",
+          "text": "1680件",
+          "value": "1680"
+        }
+      ],
+      "answer": "A",
+      "analysis": "先定位比较时期和单位。独立算术依据：base(1870, 10) = 1700件。答案为 A。",
+      "hints": [
+        "先判断题目给的是今年还是去年。",
+        "用现期=基期×倍率列式，减少时倍率小于1。"
+      ],
+      "arithmetic": {
+        "operation": "base",
+        "values": [
+          "1870",
+          "10"
+        ]
+      },
+      "source": {
+        "type": "ai_assisted_original",
+        "label": "AI辅助原创 · 虚构数据 · 非真题",
+        "created_at": "2026-10-09"
+      },
+      "review_status": "pending_review",
+      "transfer_type": "near"
+    },
+    {
+      "id": "base-14",
+      "version": "1",
+      "family_id": "base-method-1",
+      "skill_id": "base",
+      "purpose": "review",
+      "difficulty": "基础",
+      "estimated_minutes": 4,
+      "stem": "虚构项目今年完成2160件，比去年增长20%。去年完成多少件？",
+      "options": [
+        {
+          "key": "A",
+          "text": "1825件",
+          "value": "1825"
+        },
+        {
+          "key": "B",
+          "text": "1843件",
+          "value": "1843"
+        },
+        {
+          "key": "C",
+          "text": "1779件",
+          "value": "1779"
+        },
+        {
+          "key": "D",
+          "text": "1800件",
+          "value": "1800"
+        }
+      ],
+      "answer": "D",
+      "analysis": "先定位比较时期和单位。独立算术依据：base(2160, 20) = 1800件。答案为 D。",
+      "hints": [
+        "先判断题目给的是今年还是去年。",
+        "用现期=基期×倍率列式，减少时倍率小于1。"
+      ],
+      "arithmetic": {
+        "operation": "base",
+        "values": [
+          "2160",
+          "20"
+        ]
+      },
+      "source": {
+        "type": "ai_assisted_original",
+        "label": "AI辅助原创 · 虚构数据 · 非真题",
+        "created_at": "2026-10-09"
+      },
+      "review_status": "pending_review",
+      "transfer_type": "near"
+    },
+    {
+      "id": "base-15",
+      "version": "1",
+      "family_id": "base-method-2",
+      "skill_id": "base",
+      "purpose": "weekly_check",
+      "difficulty": "基础",
+      "estimated_minutes": 4,
+      "stem": "虚构项目今年完成2375件，比去年增长25%。去年完成多少件？",
+      "options": [
+        {
+          "key": "A",
+          "text": "1944件",
+          "value": "1944"
+        },
+        {
+          "key": "B",
+          "text": "1878件",
+          "value": "1878"
+        },
+        {
+          "key": "C",
+          "text": "1900件",
+          "value": "1900"
+        },
+        {
+          "key": "D",
+          "text": "1926件",
+          "value": "1926"
+        }
+      ],
+      "answer": "C",
+      "analysis": "先定位比较时期和单位。独立算术依据：base(2375, 25) = 1900件。答案为 C。",
+      "hints": [
+        "先判断题目给的是今年还是去年。",
+        "用现期=基期×倍率列式，减少时倍率小于1。"
+      ],
+      "arithmetic": {
+        "operation": "base",
+        "values": [
+          "2375",
+          "25"
+        ]
+      },
+      "source": {
+        "type": "ai_assisted_original",
+        "label": "AI辅助原创 · 虚构数据 · 非真题",
+        "created_at": "2026-10-09"
+      },
+      "review_status": "pending_review",
+      "transfer_type": "near"
+    },
+    {
+      "id": "base-16",
+      "version": "1",
+      "family_id": "base-method-3",
+      "skill_id": "base",
+      "purpose": "weekly_check",
+      "difficulty": "基础",
+      "estimated_minutes": 4,
+      "stem": "虚构项目今年完成1600件，比去年减少20%。去年完成多少件？",
+      "options": [
+        {
+          "key": "A",
+          "text": "1977件",
+          "value": "1977"
+        },
+        {
+          "key": "B",
+          "text": "2000件",
+          "value": "2000"
+        },
+        {
+          "key": "C",
+          "text": "2027件",
+          "value": "2027"
+        },
+        {
+          "key": "D",
+          "text": "2045件",
+          "value": "2045"
+        }
+      ],
+      "answer": "B",
+      "analysis": "先定位比较时期和单位。独立算术依据：base(1600, -20) = 2000件。答案为 B。",
+      "hints": [
+        "先判断题目给的是今年还是去年。",
+        "用现期=基期×倍率列式，减少时倍率小于1。"
+      ],
+      "arithmetic": {
+        "operation": "base",
+        "values": [
+          "1600",
+          "-20"
+        ]
+      },
+      "source": {
+        "type": "ai_assisted_original",
+        "label": "AI辅助原创 · 虚构数据 · 非真题",
+        "created_at": "2026-10-09"
+      },
+      "review_status": "pending_review",
+      "transfer_type": "near"
+    },
+    {
+      "id": "base-17",
+      "version": "1",
+      "family_id": "base-method-0",
+      "skill_id": "base",
+      "purpose": "weekly_check",
+      "difficulty": "基础",
+      "estimated_minutes": 4,
+      "stem": "虚构项目今年完成2310件，比去年增长10%。去年完成多少件？",
+      "options": [
+        {
+          "key": "A",
+          "text": "2100件",
+          "value": "2100"
+        },
+        {
+          "key": "B",
+          "text": "2128件",
+          "value": "2128"
+        },
+        {
+          "key": "C",
+          "text": "2146件",
+          "value": "2146"
+        },
+        {
+          "key": "D",
+          "text": "2076件",
+          "value": "2076"
+        }
+      ],
+      "answer": "A",
+      "analysis": "先定位比较时期和单位。独立算术依据：base(2310, 10) = 2100件。答案为 A。",
+      "hints": [
+        "先判断题目给的是今年还是去年。",
+        "用现期=基期×倍率列式，减少时倍率小于1。"
+      ],
+      "arithmetic": {
+        "operation": "base",
+        "values": [
+          "2310",
+          "10"
+        ]
+      },
+      "source": {
+        "type": "ai_assisted_original",
+        "label": "AI辅助原创 · 虚构数据 · 非真题",
+        "created_at": "2026-10-09"
+      },
+      "review_status": "pending_review",
+      "transfer_type": "near"
+    },
+    {
+      "id": "base-18",
+      "version": "1",
+      "family_id": "base-method-1",
+      "skill_id": "base",
+      "purpose": "weekly_check",
+      "difficulty": "基础",
+      "estimated_minutes": 4,
+      "stem": "虚构项目今年完成2640件，比去年增长20%。去年完成多少件？",
+      "options": [
+        {
+          "key": "A",
+          "text": "2229件",
+          "value": "2229"
+        },
+        {
+          "key": "B",
+          "text": "2247件",
+          "value": "2247"
+        },
+        {
+          "key": "C",
+          "text": "2175件",
+          "value": "2175"
+        },
+        {
+          "key": "D",
+          "text": "2200件",
+          "value": "2200"
+        }
+      ],
+      "answer": "D",
+      "analysis": "先定位比较时期和单位。独立算术依据：base(2640, 20) = 2200件。答案为 D。",
+      "hints": [
+        "先判断题目给的是今年还是去年。",
+        "用现期=基期×倍率列式，减少时倍率小于1。"
+      ],
+      "arithmetic": {
+        "operation": "base",
+        "values": [
+          "2640",
+          "20"
+        ]
+      },
+      "source": {
+        "type": "ai_assisted_original",
+        "label": "AI辅助原创 · 虚构数据 · 非真题",
+        "created_at": "2026-10-09"
+      },
+      "review_status": "pending_review",
+      "transfer_type": "near"
+    },
+    {
+      "id": "base-19",
+      "version": "1",
+      "family_id": "base-method-2",
+      "skill_id": "base",
+      "purpose": "reserve",
+      "difficulty": "基础",
+      "estimated_minutes": 4,
+      "stem": "虚构项目今年完成2875件，比去年增长25%。去年完成多少件？",
+      "options": [
+        {
+          "key": "A",
+          "text": "2348件",
+          "value": "2348"
+        },
+        {
+          "key": "B",
+          "text": "2274件",
+          "value": "2274"
+        },
+        {
+          "key": "C",
+          "text": "2300件",
+          "value": "2300"
+        },
+        {
+          "key": "D",
+          "text": "2330件",
+          "value": "2330"
+        }
+      ],
+      "answer": "C",
+      "analysis": "先定位比较时期和单位。独立算术依据：base(2875, 25) = 2300件。答案为 C。",
+      "hints": [
+        "先判断题目给的是今年还是去年。",
+        "用现期=基期×倍率列式，减少时倍率小于1。"
+      ],
+      "arithmetic": {
+        "operation": "base",
+        "values": [
+          "2875",
+          "25"
+        ]
+      },
+      "source": {
+        "type": "ai_assisted_original",
+        "label": "AI辅助原创 · 虚构数据 · 非真题",
+        "created_at": "2026-10-09"
+      },
+      "review_status": "pending_review",
+      "transfer_type": "near"
+    },
+    {
+      "id": "base-20",
+      "version": "1",
+      "family_id": "base-method-3",
+      "skill_id": "base",
+      "purpose": "reserve",
+      "difficulty": "基础",
+      "estimated_minutes": 4,
+      "stem": "虚构项目今年完成1920件，比去年减少20%。去年完成多少件？",
+      "options": [
+        {
+          "key": "A",
+          "text": "2373件",
+          "value": "2373"
+        },
+        {
+          "key": "B",
+          "text": "2400件",
+          "value": "2400"
+        },
+        {
+          "key": "C",
+          "text": "2431件",
+          "value": "2431"
+        },
+        {
+          "key": "D",
+          "text": "2449件",
+          "value": "2449"
+        }
+      ],
+      "answer": "B",
+      "analysis": "先定位比较时期和单位。独立算术依据：base(1920, -20) = 2400件。答案为 B。",
+      "hints": [
+        "先判断题目给的是今年还是去年。",
+        "用现期=基期×倍率列式，减少时倍率小于1。"
+      ],
+      "arithmetic": {
+        "operation": "base",
+        "values": [
+          "1920",
+          "-20"
+        ]
+      },
+      "source": {
+        "type": "ai_assisted_original",
+        "label": "AI辅助原创 · 虚构数据 · 非真题",
+        "created_at": "2026-10-09"
+      },
+      "review_status": "pending_review",
+      "transfer_type": "near"
+    }
+  ]
+}

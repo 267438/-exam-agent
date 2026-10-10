@@ -24,6 +24,7 @@ from app.services.ai_learning_service import TOTAL_DAYS, ai_learning_service
 from app.services.custom_course_constants import STATUS_ACTIVE, STATUS_COMPLETED
 from app.services.custom_course_service import custom_course_service
 from app.services.review_service import review_service
+from app.services.exam_learning_service import exam_learning_service
 
 logger = logging.getLogger(__name__)
 
@@ -72,15 +73,22 @@ class TodayService:
             db, user_id, due["as_of"]
         )["courses"]
 
+        todos = self._build_todos(reviews, courses, public_courses, wrong_due_count, recall_groups)
+        exam = exam_learning_service.get_today(db, user_id, due["as_of"])
+        if exam["status"] == "active" and (exam["expired"] or any(t["status"] != "completed" for t in exam["tasks"]) or exam["overdue_count"]):
+            todos.append({"kind": "exam_session", "priority": 25, "course_title": "河南省考 · 资料分析专项",
+                          "status": "awaiting_confirmation" if exam["expired"] else "active",
+                          "count": len([t for t in exam["tasks"] if t["status"] != "completed"]),
+                          "estimated_minutes": exam["budget"], "plan_id": exam["plan"]["id"]})
+            todos.sort(key=lambda item: item["priority"])
+
         return {
             "as_of": due["as_of"],
             "platform": platform,
             "reviews": reviews,
             "courses": courses,
             "public_courses": public_courses,
-            "todos": self._build_todos(
-                reviews, courses, public_courses, wrong_due_count, recall_groups,
-            ),
+            "todos": todos,
         }
 
     @staticmethod

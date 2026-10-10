@@ -1,0 +1,384 @@
+{
+  "questions": {
+    "reading-01": {
+      "sha256": "94c049168c6ea2a53ae71e8071b9122865d059f8af3bdd7c79ae0d56e6da2f46",
+      "reviewer": "用户确认的人工审核（未提供审核者姓名）",
+      "human_reviewed": true,
+      "reviewed_at": "2026-10-10T09:48:32.205869+08:00"
+    },
+    "reading-02": {
+      "sha256": "f05df01c65ff72b8eb2431e47d403c7710438dd2235655b763172a26ef0b70b8",
+      "reviewer": "用户确认的人工审核（未提供审核者姓名）",
+      "human_reviewed": true,
+      "reviewed_at": "2026-10-10T09:48:32.205869+08:00"
+    },
+    "reading-03": {
+      "sha256": "7c01c01a0e7ccb97cb6d829b71e4c987aeeda99a1b58fd22992918d09f6a0284",
+      "reviewer": "用户确认的人工审核（未提供审核者姓名）",
+      "human_reviewed": true,
+      "reviewed_at": "2026-10-10T09:48:32.205869+08:00"
+    },
+    "reading-04": {
+      "sha256": "d73126ae7a45fc079e03b0969f2519f9e0d02f10ee27fffeab4bb6aa34a02ef3",
+      "reviewer": "用户确认的人工审核（未提供审核者姓名）",
+      "human_reviewed": true,
+      "reviewed_at": "2026-10-10T09:48:32.205869+08:00"
+    },
+    "reading-05": {
+      "sha256": "149e734e4f30d727da9e20e4bca194d49bb0e61a4fb5ce3d66bd10c32db6bf6c",
+      "reviewer": "用户确认的人工审核（未提供审核者姓名）",
+      "human_reviewed": true,
+      "reviewed_at": "2026-10-10T09:48:32.205869+08:00"
+    },
+    "reading-06": {
+      "sha256": "d94478ff56073c98de9dec42069abf579703cfe23afb25f9776d76905e7274e0",
+      "reviewer": "用户确认的人工审核（未提供审核者姓名）",
+      "human_reviewed": true,
+      "reviewed_at": "2026-10-10T09:48:32.205869+08:00"
+    },
+    "reading-07": {
+      "sha256": "f485af7607ea8a6126ee36b2d601942731f5aa88a7f1d451d654a9762f18a9e8",
+      "reviewer": "用户确认的人工审核（未提供审核者姓名）",
+      "human_reviewed": true,
+      "reviewed_at": "2026-10-10T09:48:32.205869+08:00"
+    },
+    "reading-08": {
+      "sha256": "07196958aaf8e23c1b2d4f646fcf92db19a97d32787b61fe6bd3ace7ebd85172",
+      "reviewer": "用户确认的人工审核（未提供审核者姓名）",
+      "human_reviewed": true,
+      "reviewed_at": "2026-10-10T09:48:32.205869+08:00"
+    },
+    "reading-09": {
+      "sha256": "b3faf59a50ebf5d15ded69214a996ea33d96495808e0fdb7e9149ca8c431592d",
+      "reviewer": "用户确认的人工审核（未提供审核者姓名）",
+      "human_reviewed": true,
+      "reviewed_at": "2026-10-10T09:48:32.205869+08:00"
+    },
+    "reading-10": {
+      "sha256": "39709a2d2583647e9b89ead380389774913f9d13347d5d76a613b75fdd8f0094",
+      "reviewer": "用户确认的人工审核（未提供审核者姓名）",
+      "human_reviewed": true,
+      "reviewed_at": "2026-10-10T09:48:32.207378+08:00"
+    },
+    "reading-11": {
+      "sha256": "a1e957a3188bd49a659ad032c03372023ff18cae7d3d1ec7e3cd9e2470bca5d2",
+      "reviewer": "用户确认的人工审核（未提供审核者姓名）",
+      "human_reviewed": true,
+      "reviewed_at": "2026-10-10T09:48:32.207378+08:00"
+    },
+    "reading-12": {
+      "sha256": "0f6ac4ae9b9c9f5343858a53977648d716d9e3f2adf0cb1824b13104f8d52c01",
+      "reviewer": "用户确认的人工审核（未提供审核者姓名）",
+      "human_reviewed": true,
+      "reviewed_at": "2026-10-10T09:48:32.207378+08:00"
+    },
+    "reading-13": {
+      "sha256": "4cebcbfc5094f71ebcfbdd9e86d73ea23bad4fc3a25dff50b555600f2925a0ea",
+      "reviewer": "用户确认的人工审核（未提供审核者姓名）",
+      "human_reviewed": true,
+      "reviewed_at": "2026-10-10T09:48:32.207378+08:00"
+    },
+    "reading-14": {
+      "sha256": "24c31394218bff7c8c67114e01221fc29e1882119562218d2e666225aac6994e",
+      "reviewer": "用户确认的人工审核（未提供审核者姓名）",
+      "human_reviewed": true,
+      "reviewed_at": "2026-10-10T09:48:32.207378+08:00"
+    },
+    "reading-15": {
+      "sha256": "f4ccbb5abc896064ed5950735e1659c7579c79b09aed4803c01fd96114d4793d",
+      "reviewer": "用户确认的人工审核（未提供审核者姓名）",
+      "human_reviewed": true,
+      "reviewed_at": "2026-10-10T09:48:32.207378+08:00"
+    },
+    "reading-16": {
+      "sha256": "a1e779e49cf43c69b89d7dbeab9396b3d00454526bd8e36d13f0aa7aaa01d75f",
+      "reviewer": "用户确认的人工审核（未提供审核者姓名）",
+      "human_reviewed": true,
+      "reviewed_at": "2026-10-10T09:48:32.207378+08:00"
+    },
+    "reading-17": {
+      "sha256": "180dd369a6759ab19dd20f6cda22e47d3bf06572d560bd576155c863abdfc5bc",
+      "reviewer": "用户确认的人工审核（未提供审核者姓名）",
+      "human_reviewed": true,
+      "reviewed_at": "2026-10-10T09:48:32.207378+08:00"
+    },
+    "reading-18": {
+      "sha256": "b6ee1487f282522ef8f85d707e2207445a46e4182baa7751fc2eaab7aad1050b",
+      "reviewer": "用户确认的人工审核（未提供审核者姓名）",
+      "human_reviewed": true,
+      "reviewed_at": "2026-10-10T09:48:32.207378+08:00"
+    },
+    "reading-19": {
+      "sha256": "b08311fede066569775c65873f53f7e7bf16f479a938e9cb5805a61d664a7a97",
+      "reviewer": "用户确认的人工审核（未提供审核者姓名）",
+      "human_reviewed": true,
+      "reviewed_at": "2026-10-10T09:48:32.207378+08:00"
+    },
+    "reading-20": {
+      "sha256": "f719143f897fabb83051c87ddd6ffb1e2fcbc227ade9802b9937941a10e4a105",
+      "reviewer": "用户确认的人工审核（未提供审核者姓名）",
+      "human_reviewed": true,
+      "reviewed_at": "2026-10-10T09:48:32.207378+08:00"
+    },
+    "growth-01": {
+      "sha256": "ed9f37d8a9a65b0245f71844c728f389a73521b98e0137e107dab608d043e5b5",
+      "reviewer": "用户确认的人工审核（未提供审核者姓名）",
+      "human_reviewed": true,
+      "reviewed_at": "2026-10-10T09:48:32.207378+08:00"
+    },
+    "growth-02": {
+      "sha256": "a001009e355c1f4663548018373695d4cc95831eb5c5b04179ffe3bcecedbf28",
+      "reviewer": "用户确认的人工审核（未提供审核者姓名）",
+      "human_reviewed": true,
+      "reviewed_at": "2026-10-10T09:48:32.207378+08:00"
+    },
+    "growth-03": {
+      "sha256": "699205b31a69a6defd6fd8e5967932b19c1d45729a1bff9dec07481f58eff686",
+      "reviewer": "用户确认的人工审核（未提供审核者姓名）",
+      "human_reviewed": true,
+      "reviewed_at": "2026-10-10T09:48:32.207378+08:00"
+    },
+    "growth-04": {
+      "sha256": "1f4123a8802d1f090c08e29fe622272aa8f8fad18a40643e8836648b39f07afd",
+      "reviewer": "用户确认的人工审核（未提供审核者姓名）",
+      "human_reviewed": true,
+      "reviewed_at": "2026-10-10T09:48:32.207378+08:00"
+    },
+    "growth-05": {
+      "sha256": "5897e6bc96f47e663b65d359fc7d1b11619a103be55286a89df8498dcfa1b54f",
+      "reviewer": "用户确认的人工审核（未提供审核者姓名）",
+      "human_reviewed": true,
+      "reviewed_at": "2026-10-10T09:48:32.207378+08:00"
+    },
+    "growth-06": {
+      "sha256": "a0468ed4061bd96536f21e36f707186fcba3ebff093046c092f2054217d68f30",
+      "reviewer": "用户确认的人工审核（未提供审核者姓名）",
+      "human_reviewed": true,
+      "reviewed_at": "2026-10-10T09:48:32.207378+08:00"
+    },
+    "growth-07": {
+      "sha256": "15a41c1859c6135c6c1cb2562f8123033a251fca350a49c49059364a9ddb1665",
+      "reviewer": "用户确认的人工审核（未提供审核者姓名）",
+      "human_reviewed": true,
+      "reviewed_at": "2026-10-10T09:48:32.207378+08:00"
+    },
+    "growth-08": {
+      "sha256": "03f2d1ed2f6ec06ac2f996a2810847442f9dfdcbed054212e83f77ff1989cec2",
+      "reviewer": "用户确认的人工审核（未提供审核者姓名）",
+      "human_reviewed": true,
+      "reviewed_at": "2026-10-10T09:48:32.207378+08:00"
+    },
+    "growth-09": {
+      "sha256": "992fe5ce1d55832ada8f93cfe71b1718fc845e4ab15b6cefef5e376fb98a357b",
+      "reviewer": "用户确认的人工审核（未提供审核者姓名）",
+      "human_reviewed": true,
+      "reviewed_at": "2026-10-10T09:48:32.207378+08:00"
+    },
+    "growth-10": {
+      "sha256": "faf072424c9927962e2a9f7e394bc916fb9ed57792d9fa9bb1fe18aaea1d7eff",
+      "reviewer": "用户确认的人工审核（未提供审核者姓名）",
+      "human_reviewed": true,
+      "reviewed_at": "2026-10-10T09:48:32.207378+08:00"
+    },
+    "growth-11": {
+      "sha256": "e0a2fbdcc417cc3647e9ad550970e216c4527a41aa463799738735db9927d4d7",
+      "reviewer": "用户确认的人工审核（未提供审核者姓名）",
+      "human_reviewed": true,
+      "reviewed_at": "2026-10-10T09:48:32.207378+08:00"
+    },
+    "growth-12": {
+      "sha256": "6e26424cdd657d3212dbb1cf44ecf9ba35108c229ae6c18dcea87a1007adb905",
+      "reviewer": "用户确认的人工审核（未提供审核者姓名）",
+      "human_reviewed": true,
+      "reviewed_at": "2026-10-10T09:48:32.207378+08:00"
+    },
+    "growth-13": {
+      "sha256": "83cd70f2d1aa272ec3b3d9e0cd215c1eed8318395c44c1075b5f5fa4f0508c62",
+      "reviewer": "用户确认的人工审核（未提供审核者姓名）",
+      "human_reviewed": true,
+      "reviewed_at": "2026-10-10T09:48:32.207378+08:00"
+    },
+    "growth-14": {
+      "sha256": "00e64aea4b2689e94b0894ded9c217c773c2fb261c938f50af790361998654cf",
+      "reviewer": "用户确认的人工审核（未提供审核者姓名）",
+      "human_reviewed": true,
+      "reviewed_at": "2026-10-10T09:48:32.207991+08:00"
+    },
+    "growth-15": {
+      "sha256": "d5e553f46f7ce628a5cb0a5369cf3eb485c6a51d9f9fc3d5cc3386f43916c539",
+      "reviewer": "用户确认的人工审核（未提供审核者姓名）",
+      "human_reviewed": true,
+      "reviewed_at": "2026-10-10T09:48:32.207991+08:00"
+    },
+    "growth-16": {
+      "sha256": "f09211a7f5887a319ffb90ba8fc5203d1619a9f4051c745fd21748b05633d7b1",
+      "reviewer": "用户确认的人工审核（未提供审核者姓名）",
+      "human_reviewed": true,
+      "reviewed_at": "2026-10-10T09:48:32.207991+08:00"
+    },
+    "growth-17": {
+      "sha256": "d00f49902d74869687dc1f80f285a3f2b82e9044db993936319944b7f5e5da92",
+      "reviewer": "用户确认的人工审核（未提供审核者姓名）",
+      "human_reviewed": true,
+      "reviewed_at": "2026-10-10T09:48:32.207991+08:00"
+    },
+    "growth-18": {
+      "sha256": "7821e6646cb0f699baea7d67b55d419943e1e5a482325dc19cb50ca9d7cb2aa9",
+      "reviewer": "用户确认的人工审核（未提供审核者姓名）",
+      "human_reviewed": true,
+      "reviewed_at": "2026-10-10T09:48:32.207991+08:00"
+    },
+    "growth-19": {
+      "sha256": "64bb94880994e479d52ee70a2bff413e663782d2b0641f18b434e75c121df230",
+      "reviewer": "用户确认的人工审核（未提供审核者姓名）",
+      "human_reviewed": true,
+      "reviewed_at": "2026-10-10T09:48:32.207991+08:00"
+    },
+    "growth-20": {
+      "sha256": "26b78fb98a4ffc9d3ad6a99311a91e3563851538362c923a9ed4b4c69d0bce73",
+      "reviewer": "用户确认的人工审核（未提供审核者姓名）",
+      "human_reviewed": true,
+      "reviewed_at": "2026-10-10T09:48:32.207991+08:00"
+    },
+    "base-01": {
+      "sha256": "f5d671b7de03d4d403eb2a9b70c99037c362746e98bab4a3debdf60b383ae26c",
+      "reviewer": "用户确认的人工审核（未提供审核者姓名）",
+      "human_reviewed": true,
+      "reviewed_at": "2026-10-10T09:48:32.207991+08:00"
+    },
+    "base-02": {
+      "sha256": "37db72dabc6fd7d37927b35af51416c024018916fba39bd4b4179bcb6fe871eb",
+      "reviewer": "用户确认的人工审核（未提供审核者姓名）",
+      "human_reviewed": true,
+      "reviewed_at": "2026-10-10T09:48:32.207991+08:00"
+    },
+    "base-03": {
+      "sha256": "40a12a9449a0307bc985818d229082ee2316d915aa6d957dd07758686ce57804",
+      "reviewer": "用户确认的人工审核（未提供审核者姓名）",
+      "human_reviewed": true,
+      "reviewed_at": "2026-10-10T09:48:32.207991+08:00"
+    },
+    "base-04": {
+      "sha256": "5946da9b60f7b5d273008858bb43c5a2223a71f06866b37830958e50a1f3c659",
+      "reviewer": "用户确认的人工审核（未提供审核者姓名）",
+      "human_reviewed": true,
+      "reviewed_at": "2026-10-10T09:48:32.207991+08:00"
+    },
+    "base-05": {
+      "sha256": "54a881f1eb01a55b41319c9f0fb3152dcc9e515d47e72138222ab1ff701e518b",
+      "reviewer": "用户确认的人工审核（未提供审核者姓名）",
+      "human_reviewed": true,
+      "reviewed_at": "2026-10-10T09:48:32.207991+08:00"
+    },
+    "base-06": {
+      "sha256": "b07ce959bd4e345515fa8c7142b127dfb817b49405d45ec9ac45604ca368fb82",
+      "reviewer": "用户确认的人工审核（未提供审核者姓名）",
+      "human_reviewed": true,
+      "reviewed_at": "2026-10-10T09:48:32.207991+08:00"
+    },
+    "base-07": {
+      "sha256": "4f4dd900023f62a2edd1a15ee58420fcd5b7025714d648d899aab1e0b7671479",
+      "reviewer": "用户确认的人工审核（未提供审核者姓名）",
+      "human_reviewed": true,
+      "reviewed_at": "2026-10-10T09:48:32.207991+08:00"
+    },
+    "base-08": {
+      "sha256": "01009078fb9be9ec30fddd82c97e0a72989e8fa7fcc572cfec61532bf319237f",
+      "reviewer": "用户确认的人工审核（未提供审核者姓名）",
+      "human_reviewed": true,
+      "reviewed_at": "2026-10-10T09:48:32.207991+08:00"
+    },
+    "base-09": {
+      "sha256": "abd4a733474fa3e46434502af9a3d5fd96b21e2b9fb2593ffe41b06f3f92c95a",
+      "reviewer": "用户确认的人工审核（未提供审核者姓名）",
+      "human_reviewed": true,
+      "reviewed_at": "2026-10-10T09:48:32.207991+08:00"
+    },
+    "base-10": {
+      "sha256": "f59728641d70676917d918938b285c209a84e83be194fac4fa79f5b6c4dd7a2f",
+      "reviewer": "用户确认的人工审核（未提供审核者姓名）",
+      "human_reviewed": true,
+      "reviewed_at": "2026-10-10T09:48:32.207991+08:00"
+    },
+    "base-11": {
+      "sha256": "e3125a76ddfc969bae1c630f736a0947f63c95ac019cf56bd947baf529b54808",
+      "reviewer": "用户确认的人工审核（未提供审核者姓名）",
+      "human_reviewed": true,
+      "reviewed_at": "2026-10-10T09:48:32.207991+08:00"
+    },
+    "base-12": {
+      "sha256": "c7505c7b1aebf8ea0078d67fe690533cfa9e81ff8c251eaa03800984766bbfb1",
+      "reviewer": "用户确认的人工审核（未提供审核者姓名）",
+      "human_reviewed": true,
+      "reviewed_at": "2026-10-10T09:48:32.207991+08:00"
+    },
+    "base-13": {
+      "sha256": "56d36eb47cd888cd039ebd105da7506286e190084dcee78187a65da71fffe12b",
+      "reviewer": "用户确认的人工审核（未提供审核者姓名）",
+      "human_reviewed": true,
+      "reviewed_at": "2026-10-10T09:48:32.207991+08:00"
+    },
+    "base-14": {
+      "sha256": "328f0cb1b3a06096427b43700fa0890abc9005df503c466dfdbd6b019a9454b8",
+      "reviewer": "用户确认的人工审核（未提供审核者姓名）",
+      "human_reviewed": true,
+      "reviewed_at": "2026-10-10T09:48:32.207991+08:00"
+    },
+    "base-15": {
+      "sha256": "bc622d41b302d935414b230b5364ad9a2cae9451c37b0da7df81edba3d4d726c",
+      "reviewer": "用户确认的人工审核（未提供审核者姓名）",
+      "human_reviewed": true,
+      "reviewed_at": "2026-10-10T09:48:32.207991+08:00"
+    },
+    "base-16": {
+      "sha256": "acf4a864349b6e1f658cb23431eaaba3e5f3162b605049371735956e858136eb",
+      "reviewer": "用户确认的人工审核（未提供审核者姓名）",
+      "human_reviewed": true,
+      "reviewed_at": "2026-10-10T09:48:32.207991+08:00"
+    },
+    "base-17": {
+      "sha256": "9898bf66d0f638ac2248ebef018f61c9de02ef31c5c11ccf852230be890f5899",
+      "reviewer": "用户确认的人工审核（未提供审核者姓名）",
+      "human_reviewed": true,
+      "reviewed_at": "2026-10-10T09:48:32.207991+08:00"
+    },
+    "base-18": {
+      "sha256": "7100229f9b886fd292e0f1ade60b4ce3eae4003af09ebdd9d6492da4e9dabcce",
+      "reviewer": "用户确认的人工审核（未提供审核者姓名）",
+      "human_reviewed": true,
+      "reviewed_at": "2026-10-10T09:48:32.207991+08:00"
+    },
+    "base-19": {
+      "sha256": "3affd704aca2098566cd22a1e2060dfe735b7f30ec4678d15d1629463e3b226c",
+      "reviewer": "用户确认的人工审核（未提供审核者姓名）",
+      "human_reviewed": true,
+      "reviewed_at": "2026-10-10T09:48:32.207991+08:00"
+    },
+    "base-20": {
+      "sha256": "2ea92c75c8bdacbe67d099b8a61f62fd4b6ecbaf5abbc42a00e38eedfc397c8a",
+      "reviewer": "用户确认的人工审核（未提供审核者姓名）",
+      "human_reviewed": true,
+      "reviewed_at": "2026-10-10T09:48:32.207991+08:00"
+    }
+  },
+  "lessons": {
+    "reading": {
+      "sha256": "eb599384d9e0835796e76a4db69ecb7e7eea0b19d5740979fdd50ca21d849a24",
+      "reviewer": "用户确认的人工审核（未提供审核者姓名）",
+      "human_reviewed": true,
+      "reviewed_at": "2026-10-10T09:48:32.207991+08:00"
+    },
+    "growth": {
+      "sha256": "a77365bd734c8e6fdfb3b1f6dde758ffb9f1d48e89aa737ea14a05adf7fff983",
+      "reviewer": "用户确认的人工审核（未提供审核者姓名）",
+      "human_reviewed": true,
+      "reviewed_at": "2026-10-10T09:48:32.207991+08:00"
+    },
+    "base": {
+      "sha256": "4cce67cf126f62a5f29f56a85b57c2e334bcb46e68c6b7bba1d67037b82cabf7",
+      "reviewer": "用户确认的人工审核（未提供审核者姓名）",
+      "human_reviewed": true,
+      "reviewed_at": "2026-10-10T09:48:32.207991+08:00"
+    }
+  }
+}

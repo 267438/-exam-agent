@@ -150,10 +150,10 @@ public final class Points {
 
 关于 static，哪项正确？
 
-A. 静态方法可以通过 `this` 访问实例字段  
-B. 静态内部类不持有外部类实例引用  
-C. 静态变量在所有 JVM 实现里都存放在元空间  
-D. 静态块每创建一个实例就执行一次
+A. 静态方法可以通过 `this` 直接访问当前对象的实例字段  
+B. 静态变量在所有 JVM 实现里都一定存放在元空间中  
+C. 静态内部类不持有外部类实例的引用（无 `this$0`）  
+D. 静态块每创建一个实例就执行一次，用来做对象初始化
 
 ---
 
@@ -161,10 +161,10 @@ D. 静态块每创建一个实例就执行一次
 
 `final List<String> names = new ArrayList<>();` 之后：
 
-A. `names.add("a")` 编译失败  
-B. `names = new ArrayList<>()` 编译失败，`names.add("a")` 合法  
-C. 列表内容与引用都不能变  
-D. final 只对 primitive 有效，这行本身非法
+A. 重新赋值 `names` 会编译失败，但 `add` 合法  
+B. `names.add("a")` 编译失败  
+C. 列表内容与引用都不能修改，`add` 也会报错  
+D. `final` 只对 primitive 有效，这行本身非法
 
 ---
 

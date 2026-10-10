@@ -36,7 +36,7 @@
 
   /* 背景三层：页面 / 卡片 / 轻量底（另有 hover 态底色） */
   --color-page: #ffffff;
-  --color-surface: #ffffff;
+  --color-surface: #fffdfa;
   --color-subtle: #f9fafb; /* gray-50 */
   --color-hover: #f3f4f6; /* gray-100 */
 
@@ -109,19 +109,19 @@ body {
 }
 
 .band-tall {
-  height: 312px;
+  min-height: 170px;
 }
 
 html[data-bg="plain"] .band-tall {
-  height: 220px;
+  min-height: 156px;
 }
 
 .home-pull {
-  margin-top: -104px;
+  padding-top: 24px;
 }
 
 html[data-bg="plain"] .home-pull {
-  margin-top: -64px;
+  padding-top: 24px;
 }
 
 /* 登录 / 注册：整幅背景，卡片自己盖一层半透白 */
@@ -211,22 +211,19 @@ html[data-bg="plain"] .home-pull {
 
 @media (max-width: 640px) {
   .band-tall {
-    height: auto;
-    min-height: 220px;
-    padding-bottom: 4.5rem;
+    min-height: 156px;
   }
 
   html[data-bg="plain"] .band-tall {
-    height: auto;
-    min-height: 168px;
+    min-height: 144px;
   }
 
   .home-pull {
-    margin-top: -72px;
+    padding-top: 20px;
   }
 
   html[data-bg="plain"] .home-pull {
-    margin-top: -48px;
+    padding-top: 20px;
   }
 
   .day-tile {
@@ -244,6 +241,68 @@ html[data-bg="plain"] .home-pull {
   .day-tiles.is-hero .day-tile.is-now {
     animation: none;
   }
+}
+
+/* 学习工作台：卷首行动版与阅读页，共用既有语义 token。 */
+.course-progress {
+  height: 5px;
+  margin: 10px 0;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--paper-deep);
+}
+.course-progress > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-primary);
+}
+.day-cover {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-self: stretch;
+  min-height: 170px;
+  width: 90px;
+  padding: 18px 12px;
+  border-left: 4px solid var(--color-primary);
+  border-radius: 3px 10px 10px 3px;
+  background: var(--color-primary-subtle);
+  color: var(--color-primary);
+}
+.day-cover strong { font: 400 54px/1 Georgia, serif; }
+.study-tabs { margin-bottom: 24px; border-bottom: 1px solid var(--color-line); }
+.study-tabs > div { flex-wrap: wrap; }
+.study-tab {
+  padding: 12px 0;
+  border-bottom: 2px solid transparent;
+  color: var(--color-secondary);
+  font-size: 14px;
+  white-space: nowrap;
+}
+.study-tab[aria-selected="true"] { border-color: var(--color-primary); color: var(--color-primary); font-weight: 600; }
+.reader-panel { border: 0; border-radius: 0; padding: 0; background: transparent; }
+.reader-panel > div:first-child:has(h2) > h2 { font-size: 20px; }
+.reader-section { border-bottom: 1px solid var(--color-line); }
+.course-menu { position: relative; }
+.course-menu > summary { list-style: none; cursor: pointer; padding: 2px 8px; color: var(--color-muted); font-size: 20px; }
+.course-menu > summary::-webkit-details-marker { display: none; }
+.course-menu[open] > div {
+  position: absolute;
+  z-index: 10;
+  top: 100%;
+  right: 0;
+  min-width: 130px;
+  padding: 6px;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  background: var(--color-surface);
+  box-shadow: 0 4px 12px rgb(30 39 51 / 10%);
+}
+@media (max-width: 640px) {
+  .day-cover { width: 64px; padding: 16px 8px; }
+  .day-cover strong { font-size: 40px; }
+  .study-tab { font-size: 13px; }
 }
 
 /* 登录页书桌小物。静止角度在外层，晃动在内层：

@@ -72,12 +72,38 @@ try {
     assert.deepEqual(overflow, [], `${label}: horizontal overflow ${JSON.stringify(overflow)}`);
   };
   if (screenshots) await fs.mkdir(screenshots, { recursive: true });
+  await open("/", "article[aria-label='今天这一讲']");
+  assert.equal(await page.locator("html").getAttribute("data-bg"), "mist", "Fresh browser uses mist theme");
+  await page.getByRole("button", { name: "背景", exact: true }).click();
+  await page.getByRole("button", { name: "水墨山水", exact: true }).click();
+  await page.reload();
+  await page.locator("article[aria-label='今天这一讲']").waitFor();
+  assert.equal(await page.locator("html").getAttribute("data-bg"), "ink", "Existing background choice survives reload");
+  await page.getByRole("button", { name: "背景", exact: true }).click();
+  await page.getByRole("button", { name: "纯纸面", exact: true }).click();
+  assert.equal(await page.locator("html").getAttribute("data-bg"), "plain");
+  await page.getByRole("button", { name: "雾青山水", exact: true }).click();
+  await page.reload();
+  await page.locator("article[aria-label='今天这一讲']").waitFor();
+  assert.equal(await page.locator("html").getAttribute("data-bg"), "mist", "New background choice survives reload");
   for (const width of [1440, 1024, 736, 390, 320]) {
     await page.setViewportSize({ width, height: width >= 1024 ? 1000 : 844 });
     for (const [route, selector, name] of [["/", "article[aria-label='今天这一讲']", "home"], ["/courses", ".course-menu", "courses"], ["/public-courses/agent-learning", "#public-lesson .reader-section", "public-reader"], ["/courses/1", ".reader-panel [title='剩余阅读时长']", "custom-reader"], ["/exam", ".study-tabs", "exam"]]) {
       await open(route, selector);
       await fits(`${name} ${width}`);
-      if (screenshots && [1440, 390].includes(width)) await page.screenshot({ path: path.join(screenshots, `${name}-${width}.png`), fullPage: true });
+      if (screenshots && [1440, 390].includes(width)) {
+        await page.locator("img:visible").evaluateAll(images => Promise.all(images.map(image => {
+          if (image.complete) {
+            if (!image.naturalWidth) throw new Error(`Image failed: ${image.currentSrc}`);
+            return;
+          }
+          return new Promise((resolve, reject) => {
+            image.addEventListener("load", resolve, { once: true });
+            image.addEventListener("error", () => reject(new Error(`Image failed: ${image.currentSrc}`)), { once: true });
+          });
+        })));
+        await page.screenshot({ path: path.join(screenshots, `${name}-${width}.png`), fullPage: true });
+      }
     }
   }
   await page.setViewportSize({ width: 1440, height: 1000 });
@@ -198,5 +224,5 @@ try {
   assert.deepEqual(writes, [], "Browsing and cancelling must not write or generate");
   assert.deepEqual(unexpected, [], "All API calls must stay inside fixtures");
   assert.deepEqual(errors, [], "No client runtime errors");
-  console.log("PASS: 5 pages × 5 widths; two sidebars drag right/up, bounds, reload persistence, keyboard/reset, coach input retention; filters, cancel, reading pause, answer retention, tabs/drawers and empty states; no API writes or client errors.");
+  console.log("PASS: mist default, legacy/new background persistence and loaded artwork; 5 pages × 5 widths; sidebar resizing, keyboard/reset and input retention; filters, reading pause, answer retention, tabs/drawers and empty states; no API writes or client errors.");
 } finally { await browser.close(); }

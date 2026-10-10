@@ -68,7 +68,7 @@ function NavLinks({
               active
                 ? stacked
                   ? "bg-primary-subtle font-medium text-primary"
-                  : "font-semibold text-ink after:absolute after:inset-x-3 after:-bottom-px after:h-0.5 after:bg-primary"
+                  : "font-semibold text-primary after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:bg-primary"
                 : "text-secondary hover:bg-hover hover:text-ink",
             )}
           >
@@ -105,19 +105,19 @@ export default function TopNav() {
   const visibleNav = NAV_ITEMS.filter((item) => !item.adminOnly || me?.is_platform_admin);
 
   return (
-    <header className="sticky top-0 z-30 h-14 shrink-0 border-b border-line bg-[color-mix(in_srgb,var(--paper)_86%,transparent)] backdrop-blur-md">
-      <div className="relative flex h-full items-center gap-2 px-4 sm:gap-4 sm:px-6">
-        <Link href="/" className="flex shrink-0 items-center gap-2 text-[15px] font-semibold text-ink">
+    <header className="app-topnav sticky top-0 z-30 h-16 shrink-0 border-b border-line bg-[color-mix(in_srgb,var(--paper)_94%,transparent)] backdrop-blur-md">
+      <div className="relative mx-auto flex h-full max-w-[1440px] items-center gap-2 px-3 sm:gap-4 sm:px-6">
+        <Link href="/" className="flex shrink-0 items-center gap-2 text-sm font-semibold text-ink sm:text-[15px] lg:text-lg">
           <span
             aria-hidden="true"
-            className="font-kai grid h-[26px] w-[26px] place-items-center rounded-[5px] bg-seal text-[17px] leading-none text-white"
+            className="font-kai grid h-8 w-8 place-items-center rounded-[4px] border-[1.5px] border-primary text-[25px] leading-none text-primary"
           >
             学
           </span>
-          学习小助手
+          <span className="font-kai">学习小助手</span>
         </Link>
 
-        <nav className="hidden h-full min-w-0 flex-1 items-center gap-1 overflow-x-auto md:flex">
+        <nav className="hidden h-full min-w-0 flex-1 items-center justify-center gap-0.5 overflow-x-auto lg:flex">
           <NavLinks items={visibleNav} pathname={pathname} />
         </nav>
 
@@ -125,7 +125,7 @@ export default function TopNav() {
           <BackgroundMenu />
           {me && (
             <span
-              className="hidden max-w-[14rem] truncate text-xs text-muted sm:inline"
+              className="hidden max-w-[12rem] truncate text-xs text-muted xl:inline"
               title={`当前登录：${me.id}；${formatQuotaLine(me)}`}
             >
               {me.id}
@@ -135,7 +135,7 @@ export default function TopNav() {
           <Button
             variant="ghost"
             size="sm"
-            className="md:hidden"
+            className="lg:hidden"
             aria-label={menuOpen ? "收起菜单" : "打开菜单"}
             aria-expanded={menuOpen}
             onClick={() => setMenuOpen((open) => !open)}
@@ -149,7 +149,7 @@ export default function TopNav() {
       </div>
 
       {menuOpen && (
-        <div className="absolute inset-x-0 top-14 z-40 border-b border-line bg-white/95 p-3 shadow-sm md:hidden">
+        <div className="absolute inset-x-0 top-16 z-40 border-b border-line bg-surface p-3 shadow-sm lg:hidden">
           <nav className="flex flex-col gap-1">
             <NavLinks
               items={visibleNav}

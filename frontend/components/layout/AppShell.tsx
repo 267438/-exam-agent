@@ -55,7 +55,8 @@ function ShellFrame({ children }: { children: React.ReactNode }) {
       {band && <PageBandView band={band} />}
       <main
         className={cn(
-          "relative z-[1] mx-auto w-full max-w-[1120px] flex-1 px-4 pb-16 sm:px-8",
+          "relative z-[1] mx-auto w-full flex-1 px-4 pb-12 sm:px-8",
+          pathname === "/" ? "max-w-[1280px]" : "max-w-[1120px]",
           band?.tall ? "home-pull" : "pt-8",
         )}
       >

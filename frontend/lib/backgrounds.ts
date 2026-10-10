@@ -19,7 +19,7 @@ const IDB_KEY = "custom";
 /** 自选图片上限。更大的文件会拖慢 IndexedDB，也没有卷首需要的清晰度。 */
 export const BG_MAX_BYTES = 8 * 1024 * 1024;
 
-export type BgKey = "ink" | "grid" | "books" | "plain" | "custom";
+export type BgKey = "mist" | "ink" | "grid" | "books" | "plain" | "custom";
 
 export type BgPreset = {
   name: string;
@@ -31,6 +31,14 @@ export type BgPreset = {
 };
 
 export const BG_PRESETS: Record<Exclude<BgKey, "custom">, BgPreset> = {
+  mist: {
+    name: "雾青山水",
+    url: "/app-bg-mist.webp",
+    pos: "50% 55%",
+    paper: "#F5F4EC",
+    deep: "#E5E9DF",
+    wash: "rgba(245, 244, 236, 0.94)",
+  },
   ink: {
     name: "水墨山水",
     url: "/app-bg-v4.jpg",
@@ -98,10 +106,10 @@ export function subscribeBackground(onChange: () => void): () => void {
 
 export function backgroundKey(): BgKey {
   const key = document.documentElement.dataset.bg;
-  if (key === "grid" || key === "books" || key === "plain" || key === "custom" || key === "ink") {
+  if (key === "mist" || key === "grid" || key === "books" || key === "plain" || key === "custom" || key === "ink") {
     return key;
   }
-  return "ink";
+  return "mist";
 }
 
 export function applyPreset(key: Exclude<BgKey, "custom">): void {
@@ -206,7 +214,7 @@ async function idbGet(): Promise<Blob | null> {
 
 /**
  * 把自选图画上，并尽量存进本机。
- * 返回 session 表示这次能看，刷新后会回到水墨山水。
+ * 返回 session 表示这次能看，刷新后会回到雾青山水。
  */
 export async function applyCustomFile(file: File): Promise<"saved" | "session"> {
   const paint = await paintFromFile(file);
@@ -246,12 +254,12 @@ export async function hydrateCustomBackground(): Promise<void> {
   try {
     const blob = await idbGet();
     if (!blob || !meta) {
-      applyPreset("ink");
+      applyPreset("mist");
       return;
     }
     paintBackground("custom", { ...meta, url: URL.createObjectURL(blob) });
   } catch {
-    applyPreset("ink");
+    applyPreset("mist");
   }
 }
 
@@ -271,5 +279,5 @@ export function backgroundBootScript(): string {
       ]),
     ),
   );
-  return `(function(){var presets=${presets};var key="ink";try{key=localStorage.getItem(${JSON.stringify(BG_STORAGE_KEY)})||"ink";}catch(e){}var picked=presets[key];if(key==="custom"){try{picked=JSON.parse(localStorage.getItem(${JSON.stringify(BG_META_KEY)})||"");}catch(e){picked=null;}if(picked)picked.url="";}if(!picked||!picked.paper){picked=presets.ink;key="ink";}var root=document.documentElement;root.style.setProperty("--bg-url",picked.url?'url("'+picked.url+'")':"none");root.style.setProperty("--bg-pos",picked.pos||"50% 40%");root.style.setProperty("--paper",picked.paper);root.style.setProperty("--paper-deep",picked.deep);root.style.setProperty("--wash",picked.wash);root.dataset.bg=key;})();`;
+  return `(function(){var presets=${presets};var key="mist";try{key=localStorage.getItem(${JSON.stringify(BG_STORAGE_KEY)})||"mist";}catch(e){}var picked=presets[key];if(key==="custom"){try{picked=JSON.parse(localStorage.getItem(${JSON.stringify(BG_META_KEY)})||"");}catch(e){picked=null;}if(picked)picked.url="";}if(!picked||!picked.paper){picked=presets.mist;key="mist";}var root=document.documentElement;root.style.setProperty("--bg-url",picked.url?'url("'+picked.url+'")':"none");root.style.setProperty("--bg-pos",picked.pos||"50% 40%");root.style.setProperty("--paper",picked.paper);root.style.setProperty("--paper-deep",picked.deep);root.style.setProperty("--wash",picked.wash);root.dataset.bg=key;})();`;
 }

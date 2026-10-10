@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * 顶栏「背景」：四张内置图 + 一张本机图片。
+ * 顶栏「背景」：五种内置背景 + 一张本机图片。
  * 只改变这台浏览器的显示，不写账号、不请求后端。
  */
 
@@ -16,11 +16,11 @@ import {
 } from "@/lib/backgrounds";
 import { cn } from "@/components/ui/cn";
 
-const PRESET_KEYS = ["ink", "grid", "books", "plain"] as const;
+const PRESET_KEYS = ["mist", "ink", "grid", "books", "plain"] as const;
 
 export default function BackgroundMenu() {
   const [open, setOpen] = useState(false);
-  const key = useSyncExternalStore(subscribeBackground, backgroundKey, () => "ink" as const);
+  const key = useSyncExternalStore(subscribeBackground, backgroundKey, () => "mist" as const);
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -53,7 +53,7 @@ export default function BackgroundMenu() {
     setNote(null);
     try {
       const saved = await applyCustomFile(file);
-      setNote(saved === "saved" ? "已保存在这台浏览器。" : "这次能看，刷新后会回到水墨山水。");
+      setNote(saved === "saved" ? "已保存在这台浏览器。" : "这次能看，刷新后会回到雾青山水。");
     } catch (err) {
       setNote(err instanceof Error ? err.message : "这张图片用不了");
     } finally {

@@ -14,7 +14,7 @@ export type PageBandContent = {
   eyebrow?: string;
   title: string;
   subtitle?: string;
-  /** 首页卷首更高，正文上移盖住图的下沿 */
+  /** 首页短卷首，带更明显的标题与底部日期。 */
   tall?: boolean;
 };
 
@@ -22,7 +22,7 @@ const KNOWN: Record<string, PageBandContent> = {
   "/exam": { title: "考公专项", subtitle: "河南省考 · 资料分析专项（试用）" },
   "/": {
     title: "今日功课",
-    subtitle: "正在汇总今天的功课…",
+    subtitle: "从上次停下的地方，接着学。",
     tall: true,
   },
   "/courses": {
@@ -113,18 +113,19 @@ export function useRegisterBand(next: PageBandContent | null): void {
 export function PageBandView({ band }: { band: PageBandContent }) {
   return (
     <section className={band.tall ? "bg-scene band-tall" : "bg-scene min-h-[140px]"} aria-label={band.title}>
-      <div className="relative z-[1] mx-auto w-full max-w-[1120px] px-4 pt-7 pb-6 sm:px-8 sm:pt-9">
-        {band.eyebrow && <p className="text-[13px] text-secondary">{band.eyebrow}</p>}
+      <div className={`relative z-[1] mx-auto w-full px-4 pt-7 pb-6 sm:px-8 sm:pt-9 ${band.tall ? "max-w-[1280px]" : "max-w-[1120px]"}`}>
+        {band.eyebrow && !band.tall && <p className="text-[13px] text-secondary">{band.eyebrow}</p>}
         <h1
           className={
             band.tall
-              ? "font-kai text-[30px] leading-tight font-normal tracking-wide text-ink sm:text-[38px]"
+              ? "font-kai text-[36px] leading-tight font-normal tracking-wide text-ink sm:text-[48px]"
               : "font-kai text-[28px] leading-tight font-normal tracking-wide text-ink sm:text-[32px]"
           }
         >
           {band.title}
         </h1>
         {band.subtitle && <p className="mt-1.5 max-w-3xl text-sm text-secondary">{band.subtitle}</p>}
+        {band.eyebrow && band.tall && <p className="mt-2 text-xs tracking-wide text-muted">{band.eyebrow}</p>}
       </div>
     </section>
   );

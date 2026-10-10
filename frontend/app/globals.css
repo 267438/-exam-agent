@@ -6,9 +6,9 @@
  *
  * 约定：
  * - 组件代码中**不再出现裸色号**（text-gray-500 等），一律使用下列语义类；
- * - 黛蓝（primary）只给主 CTA 与选中态；绿/红/琥珀只给判分与状态反馈；
+ * - 青绿（primary）只给主 CTA 与选中态；绿/红/琥珀只给判分与状态反馈；
  *   提示类横幅一律中性灰（neutral）。
- * - ★ `--color-primary`（蓝）与 `--color-ink`（正文主字色 gray-900）必须分开：
+ * - ★ `--color-primary` 与 `--color-ink`（正文主字色）必须分开：
  *   Tailwind v4 中 `text-primary` 只能解析到 `--color-primary`，
  *   正文主字色因此命名为 `text-ink`（详见该文档第四节与 CHG-032 记录）。
  * ========================================================================== */
@@ -21,28 +21,29 @@
   --font-mono: ui-monospace, "Cascadia Code", "SFMono-Regular", Consolas, Menlo,
     monospace;
 
-  /* 主色：黛蓝。四张背景图共有的冷调墨色，只给主按钮、选中和进度。
-     印章红只出现在 Logo，不进这套主色。 */
-  --color-primary: #2f5d8a;
-  --color-primary-hover: #244a70;
-  --color-primary-subtle: #e7eef6;
-  --color-primary-border: #c5d6e8;
+  /* 雾青纸面主题：主行动、选中与进度共用青绿，反馈色保持独立。 */
+  --color-primary: #2b7472;
+  --color-primary-hover: #225c5a;
+  --color-primary-subtle: #e5efeb;
+  --color-primary-border: #b9ceca;
   --color-seal: #b23a2b;
 
   /* 文字层级。最淡一档仍要在白底上达到约 5:1。 */
-  --color-ink: #1e2733;
-  --color-secondary: #465163;
-  --color-muted: #5f6776;
+  --color-ink: #293f3b;
+  --color-secondary: #4c605b;
+  --color-muted: #596d66;
 
   /* 背景三层：页面 / 卡片 / 轻量底（另有 hover 态底色） */
-  --color-page: #ffffff;
+  --color-page: #f5f4ec;
   --color-surface: #fffdfa;
-  --color-subtle: #f9fafb; /* gray-50 */
-  --color-hover: #f3f4f6; /* gray-100 */
+  --color-subtle: #f2f4ef;
+  --color-hover: #eaf0eb;
 
   /* 描边 */
-  --color-line: #e5e7eb; /* gray-200，常规分隔 */
-  --color-line-strong: #d1d5db; /* gray-300，输入框边框 */
+  --color-line: #dce2d9;
+  --color-line-strong: #b5c7c0;
+  --color-tape: #ded8bc;
+  --color-book-sand: #b59d73;
 
   /* 语义反馈：仅用于判分与状态，不做装饰 */
   --color-success: #16a34a; /* green-600 */
@@ -61,7 +62,7 @@
   --color-danger-border: #fecaca; /* red-200 */
 
   /* /showcase 大屏（docs/specs/2026-09-23-showcase-design.md §4.1）。
-     沿用背景图的灰蓝纸面；蓝复用 primary，书页金只在「揭晓讲解」那条竖线出现一次。 */
+     沿用背景图的灰蓝纸面；强调色复用 primary，书页金只在「揭晓讲解」那条竖线出现一次。 */
   --color-showcase-paper: #f4f7fb;
   --color-showcase-ink: #1c2736;
   --color-showcase-slate: #5b6b80;
@@ -72,13 +73,13 @@
 /* 本期为纯浅色：原先的 `prefers-color-scheme: dark` 只改背景不改组件，
  * 系统暗色用户会看到黑底混浅色组件。删除该媒体查询，从机制上消除这个陷阱；
  * 将来做暗色模式时再系统化补齐双套 token。 */
-/* 背景 5 值。默认是水墨山水，首屏脚本会按本机选择盖掉。 */
+/* 默认雾青山水；首屏脚本仍尊重本机已有的背景选择。 */
 :root {
-  --bg-url: url("/app-bg-v4.jpg");
-  --bg-pos: 50% 32%;
-  --paper: #eeeae2;
-  --paper-deep: #e2dcd0;
-  --wash: rgba(240, 236, 228, 0.92);
+  --bg-url: url("/app-bg-mist.webp");
+  --bg-pos: 50% 55%;
+  --paper: #f5f4ec;
+  --paper-deep: #e5e9df;
+  --wash: rgba(245, 244, 236, 0.94);
 }
 
 body {
@@ -243,6 +244,154 @@ html[data-bg="plain"] .home-pull {
   }
 }
 
+/* 首页雾青纸面：插画只在卷首和封面，操作区保持稳定的浅底。 */
+.home-paper {
+  position: relative;
+  border: 1px solid var(--color-primary-border);
+  border-radius: 12px;
+  background: var(--color-surface);
+}
+.home-lesson {
+  padding: 28px;
+}
+.home-lesson::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: 18px;
+  width: 17px;
+  height: 30px;
+  background: var(--color-primary);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 76%, 0 100%);
+}
+.home-primary-action {
+  width: fit-content;
+  min-width: 190px;
+  max-width: 100%;
+  padding: 11px 24px;
+  font-size: 15px;
+}
+.home-study-cover {
+  position: relative;
+  flex: 0 0 180px;
+  margin: 4px 0;
+  padding: 9px 9px 0;
+  border: 1px solid var(--color-line);
+  border-radius: 4px;
+  background: var(--color-page);
+  box-shadow: 0 4px 9px rgb(41 63 59 / 7%);
+  transform: rotate(1deg);
+}
+.home-study-cover::before {
+  content: "";
+  position: absolute;
+  z-index: 2;
+  right: 18px;
+  top: -9px;
+  width: 50px;
+  height: 18px;
+  background: color-mix(in srgb, var(--color-tape) 85%, transparent);
+  transform: rotate(11deg);
+}
+.home-study-cover-art {
+  position: relative;
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+}
+.home-study-cover-art img {
+  object-fit: cover;
+}
+.home-cover-bookmark {
+  position: absolute;
+  right: 9px;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 12px 6px 18px;
+  background: var(--color-page);
+  color: var(--color-ink);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 94%, 0 100%);
+}
+.home-cover-bookmark > span { font: 11px/1.4 Georgia, serif; letter-spacing: 1px; }
+.home-cover-bookmark strong { font: 400 36px/1.1 Georgia, var(--font-kai); }
+.home-study-cover figcaption { padding: 10px 0; text-align: center; color: var(--color-secondary); font: 13px/1.4 var(--font-kai); letter-spacing: 2px; }
+.home-learning-route summary { list-style: none; }
+.home-learning-route summary::-webkit-details-marker { display: none; }
+.home-learning-route summary::after { content: " ›"; }
+.home-learning-route[open] summary::after { content: " ⌄"; }
+.home-review {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 24px;
+  isolation: isolate;
+}
+.home-review::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: auto 0 0;
+  height: 95px;
+  border-radius: 0 0 12px 12px;
+  opacity: 0.12;
+  background: var(--bg-url) right bottom / cover no-repeat;
+  pointer-events: none;
+}
+.home-review-row { min-height: 93px; padding: 18px 0; }
+.home-review-count { text-align: center; font: 400 44px/1 Georgia, serif; font-variant-numeric: tabular-nums; }
+.home-review-empty { padding: 40px 0; }
+.home-other-learning { padding: 0 8px; }
+.home-book-icon {
+  position: relative;
+  flex-shrink: 0;
+  width: 20px;
+  height: 27px;
+  border: 1px solid var(--color-primary-border);
+  border-radius: 2px 4px 4px 2px;
+  background: color-mix(in srgb, var(--color-primary) 72%, var(--color-surface));
+  box-shadow: inset 3px 0 0 rgb(255 255 255 / 15%);
+}
+.home-book-icon::after {
+  content: "";
+  position: absolute;
+  inset: auto 2px 2px 3px;
+  height: 2px;
+  background: var(--color-page);
+}
+.home-book-icon.is-custom { background: var(--color-book-sand); border-color: var(--color-tape); }
+.home-exam { overflow: hidden; }
+.home-exam::before {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 40%;
+  height: 100%;
+  opacity: 0.1;
+  background: var(--bg-url) right center / cover no-repeat;
+  pointer-events: none;
+}
+.home-exam > * { position: relative; }
+.home-exam-icon { display: grid; flex-shrink: 0; width: 48px; height: 48px; place-items: center; border-radius: 7px; background: var(--color-primary-subtle); color: var(--color-primary); }
+.home-discover { padding-top: 2px; }
+@media (min-width: 1024px) {
+  .home-review { min-height: 100%; }
+}
+@media (min-width: 640px) and (max-width: 1199px) {
+  .home-study-cover { flex-basis: 145px; }
+}
+@media (max-width: 639px) {
+  .home-lesson { padding: 26px 20px 20px; }
+  .home-study-cover { display: none; }
+  .home-review { padding: 20px; }
+  .home-review-row { min-height: 82px; }
+  .home-review-count { font-size: 38px; }
+  .home-course-row > :last-child { margin-left: 32px; }
+  .home-other-learning { padding: 0 4px; }
+  .home-exam-icon { width: 36px; height: 44px; }
+}
+
 /* 学习工作台：卷首行动版与阅读页，共用既有语义 token。 */
 .course-progress {
   height: 5px;
@@ -257,20 +406,6 @@ html[data-bg="plain"] .home-pull {
   border-radius: inherit;
   background: var(--color-primary);
 }
-.day-cover {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  align-self: stretch;
-  min-height: 170px;
-  width: 90px;
-  padding: 18px 12px;
-  border-left: 4px solid var(--color-primary);
-  border-radius: 3px 10px 10px 3px;
-  background: var(--color-primary-subtle);
-  color: var(--color-primary);
-}
-.day-cover strong { font: 400 54px/1 Georgia, serif; }
 .study-tabs { margin-bottom: 24px; border-bottom: 1px solid var(--color-line); }
 .study-tabs > div { flex-wrap: wrap; }
 .study-tab {
@@ -300,8 +435,6 @@ html[data-bg="plain"] .home-pull {
   box-shadow: 0 4px 12px rgb(30 39 51 / 10%);
 }
 @media (max-width: 640px) {
-  .day-cover { width: 64px; padding: 16px 8px; }
-  .day-cover strong { font-size: 40px; }
   .study-tab { font-size: 13px; }
 }
 

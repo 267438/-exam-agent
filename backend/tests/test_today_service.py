@@ -22,7 +22,6 @@ from __future__ import annotations
 
 import os
 import sys
-import tempfile
 
 BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, BACKEND_DIR)
@@ -34,15 +33,11 @@ except (AttributeError, ValueError):
     pass
 
 # ---- 必须在 import app.* 之前把 DATABASE_URL 指向临时空库 ----
-_TMP = tempfile.mkdtemp(prefix="today_service_test_")
-_DB = os.path.join(_TMP, "t.db")
-os.environ["DATABASE_URL"] = "sqlite:///" + _DB.replace("\\", "/")
-os.environ["APP_ENV"] = "production"
-os.environ.setdefault("AUTH_SECRET_KEY", "today-test-secret")
+from tests.business_fixture import configure_database, prepare_database, reset_database
+configure_database()
 
-from datetime import date, datetime, timedelta  # noqa: E402
+from datetime import date, datetime, timedelta
 
-import app.models  # noqa: E402,F401  导入所有模型以确保建表
 from app.core.database import Base, SessionLocal, engine  # noqa: E402
 from app.models.ai_learning import (  # noqa: E402
     PUBLIC_OWNER,
@@ -88,8 +83,8 @@ def check(name: str, condition: bool, detail: object = "") -> None:
 
 def reset_db() -> None:
     """清空并重建全部表，让每个场景从确定状态出发。"""
-    Base.metadata.drop_all(bind=engine)
-    Base.metadata.create_all(bind=engine)
+    reset_database(engine)
+    prepare_database(engine)
 
 
 def make_user(db, uid: str) -> User:
@@ -731,7 +726,7 @@ def main() -> int:
     """跑全部场景。"""
     print("=" * 72)
     print("今日待办聚合服务回归测试（CHG-037）— 运行在临时空库")
-    print(f"临时库：{_DB}")
+    print("UUID 隔离 PostgreSQL 测试库（合成数据）")
     print("=" * 72)
 
     db = SessionLocal()
@@ -753,6 +748,10 @@ def main() -> int:
             case_wrong_due,
             case_recall_due,
         ):
+            # End the previous case's read transaction before the fixture admin
+            # truncates tables. PostgreSQL keeps read locks until transaction end.
+            db.rollback()
+            db.expire_all()
             print(f"\n--- {case.__name__}: {case.__doc__ or ''} ---")
             case(db)
     finally:

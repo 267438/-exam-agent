@@ -9,7 +9,7 @@
    底层生成抛异常时 wrapper 只记日志、绝不抛出。
 3. 自定义课程：2/3 通过且解锁下一天 → 调度预生成下一讲；未通过 → 不调度。
 
-在**数据库副本**上运行，绝不触碰 backend/exam_agent.db 真实数据。
+在**UUID 隔离 PostgreSQL 测试库**上运行，绝不触碰 backend/exam_agent.db 真实数据。
 LLM 全部打桩，无需 API Key。
 
 运行：
@@ -20,9 +20,7 @@ from __future__ import annotations
 
 import json
 import os
-import shutil
 import sys
-import tempfile
 
 BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, BACKEND_DIR)
@@ -32,23 +30,14 @@ try:
 except (AttributeError, ValueError):
     pass
 
-SRC_DB = os.path.join(BACKEND_DIR, "exam_agent.db")
-if not os.path.exists(SRC_DB):
-    print(f"SKIP: 找不到源数据库 {SRC_DB}（需先执行 python -m scripts.ingest_ai_learning）")
-    sys.exit(0)
+from tests.business_fixture import configure_database, prepare_database
+configure_database(public_days=4, learner=True)
 
-_TMP_DIR = tempfile.mkdtemp(prefix="exam_agent_pregen_")
-_TEST_DB = os.path.join(_TMP_DIR, "exam_agent.db")
-shutil.copy2(SRC_DB, _TEST_DB)
-os.environ["DATABASE_URL"] = "sqlite:///" + _TEST_DB.replace("\\", "/")
-os.environ["APP_ENV"] = "production"
-os.environ.setdefault("AUTH_SECRET_KEY", "pregen-on-pass-test-secret")
+from fastapi.testclient import TestClient
+import app.api.ai_learning as ai_api
+import app.api.custom_courses as cc_api
+import app.services.ai_learning_service as svc
 
-from fastapi.testclient import TestClient  # noqa: E402
-
-import app.api.ai_learning as ai_api  # noqa: E402
-import app.api.custom_courses as cc_api  # noqa: E402
-import app.services.ai_learning_service as svc  # noqa: E402
 from app.core.database import Base, SessionLocal, engine  # noqa: E402
 from app.core.database import align_public_course_schema  # noqa: E402
 
@@ -63,7 +52,9 @@ from app.services import llm_service as llm_module  # noqa: E402
 from app.services.pre_generation import pregen_next_day  # noqa: E402
 from app.services.security import hash_password  # noqa: E402
 
-Base.metadata.create_all(bind=engine)
+prepare_database(engine)
+from tests.sqlite_schema_fixture import align_test_schema
+align_test_schema(engine)
 
 failures: list[str] = []
 USER = "pregen_user"

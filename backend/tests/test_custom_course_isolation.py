@@ -23,7 +23,6 @@ from __future__ import annotations
 import inspect
 import os
 import sys
-import tempfile
 
 BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, BACKEND_DIR)
@@ -33,11 +32,8 @@ try:
 except (AttributeError, ValueError):
     pass
 
-_TMP = tempfile.mkdtemp(prefix="custom_course_iso_")
-_DB = os.path.join(_TMP, "t.db")
-os.environ["DATABASE_URL"] = "sqlite:///" + _DB.replace("\\", "/")
-os.environ["APP_ENV"] = "production"
-os.environ.setdefault("AUTH_SECRET_KEY", "custom-course-test-secret")
+from tests.business_fixture import configure_database, prepare_database
+configure_database()
 
 from app.core.database import Base, SessionLocal, engine  # noqa: E402
 import app.models  # noqa: E402,F401
@@ -83,7 +79,7 @@ def fake_complete_json(system_prompt, user_prompt, temperature=0.3, retries=1):
 
 
 def main() -> int:
-    Base.metadata.create_all(bind=engine)
+    prepare_database(engine)
     db = SessionLocal()
     try:
         for uid in (USER_A, USER_B):
@@ -166,17 +162,16 @@ def main() -> int:
         src = inspect.getsource(retriever_module)
         check("检索器源码不出现 AiLearningChunk", "AiLearningChunk" not in src)
 
-        # 8. 已确认课 regenerate / confirm → 409
+        # 8. 已确认课禁止重生成大纲；重复确认幂等
         try:
             custom_course_service.regenerate_outline(db, USER_A, ca.id)
             check("active 重生成大纲 409", False)
         except CustomCourseError as e:
             check("active 重生成大纲 409", e.status_code == 409, str(e.status_code))
-        try:
-            custom_course_service.confirm(db, USER_A, ca.id)
-            check("active 再确认 409", False)
-        except CustomCourseError as e:
-            check("active 再确认 409", e.status_code == 409, str(e.status_code))
+        confirmed_at = ca.confirmed_at
+        again = custom_course_service.confirm(db, USER_A, ca.id)
+        check("active 再确认幂等返回同课", again.id == ca.id and again.status == "active")
+        check("active 再确认不改首次确认时间", again.confirmed_at == confirmed_at)
 
         # 9. A 的 prepare_ask 不含 B 资料原文
         ctx = custom_course_service.prepare_ask(db, USER_A, ca.id, "Java 资料")

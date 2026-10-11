@@ -11,7 +11,7 @@ import logging
 from sqlalchemy import inspect, text
 from sqlalchemy.engine import Engine
 
-from app.core.database import Base
+from app.core.model_base import Base
 from app.models.ai_learning import DEFAULT_COURSE_SLUG, PUBLIC_OWNER
 
 logger = logging.getLogger(__name__)
@@ -94,6 +94,13 @@ def _rebuild_unique_table(
 
 def ensure_public_course_schema(engine: Engine) -> None:
     """幂等：补 course_slug、换唯一键、建目录/播种表、回填 agent-learning。"""
+    if engine.dialect.name == "postgresql":
+        from app.core.schema_version import validate_schema_version
+
+        validate_schema_version(engine)
+        return
+    if engine.dialect.name != "sqlite":
+        raise RuntimeError("public_course_schema only supports SQLite; PostgreSQL uses Alembic")
     Base.metadata.create_all(bind=engine)
 
     inspector = inspect(engine)

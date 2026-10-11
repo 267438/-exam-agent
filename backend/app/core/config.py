@@ -41,6 +41,10 @@ class Settings(BaseSettings):
 
     # 数据库配置
     database_url: str = os.getenv("DATABASE_URL", "sqlite:///./exam_agent.db")
+    db_pool_size: int = 5
+    db_max_overflow: int = 5
+    db_pool_timeout_seconds: int = 10
+    db_connect_timeout_seconds: int = 10
 
     # ==================== 认证配置（CHG-010） ====================
     # 令牌签名密钥。【必填】：缺失时 app/main.py 的 startup 会拒绝启动。
@@ -80,6 +84,11 @@ def validate_config(settings: Settings) -> list[str]:
     并不会让 FastAPI 启动失败——务必保持 startup 的调用不被删除。
     """
     missing = []
+    if settings.app_env == "production":
+        from sqlalchemy.engine import make_url
+
+        if make_url(settings.database_url).get_backend_name() != "postgresql":
+            missing.append("DATABASE_URL (production requires PostgreSQL)")
     if not settings.llm_api_key:
         missing.append("LLM_API_KEY")
     if not settings.auth_secret_key:

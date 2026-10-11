@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import os
 import sys
-import tempfile
 from datetime import datetime
 
 BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -25,11 +24,8 @@ try:
 except (AttributeError, ValueError):
     pass
 
-_TMP = tempfile.mkdtemp(prefix="orphan_gen_")
-_DB = os.path.join(_TMP, "t.db")
-os.environ["DATABASE_URL"] = "sqlite:///" + _DB.replace("\\", "/")
-os.environ["APP_ENV"] = "production"
-os.environ.setdefault("AUTH_SECRET_KEY", "orphan-gen-test-secret")
+from tests.business_fixture import configure_database, prepare_database
+configure_database()
 
 from app.core.database import Base, SessionLocal, engine  # noqa: E402
 import app.models  # noqa: E402,F401
@@ -67,7 +63,7 @@ def outline_payload() -> dict:
 
 
 def main() -> int:
-    Base.metadata.create_all(bind=engine)
+    prepare_database(engine)
     db = SessionLocal()
     try:
         db.add(User(id=USER, display_name=USER, password_hash=hash_password("Test12345")))
@@ -77,6 +73,7 @@ def main() -> int:
             user_id=USER,
             topic="首次生成",
             status="generating",
+            generation_version=3, execution_token="claimed",
             outline={},
             generating_started_at=started,
         )
@@ -84,6 +81,7 @@ def main() -> int:
             user_id=USER,
             topic="重生成大纲",
             status="generating",
+            generation_version=3, execution_token="claimed",
             outline=outline_payload(),
             generating_started_at=started,
         )
@@ -110,6 +108,7 @@ def main() -> int:
             user_id=USER,
             day=1,
             status="generating",
+            generation_version=3, execution_token="claimed",
             generating_started_at=started,
             lesson_markdown="",
         )
@@ -118,6 +117,7 @@ def main() -> int:
             user_id=USER,
             day=2,
             status="ready",
+            generation_version=3, execution_token="revision",
             lesson_markdown="旧正文",
             knowledge_points=["要点"],
         )
@@ -127,6 +127,7 @@ def main() -> int:
             user_id=USER,
             day=5,
             status=DAY_GENERATING,
+            generation_version=3, execution_token="claimed",
             topic="RAG",
             content_json={"knowledge": [{"title": "应被清空"}]},
             quiz=[{"question": "旧题"}],
@@ -137,7 +138,7 @@ def main() -> int:
 
         stats = fail_orphaned_generations(db)
         check("大纲孤儿条数", stats["outline"], 2)
-        check("讲义孤儿条数", stats["lesson"], 1)
+        check("讲义孤儿条数", stats["lesson"], 2)
         check("Day 孤儿条数", stats["day"], 1)
 
         db.expire_all()
@@ -157,6 +158,11 @@ def main() -> int:
         check("讲义 generating_started_at 清空", gen_l.generating_started_at, None)
         check("ready 讲义不动", ready_l.status, "ready")
         check("ready 讲义正文不动", ready_l.lesson_markdown, "旧正文")
+        check("ready 修订执行权已释放", ready_l.execution_token, None)
+        check("ready 修订旧结果失效", ready_l.generation_version, 4)
+        check("讲义失败执行权已释放", gen_l.execution_token, None)
+        check("大纲失败执行权已释放", first_row.execution_token, None)
+        check("大纲旧结果失效", first_row.generation_version, 4)
 
         day_row = (
             db.query(AiLearningGeneratedDay)

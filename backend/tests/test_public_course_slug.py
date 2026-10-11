@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import os
 import sys
-import tempfile
 
 BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, BACKEND_DIR)
@@ -18,13 +17,9 @@ try:
 except (AttributeError, ValueError):
     pass
 
-_TMP = tempfile.mkdtemp(prefix="public_course_slug_")
-_DB = os.path.join(_TMP, "t.db")
-os.environ["DATABASE_URL"] = "sqlite:///" + _DB.replace("\\", "/")
-os.environ["APP_ENV"] = "production"
-os.environ.setdefault("AUTH_SECRET_KEY", "public-course-test-secret")
+from tests.business_fixture import configure_database, prepare_database
+configure_database()
 
-import app.models  # noqa: E402,F401
 from app.core.database import Base, SessionLocal, engine  # noqa: E402
 from app.models.ai_learning import (  # noqa: E402
     PUBLIC_OWNER,
@@ -73,7 +68,7 @@ def test_java_heading() -> None:
 
 
 def test_dual_course_isolation() -> None:
-    Base.metadata.create_all(bind=engine)
+    prepare_database(engine)
     db = SessionLocal()
     try:
         db.add(

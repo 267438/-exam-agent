@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import logging
 
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.models.ai_learning_generated_day import (
@@ -21,13 +22,11 @@ from app.models.ai_learning_generated_day import (
     STATUS_GENERATING as DAY_GENERATING,
 )
 from app.models.custom_course import CustomCourse, CustomCourseLesson
-from app.repositories.ai_learning_repository import AiLearningRepository
 from app.services.custom_course_constants import (
     LESSON_FAILED,
     LESSON_GENERATING,
     STATUS_GENERATING,
 )
-from app.services.custom_course_service import custom_course_service
 
 logger = logging.getLogger(__name__)
 
@@ -39,37 +38,64 @@ def fail_orphaned_generations(db: Session) -> dict[str, int]:
     stats = {"outline": 0, "lesson": 0, "day": 0}
 
     courses = (
-        db.query(CustomCourse).filter(CustomCourse.status == STATUS_GENERATING).all()
+        db.query(CustomCourse).filter(or_(CustomCourse.status == STATUS_GENERATING,
+                                         CustomCourse.execution_token.isnot(None))).all()
     )
     for course in courses:
-        custom_course_service.mark_outline_failed(
-            db, course.user_id, course.id, ORPHAN_MESSAGE
-        )
+        course.generation_version += 1
+        course.execution_token = None
+        if course.status == STATUS_GENERATING:
+            course.status = "draft" if (course.outline or {}).get("days") else "failed"
+            course.error_message = ORPHAN_MESSAGE
+            course.generating_started_at = None
         stats["outline"] += 1
 
     lessons = (
         db.query(CustomCourseLesson)
-        .filter(CustomCourseLesson.status == LESSON_GENERATING)
+        .filter(or_(CustomCourseLesson.status == LESSON_GENERATING,
+                    CustomCourseLesson.execution_token.isnot(None)))
         .all()
     )
     for row in lessons:
-        row.status = LESSON_FAILED
-        row.error_message = ORPHAN_MESSAGE
+        row.generation_version += 1
+        row.execution_token = None
+        if row.status == LESSON_GENERATING:
+            row.status = LESSON_FAILED
+            row.error_message = ORPHAN_MESSAGE
+            row.lesson_markdown = ""
+            row.knowledge_points = []
+            row.quiz = []
+            row.quiz_spares = []
+            row.raw_llm_output = ""
+            row.ai_review = {}
+            row.ai_reviewed_at = None
+            row.ai_review_model = ""
         row.generating_started_at = None
         db.add(row)
         stats["lesson"] += 1
-    if lessons:
-        db.commit()
 
     days = (
         db.query(AiLearningGeneratedDay)
-        .filter(AiLearningGeneratedDay.status == DAY_GENERATING)
+        .filter(or_(AiLearningGeneratedDay.status == DAY_GENERATING,
+                    AiLearningGeneratedDay.execution_token.isnot(None)))
         .all()
     )
-    repo = AiLearningRepository(db)
     for row in days:
-        repo.set_generated_failed(row.user_id, row.day, ORPHAN_MESSAGE)
+        row.generation_version += 1
+        row.execution_token = None
+        if row.status == DAY_GENERATING:
+            row.status = "failed"
+            row.error_message = ORPHAN_MESSAGE
+            row.content_json = {}
+            row.quiz = []
+            row.raw_llm_output = ""
+            row.ai_review = {}
+            row.ai_reviewed_at = None
+            row.ai_review_model = ""
+        row.generating_started_at = None
         stats["day"] += 1
+
+    db.commit()
 
     if any(stats.values()):
         logger.info("启动时收口孤儿生成：%s", stats)

@@ -12,10 +12,8 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 TEMP = tempfile.TemporaryDirectory(prefix="exam_learning_test_")
-os.environ["DATABASE_URL"] = "sqlite:///" + (Path(TEMP.name) / "test.db").as_posix()
-os.environ["APP_ENV"] = "production"
-os.environ["AUTH_SECRET_KEY"] = "exam-test-secret-only-" + "x" * 48
-os.environ["LLM_API_KEY"] = "test-not-used"
+from tests.business_fixture import configure_database, reset_database
+configure_database()
 
 from fastapi.testclient import TestClient
 from sqlalchemy import select, text
@@ -42,8 +40,7 @@ TARGET = Target().model_dump()
 
 class ExamTest(unittest.TestCase):
     def setUp(self):
-        Base.metadata.drop_all(engine)
-        Base.metadata.create_all(engine)
+        reset_database(engine)
         with SessionLocal() as db:
             db.add_all([User(id="exam-a", display_name="A", password_hash="unused", is_active=True),
                         User(id="exam-b", display_name="B", password_hash="unused", is_active=True)])

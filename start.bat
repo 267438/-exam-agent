@@ -30,6 +30,9 @@ setlocal EnableExtensions EnableDelayedExpansion
 set "ROOT=%~dp0"
 if "%ROOT:~-1%"=="\" set "ROOT=%ROOT:~0,-1%"
 
+set "PYTHON_EXE=python"
+if exist "%ROOT%\.venv\Scripts\python.exe" set "PYTHON_EXE=%ROOT%\.venv\Scripts\python.exe"
+
 set "BACKEND_PORT=8000"
 set "FRONTEND_PORT=3000"
 set "BACKEND_URL=http://127.0.0.1:%BACKEND_PORT%"
@@ -57,7 +60,7 @@ rem --------------------------------------------------------------
 echo [1/3] 环境自检
 echo --------------------------------------------------------------
 
-call :check_cmd "python" "Python"
+call :check_cmd "%PYTHON_EXE%" "Python"
 call :check_cmd "node" "Node.js"
 
 if not exist "%ROOT%\backend\.env" (
@@ -102,7 +105,7 @@ if not exist "%ROOT%\frontend\node_modules\next\dist\bin\next" (
     echo   [OK] 前端依赖已安装
 )
 
-python -c "import fastapi, uvicorn" >nul 2>nul
+"%PYTHON_EXE%" -c "import fastapi, uvicorn, psycopg, alembic" >nul 2>nul
 if errorlevel 1 (
     echo   [X] 后端 Python 依赖不完整  -- 请执行: pip install -r backend\requirements.txt
     set /a FAIL+=1
@@ -142,7 +145,7 @@ echo.
 echo [3/3] 启动前后端（各自的日志窗口即将弹出）
 echo --------------------------------------------------------------
 
-start "%TITLE_BACKEND%" /D "%ROOT%\backend" cmd /k "python -m uvicorn app.main:app --reload --host 127.0.0.1 --port %BACKEND_PORT%"
+start "%TITLE_BACKEND%" /D "%ROOT%\backend" cmd /k ""%PYTHON_EXE%" -m uvicorn app.main:app --reload --host 127.0.0.1 --port %BACKEND_PORT%"
 start "%TITLE_FRONTEND%" /D "%ROOT%\frontend" cmd /k "node ./node_modules/next/dist/bin/next dev -p %FRONTEND_PORT%"
 echo   [OK] 已启动后端窗口 ^(%TITLE_BACKEND%^)
 echo   [OK] 已启动前端窗口 ^(%TITLE_FRONTEND%^)
@@ -180,7 +183,7 @@ rem ==============================================================
 rem --- 幂等补齐 SQLite 缺失列，失败计入 FAIL ---
 :sync_schema
 pushd "%ROOT%\backend"
-python -m scripts.sync_schema
+"%PYTHON_EXE%" -m scripts.check_database
 if errorlevel 1 (
     echo   [X] 数据库列对齐失败 -- 后端会因缺列无法正常启动
     set /a FAIL+=1
@@ -196,7 +199,7 @@ rem --- 检查命令是否存在，并打印版本 ---
 set "CMDEXE=%~1"
 set "CMDLABEL=%~2"
 set "CMDVER="
-for /f "delims=" %%V in ('!CMDEXE! --version 2^>^&1') do if not defined CMDVER set "CMDVER=%%V"
+for /f "delims=" %%V in ('"!CMDEXE!" --version 2^>^&1') do if not defined CMDVER set "CMDVER=%%V"
 if not defined CMDVER (
     echo   [X] 未找到 !CMDLABEL! ^(!CMDEXE!^)  -- 请安装并加入 PATH
     set /a FAIL+=1

@@ -19,6 +19,7 @@ import type { NextRequest } from "next/server";
 
 import { SESSION_COOKIE } from "@/app/lib/session";
 import { buildUpstreamUrl, isAllowedPath, jsonError } from "@/app/api/_lib/backend";
+import { slashRedirect } from "@/lib/upstreamRedirect";
 
 // 代理路由不得被静态化或缓存
 export const dynamic = "force-dynamic";
@@ -148,7 +149,7 @@ async function handle(request: NextRequest, segments: string[]): Promise<Respons
 
   let upstreamResponse: Response;
   try {
-    upstreamResponse = await fetch(upstream, {
+    const options: RequestInit = {
       method,
       headers,
       body: hasBody ? await request.text() : undefined,
@@ -160,7 +161,16 @@ async function handle(request: NextRequest, segments: string[]): Promise<Respons
         : isReviewPost
           ? AbortSignal.timeout(REVIEW_TIMEOUT_MS)
           : undefined,
-    });
+    };
+    upstreamResponse = await fetch(upstream, options);
+    // FastAPI may canonicalize /profile to /profile/. Keep the browser on
+    // the BFF and replay only this exact same-origin slash adjustment once.
+    const destination = slashRedirect(upstream, upstreamResponse.status,
+      upstreamResponse.headers.get("location"));
+    if (destination) {
+      await upstreamResponse.arrayBuffer();
+      upstreamResponse = await fetch(destination, options);
+    }
   } catch (error) {
     // ★ 只记录错误本身，不记录请求头（其中含 Bearer 令牌）
     console.error(`[proxy] 上游请求失败 method=${method} path=${segments.join("/")}:`, error);

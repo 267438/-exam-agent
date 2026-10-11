@@ -12,15 +12,17 @@ from sqlalchemy import (
     Float,
     ForeignKey,
     Integer,
+    Index,
     JSON,
     String,
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.core.database import Base
+from app.core.model_base import Base
 
 # ★ 公共课程卡的所有者哨兵值（CHG-010 / 方案决策 B）。
 #
@@ -47,12 +49,19 @@ class AiLearningChunk(Base):
     - ``owner_user_id == PUBLIC_OWNER``：平台公共课程卡，全站共享、只读，由 CLI ingest 写入。
     - ``owner_user_id == <用户名>``：该用户的私有资料卡，仅本人可检索。
 
-    ⚠️ 唯一约束由两条**部分唯一索引**实现（见 scripts/rebuild_chunk_table.py），
-    不在 ORM 层声明 UniqueConstraint——因为部分索引带 WHERE 条件，
-    SQLAlchemy 的 UniqueConstraint 无法表达，且同步脚本也不会创建它。
+    唯一约束由 ORM / Alembic 中的两条部分唯一索引实现。
+    SQLite 与 PostgreSQL 使用相同 WHERE 条件；公共哨兵不关联 users。
     """
 
     __tablename__ = "ai_learning_chunk"
+    __table_args__ = (
+        Index("uq_chunk_public_slug_day_anchor", "course_slug", "day", "anchor", unique=True,
+              sqlite_where=text("owner_user_id = '__public__'"),
+              postgresql_where=text("owner_user_id = '__public__'")),
+        Index("uq_chunk_owner_slug_day_anchor", "owner_user_id", "course_slug", "day", "anchor", unique=True,
+              sqlite_where=text("owner_user_id <> '__public__'"),
+              postgresql_where=text("owner_user_id <> '__public__'")),
+    )
 
     # 主键
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)

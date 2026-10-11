@@ -11,6 +11,7 @@ from app.repositories.ai_learning_repository import today_iso
 from app.repositories.wrong_question_repository import WrongQuestionRepository
 from app.services.llm_plan_helper import call_llm_for_plan_review
 from app.services.profile_service import profile_service
+from app.services.string_field_validation import StringFieldValidationError, validate_string_fields
 
 logger = logging.getLogger(__name__)
 
@@ -76,6 +77,8 @@ class ReviewService:
         }]
 
         user_request = f"请帮我复盘这道{module}错题：{question}"
+        if db is not None:
+            db.close()
 
         # 调用 LLM
         llm_result = call_llm_for_plan_review(
@@ -86,13 +89,25 @@ class ReviewService:
             user_request=user_request,
         )
 
+        if not isinstance(llm_result, dict):
+            raise StringFieldValidationError("错题分析结果必须为对象")
         if "error" in llm_result:
             logger.error("LLM 错题分析失败: %s", llm_result["error"])
             return llm_result
 
         # 提取错题复盘结果
         review = llm_result.get("wrong_question_review", {})
+        if not isinstance(review, dict):
+            raise StringFieldValidationError("wrong_question_review 必须为对象")
         items = review.get("items", [])
+        if not isinstance(items, list):
+            raise StringFieldValidationError("错题分析 items 必须为数组")
+        for item in items:
+            validate_string_fields(item, {"module": 50, "error_reason": 50,
+                                         "knowledge_point": 200, "next_review_date": 10},
+                                   nullable={"next_review_date"})
+        if items and "module" not in items[0]:
+            validate_string_fields({"module": module}, {"module": 50})
 
         # 将分析结果保存到 DB
         if items:

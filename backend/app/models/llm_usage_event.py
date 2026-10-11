@@ -7,16 +7,19 @@ LLM 用量流水（CHG-033）。
 
 from datetime import datetime
 
-from sqlalchemy import DateTime, Integer, String, func
+from sqlalchemy import DateTime, Integer, String, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.core.database import Base
+from app.core.model_base import Base
 
 
 class LlmUsageEvent(Base):
     """一次 LLM 调用的 token 用量。"""
 
     __tablename__ = "llm_usage_event"
+    __table_args__ = (UniqueConstraint("call_id", name="uq_llm_usage_event_call_id"),)
+
+    call_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     user_id: Mapped[str] = mapped_column(String(50), nullable=False, index=True, comment="用户名")

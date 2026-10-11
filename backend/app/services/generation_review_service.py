@@ -39,9 +39,12 @@ from datetime import datetime
 
 from httpx import Timeout
 from sqlalchemy.orm import Session
+from app.services.generation_concurrency import release
+from app.models.custom_course import CustomCourse, CustomCourseLesson
+from app.models.ai_learning_generated_day import AiLearningGeneratedDay
 
 from app.core.config import settings
-from app.core.usage_context import QuotaExceededError
+from app.core.usage_context import QuotaExceededError, UsageAccountingError
 from app.models.ai_learning_generated_day import STATUS_ACTIVE, STATUS_PENDING_REVIEW
 from app.prompts.generation_review_prompt import (
     DAY_CONTENT_REVIEW_PROMPT,
@@ -253,7 +256,7 @@ def _call_review_llm(system_prompt: str, user_prompt: str) -> dict:
             json_mode=True,
         )
     except Exception as e:  # noqa: BLE001
-        if isinstance(e, QuotaExceededError):
+        if isinstance(e, (QuotaExceededError, UsageAccountingError)):
             raise
         if _is_json_mode_unsupported(e):
             logger.warning("审查模型不支持 JSON Output，降级为文本模式重试一次")
@@ -280,7 +283,7 @@ def _call_review_llm_text(client: LLMService, messages: list[dict]) -> dict:
             messages, temperature=0.2, max_tokens=REVIEW_JSON_MAX_TOKENS
         )
     except Exception as e:  # noqa: BLE001
-        if isinstance(e, QuotaExceededError):
+        if isinstance(e, (QuotaExceededError, UsageAccountingError)):
             raise
         logger.warning(
             "审查模型文本模式调用失败（model=%s）: %s", settings.review_llm_model_name, e
@@ -348,16 +351,22 @@ class GenerationReviewService:
                 "material_index": self._review_material_index(db, user_id, course),
             },
         )
+        version = course.generation_version
+        release(db)
         review = normalize_review(_call_review_llm(system, "请审查这份课程大纲。"))
 
         # ★ 落库前重读 + 重算指纹：审查是「先调 LLM、后落库」的长事务，
         # 期间用户可能点了「重新生成大纲」。expire_all 保证下面的读真的打到库里。
         db.expire_all()
-        fresh = self._require_course(repo, user_id, course_id)
+        fresh = db.query(CustomCourse).filter(CustomCourse.id == course_id, CustomCourse.user_id == user_id).populate_existing().with_for_update().one_or_none()
         if (
-            fresh.status != STATUS_DRAFT
+            fresh is None
+            or fresh.generation_version != version
+            or fresh.execution_token is not None
+            or fresh.status != STATUS_DRAFT
             or content_fingerprint(self._outline_payload(fresh.outline or {})) != fingerprint
         ):
+            db.rollback()
             raise ReviewContentChangedError()
 
         reviewed_at = datetime.utcnow()
@@ -424,15 +433,20 @@ class GenerationReviewService:
                 ),
             },
         )
+        version = row.generation_version
+        release(db)
         review = normalize_review(_call_review_llm(system, f"请审查第 {day} 天的讲义与小测。"))
 
         db.expire_all()
-        fresh = repo.get_lesson(user_id, course_id, day)
+        fresh = db.query(CustomCourseLesson).filter(CustomCourseLesson.user_id == user_id, CustomCourseLesson.course_id == course_id, CustomCourseLesson.day == day).populate_existing().with_for_update().one_or_none()
         if (
             fresh is None
+            or fresh.generation_version != version
+            or fresh.execution_token is not None
             or fresh.status != LESSON_READY
             or content_fingerprint(self._lesson_payload(fresh)) != fingerprint
         ):
+            db.rollback()
             raise ReviewContentChangedError()
 
         reviewed_at = datetime.utcnow()
@@ -486,17 +500,22 @@ class GenerationReviewService:
                 "course_contract": _pretty(day_contract(day, row.course_slug)),
             },
         )
+        version = row.generation_version
+        release(db)
         review = normalize_review(
             _call_review_llm(system, f"请审查第 {day} 天的课程内容与小测。")
         )
 
         db.expire_all()
-        fresh = repo.get_generated_day(user_id, day)
+        fresh = db.query(AiLearningGeneratedDay).filter(AiLearningGeneratedDay.user_id == user_id, AiLearningGeneratedDay.day == day).populate_existing().with_for_update().one_or_none()
         if (
             fresh is None
+            or fresh.generation_version != version
+            or fresh.execution_token is not None
             or fresh.status not in (STATUS_PENDING_REVIEW, STATUS_ACTIVE)
             or content_fingerprint(self._day_content_payload(fresh)) != fingerprint
         ):
+            db.rollback()
             raise ReviewContentChangedError()
 
         model = (settings.review_llm_model_name or "").strip()

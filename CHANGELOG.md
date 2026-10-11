@@ -17,7 +17,7 @@
 > | 阅读 | 日常只读第二节 + 第四节；按编号搜第三节，不通读历史 |
 > | 模板 | 第六节 |
 
-**最近更新：** 2026-10-10　|　**当前阶段：** Agent 课程完成教学审核整改：一个核心产物、离线固定用例、迁移任务与阶段验收；小测、实战自评、延迟回忆分别记录。主路径是「今天学完计划中的那一讲」（公开课 + 自建课）。Agent 课离线练习按 JDK 17 编译。扩写后的 Agent 公共讲义已发布。
+**最近更新：** 2026-10-11　|　**当前阶段：** Agent 课程完成教学审核整改：一个核心产物、离线固定用例、迁移任务与阶段验收；小测、实战自评、延迟回忆分别记录。主路径是「今天学完计划中的那一讲」（公开课 + 自建课）。Agent 课离线练习按 JDK 17 编译。扩写后的 Agent 公共讲义已发布。
 
 ---
 
@@ -44,7 +44,7 @@ exam-agent/
 │   │   └── core/                # 配置与数据库
 │   ├── scripts/                 # 运维脚本（含 ai-learning 入库）
 │   ├── tests/                   # 单元测试
-│   └── exam_agent.db            # SQLite（开发期）
+│   └── exam_agent.db            # 原 SQLite 源库（保留作迁移备份）
 ├── frontend/                    # Next.js + TypeScript + Tailwind
 ├── docs/
 │   ├── ai-learning/             # ★ 大模型学习笔记（Day1-4 + 教练日志），后端运行时依赖
@@ -58,9 +58,9 @@ exam-agent/
 
 | 层 | 选型 | 备注 |
 |---|---|---|
-| 后端 | FastAPI + Pydantic v2 + SQLAlchemy 2.0 + Uvicorn | Python 3.11 |
+| 后端 | FastAPI + Pydantic v2 + SQLAlchemy 2.x + Uvicorn | 本机 Python 3.12 |
 | LLM | OpenAI SDK（兼容协议）→ DeepSeek API | 模型名见 4.5 |
-| 数据库 | SQLite（开发期）→ PostgreSQL（后期规划） | 迁移路径已在重构计划中声明 |
+| 数据库 | PostgreSQL 17 + psycopg 3 + Alembic | 本机 M1 已切换；SQLite 仅保留源库和显式兼容测试 |
 | 前端 | Next.js（App Router）+ TypeScript + Tailwind | ⚠️ 该 Next.js 版本有破坏性变更，写代码前先读 `frontend/node_modules/next/dist/docs/` |
 | 检索 | 自研纯 Python BM25（中文 bigram 分词） | 零第三方依赖，见 CHG-001 |
 
@@ -131,9 +131,7 @@ Agent 公开课的离线内容审计保留完整卡身份与标题、双口径�
 | `exam_attempt` | 逐题不可覆盖证据、提示/重复/计时/争议/来源与错题关联；提交重试唯一 | CHG-064 |
 | `llm_usage_event` | LLM 调用 token 流水（管理员对账） | CHG-033 |
 
-> ⚠️ CHG-026 新增的 9 个列、CHG-033 给 `users` 加的 3 个额度列、CHG-054 给 `custom_course_lesson` 加的 `quiz_spares` 以及 CHG-057 的 `ai_learning_progress.practice_evidence` **必须**跑 `python -m scripts.sync_schema` 补齐（`create_all()` 不给已存在的表补列）。`llm_usage_event` 是新表，`create_all()` 可建。已有讲义行的 `quiz_spares` 为 NULL 时按空备用处理，不补生成。
->
-> ✅ **CHG-037（首页今日待办）未新增或修改任何表/列**——它是纯只读聚合，部署不需要 `sync_schema`。
+当前 20 张业务表由 Alembic 管理，HEAD 为 `20261011_0002`。三类生成记录有 `generation_version` / `execution_token`，用量流水有唯一非空 `call_id` 幂等约束；历史 NULL 调用标识允许保留。公共/私有卡和 active 专项计划使用 PostgreSQL 部分唯一索引。原 SQL NULL 审查字段与备用题按明确迁移规则归一化，其他可空字段的 SQL NULL 保留。
 
 ### 2.3 待办与阶段规划
 
@@ -156,6 +154,9 @@ Agent 公开课的离线内容审计保留完整卡身份与标题、双口径�
 | **P11** | **首页行动化（今日待办）**：`GET /api/today` 只读聚合 + 首页行动清单 | ✅ **一期完成**（CHG-037）。CHG-048 起只为已开始未学完的公开课产出 `learn_day`，到期学习错题进待办（ADR D37）。打卡/勾选、连续学习天数、`?day=N` 深链明确不做（ADR D26） |
 | **P12** | **通用自建课作为产品主任务**：入口改锚 + 缩短开课 + 小测错题接入 | ✅ **一期完成**（CHG-038；依据 `docs/plans/2026-09-17-custom-course-north-star.md`）。跳过大纲确认、删除 `/ai-learning`、把平台课满分改成 2/3、对话人设去「胡小冬」明确不做 |
 
+本机使用 Docker PostgreSQL 17.11、独立命名卷，仅监听 `127.0.0.1:5432`。20 表 / 187 行 / 4 账号已导入并核对，备份恢复验证通过；应用已切换受限 DML 角色，原 SQLite 保留。
+生产配置必须使用 PostgreSQL；启动只读校验 Alembic HEAD。单 API / 单 worker，连接池 5 + 5、等待 10 秒；模型等待与 SSE 不持有数据库事务。业务日期按上海时区，数据库会话 UTC。额度月切与流水原子记账，生成结果按版本及执行标识提交。M2 的硬额度预留、持久化任务与多实例尚未实施。操作见 [本地数据库说明](docs/postgresql-local.md)。
+
 > ✅ **系统现已支持多用户**：每个账号拥有独立的学习进度、小测成绩、错题、复习调度与私有资料。
 > CHG-010 审计并修复了 13 个风险点（含错题本按 ID 越权、检索索引跨用户泄漏、`ingest --rebuild` 抹数据等）。
 >
@@ -165,7 +166,7 @@ Agent 公开课的离线内容审计保留完整卡身份与标题、双口径�
 > 2. 内网 http 部署需设 `SESSION_COOKIE_SECURE=false`，否则浏览器不回传 Cookie
 >    （表现为「登录成功但仍未登录」，且日志无报错）。
 >    JWT 与 Cookie 有效期同源：后端 `AUTH_TOKEN_TTL_HOURS` 默认 **24**，BFF 用登录/注册响应的 `expires_in` 写 Cookie `maxAge`（CHG-045）。
-> 3. **拉取本版代码后必须执行 `python -m scripts.sync_schema`**：CHG-026 给 3 张表加了
+> 3. **拉取本版代码后旧 SQLite 需执行 `python -m scripts.sync_schema`**：CHG-026 给 3 张表加了
 >    9 个 `ai_*` 列，而 `create_all()` 不给已存在的表补列（漏跑的症状是读取详情时报
 >    `no column named outline_ai_review`）。
 > 4. **生成内容 AI 审查需要 `REVIEW_LLM_*` 三项**（独立厂商，见 CHG-026）。缺省留空即可：
@@ -173,10 +174,10 @@ Agent 公开课的离线内容审计保留完整卡身份与标题、双口径�
 > 5. **CHG-032 是纯前端改造**：部署只需重新构建前端（`npm run build`），
 >    **不需要跑 `sync_schema`、不需要新增任何配置项**。唯一改动的是 `frontend/app/globals.css`
 >    的 token 与各页面样式。前端本地验证命令见该条目「验证证据」。
-> 6. **CHG-033 用户额度与管理员**：拉取后必须 `python -m scripts.sync_schema`（`users` 三列 +
+> 6. **CHG-033 用户额度与管理员**：旧 SQLite 拉取后需 `python -m scripts.sync_schema`（`users` 三列 +
 >    新表 `llm_usage_event`）。再用 `python -m scripts.set_admin --username <你的账号>` 指定
 >    首位管理员，否则所有人仍是普通用户、看不到「用户管理」。无需新环境变量。
-> 7. **CHG-035 生成等待异步化**：拉取后必须 `python -m scripts.sync_schema`（`custom_course` 新增
+> 7. **CHG-035 生成等待异步化**：旧 SQLite 拉取后需 `python -m scripts.sync_schema`（`custom_course` 新增
 >    `error_message` / `generating_started_at`）。漏跑的症状是创建课程时报
 >    `no column named error_message`。无需新环境变量。
 > 8. **CHG-037 首页今日待办是纯只读聚合**：**不需要** `sync_schema`、**不需要**新环境变量，
@@ -191,6 +192,65 @@ Agent 公开课的离线内容审计保留完整卡身份与标题、双口径�
 ---
 
 ## 三、改动日志（倒序）
+
+### CHG-070 — 本机迁移到 PostgreSQL，约束与并发写入进入数据库
+
+| 项 | 内容 |
+|---|---|
+| **日期** | 2026-10-11 |
+| **范围** | 业务持久化、生成状态机、用量契约、本机运行与回归隔离 |
+| **原因** | SQLite 专用结构维护和长事务无法支撑 PostgreSQL 下的一致导入与并发写入 |
+| **结果** | 本机应用使用受限 PostgreSQL 角色；账号、课程、学习记录与用量完整保留 |
+
+**结构与配置：** 引入 psycopg 3 / Alembic，静态基线及并发 revision 管理 20 表。
+应用启动校验 HEAD，不自动建表；生产配置拒绝 SQLite。管理员与 DML 应用角色分离。
+三类生成记录增加版本与执行标识，用量增加调用标识；部分唯一索引显式支持 PostgreSQL。
+连接池有界，数据库 UTC / 业务日期上海时区；旧 SQLite 维护工具拒绝 PostgreSQL。
+
+**写入契约：** 额度月切、计数和幂等流水在同一短事务内；模型与 SSE 等待释放数据库会话。
+生成抢占与结果提交校验状态、版本和执行标识；确认、审批、交卷与回忆更新有并发保护。
+公共发布保留卡 ID，拒绝删除被引用的旧卡；课程删除按依赖顺序，超长生成字段明确拒绝。
+M1 仍为单 API / 单 worker、进程内后台任务；硬额度预留与持久化 Worker 留给 M2。
+BFF 尾斜杠重定向修复另见 `docs/BUGFIX_LOG.md`。
+
+**迁移：** 一致只读快照经严格预检、单事务导入、逐字段摘要核对和 18 个序列校准。
+正式库 20 表 / 187 行 / 4 账号；4 个已盘点的历史 SQL NULL 归一化，13 个缺列默认单元格补齐。
+原 SQLite 哈希未变；逻辑备份在临时库恢复后核对通过，专用登录写入探针已清理。
+前后端已运行于本机 3000 / 8000，认证及模型配置保留；未执行云部署或 M2。
+操作与回退边界见 [本地运维](docs/postgresql-local.md)，证据见 [执行记录](docs/plans/2026-10-11-postgresql-local-execution.md)。
+
+**验证（根目录，命令 → 退出码 → 结论）：**
+
+- `powershell -ExecutionPolicy Bypass -File scripts/verify.ps1` → 0 → 前端质量门与 38 后端脚本通过。
+- `.venv/Scripts/python.exe backend/tests/test_postgresql_fixture_validation.py` → 0 → 8 项 bootstrap / 清理故障测试通过。
+- 在 backend 执行迁移 / 核对 CLI（显式环境变量参数，见运维说明）→ 0 → 正式摘要、序列与备份恢复一致。
+- `.venv/Scripts/python.exe backend/_backup/postgresql-cutover-20261011-183958/application-cutover.py <快照路径>` → 0 → Cookie / 401 / 404 / 普通写入 / 清理后全库核对及服务就绪通过；此一次性操作已执行，不供日常重跑。
+
+### CHG-069 — 准备本地 PostgreSQL，供后续迁移验证
+
+| 项 | 内容 |
+|---|---|
+| **日期** | 2026-10-11 |
+| **范围** | 本地数据库运行配置与迁移准备 |
+| **动机** | 用户要求先安装数据库，在本地完成迁移后再考虑托管部署 |
+| **改动** | 官方 PostgreSQL 17 Docker 服务、独立持久化卷、仅本机连接；随机管理员密码保存到 Git 忽略的本地环境文件；健康检查及重启恢复 |
+
+**取舍：** 沿用既有迁移计划的 PostgreSQL 17 主版本，安装实测为 17.11。只准备空库，应用适配与数据导入待后续执行（ADR D51）。操作见 [本地数据库说明](docs/postgresql-local.md)。
+
+**验证：**
+```text
+$ docker compose -f compose.postgresql.yml config -q
+exit 0；Compose 配置有效，凭据文件经 git check-ignore 确认被忽略。
+$ docker compose -f compose.postgresql.yml up -d --wait
+exit 0；容器健康，仅监听 127.0.0.1:5432，宿主机 TCP 连接成功。
+$ docker exec -i exam-agent-postgres sh -c 'export PGPASSWORD=$POSTGRES_PASSWORD; exec psql -h 127.0.0.1 -U $POSTGRES_USER -d $POSTGRES_DB -v ON_ERROR_STOP=1'
+exit 0；按操作说明传入 SQL，密码连接、临时表写读及回滚成功，UTF8/UTC，业务表为 0。
+$ docker compose -f compose.postgresql.yml restart postgres
+$ docker compose -f compose.postgresql.yml up -d --wait
+exit 0；重启后健康，原数据库与账号可连接，命名卷挂载正确。
+```
+
+**遗留：** 后端驱动、结构适配、应用账号拆分及 SQLite 导入尚未执行；此步不运行 sync_schema。
 
 ### CHG-068 — 按确认原型统一雾青纸面主题与首页主次
 
@@ -4302,6 +4362,8 @@ app.main 导入回归        → 18 routes，OK
 | D48 | 按已确认原型采用短卷首行动首页、状态书架和分面板阅读；课程路线/教练常驻，正文仍单轴滚动，隐藏讲义暂停门禁并保留本日作答（CHG-066） | 减少堆叠，让当前天与下一步清楚；沿用真实数据和现有接口；更新 D40 对看板内部组织的约定 | 新增全局侧栏；虚构学习指标；切页签卸载作答；隐藏讲义继续计时 |
 | D49 | 两类课程共用可拖宽/拖高的教练侧栏，本机记忆布局、方向键可调，手机维持抽屉（CHG-067） | 让问答可读，保留当前输入及正文空间；维持D17独立滚动 | 全页随教练扩张滚动；重挂问答丢失回答；新增分栏依赖 |
 | D50 | 共享视觉采用雾青纸面主题，首页用短卷首与插画书签突出主讲；新浏览器默认雾青山水，已保存背景继续生效（CHG-068） | 用户确认原型；学习行动清晰，长文区域保持稳定浅底 | 全屏鲜艳插画覆盖阅读区；用原型示例数字替换真实进度；覆盖本机旧背景选择 |
+| D51 | 本地迁移准备使用官方 PostgreSQL 17 Docker 服务、独立命名卷及本机端口；数据库安装与应用切换分步执行（CHG-069） | 用户先安装数据库；与迁移计划主版本一致，保留现有学习数据 | 直接改 DATABASE_URL：SQLite 专用结构逻辑及驱动尚未适配 |
+| D52 | 本机 M1 使用 PostgreSQL、Alembic 与单 API / 单 worker；受限应用角色、只读源快照和全字段核对作为切换边界（CHG-070） | 完整保留现有数据并落实并发写入约束 | 多实例及持久化任务提前上线：M2 尚未验收 |
 
 ---
 
@@ -4327,7 +4389,7 @@ app.main 导入回归        → 18 routes，OK
 ### 5.3 环境事实
 
 - **★ 一键启动：双击仓库根目录 `start.bat`**（或终端执行 `start.bat`）。
-  它会先做环境自检、幂等补齐 SQLite 缺失列、再做端口检查，然后以**独立窗口**分别拉起后端（8000）与前端（3000），
+  它会先做环境自检、检查 PostgreSQL HEAD（仅旧 SQLite 补列）、再做端口检查，然后以**独立窗口**分别拉起后端（8000）与前端（3000），
   就绪后自动打开 `http://localhost:3000`。设 `EXAM_AGENT_NO_BROWSER=1` 可禁止自动开浏览器。
   ⚠️ **该文件必须是 GBK(cp936) 编码 + CRLF 换行**，用 UTF-8 或 LF 另存会让脚本直接炸（CHG-016）。
 
@@ -4339,11 +4401,11 @@ app.main 导入回归        → 18 routes，OK
   uvicorn app.main:app --reload                 # 启动后端
   python -m scripts.ingest_ai_learning          # 笔记入库（幂等）
   python -m scripts.ingest_ai_learning --rebuild --check   # 重建 + 校验
-  python -m scripts.sync_schema --dry-run       # 检查 SQLite 与 ORM 的列差异
-  python -m scripts.sync_schema                 # 幂等补齐缺失列
+  python -m scripts.sync_schema --dry-run       # 仅旧 SQLite：检查列差异
+  python -m scripts.sync_schema                 # 仅旧 SQLite：幂等补列
   python tests/test_ai_learning_parser.py       # 解析器单测
   python tests/test_retriever.py                # 检索单测
-  python tests/test_quiz_progression.py         # 小测通过推进回归测试（用数据库副本，不碰真实数据）
+  python tests/test_quiz_progression.py         # 小测通过推进回归（合成 PostgreSQL 临时库）
   python tests/test_lesson_service.py           # 学习内容服务回归测试（同上）
   python tests/verify_ai_learning_api.py        # P1/P2 接口端到端验证
   ```
@@ -4355,7 +4417,7 @@ app.main 导入回归        → 18 routes，OK
   确需局域网 IP 访问，须把该地址写入 `frontend/next.config.ts` 的 `allowedDevOrigins` 并**重启 dev server**。
 - **★ 后端只认 `backend/.env`**：后端 `app/core/config.py` 的
   `load_dotenv()` 从自身目录（`backend/app/core/`）向上找，**在 `backend/.env` 就命中并停止**。
-  仓库根目录不再有 `.env`（旧 Streamlit 单体已于 CHG-053 删除）；把密钥写到别处对后端无效——
+  后端命令须从 `backend/` 执行；根目录遗留 `.env` 不属于当前应用配置。把密钥写到别处可能无效——
   表现为上游报 `401 ... api key ****xxxx is invalid`（CHG-019）。
   改完 `.env` **必须重启 uvicorn**：`Settings` 字段在导入时求值、`LLMService` 是模块级单例，
   `--reload` 不会感知 `.env` 变化。
@@ -4367,13 +4429,9 @@ app.main 导入回归        → 18 routes，OK
   端口不一致会造成登录 **502 / ECONNREFUSED**（CHG-012）。
   ⚠️ 本机设有 `http_proxy`，探测本机服务**必须加 `--noproxy '*'`**，
   否则 `curl` 被代理拦成 502，会掩盖真实的连接被拒。
-- **SQLite 无迁移工具**：`create_all()` 只建缺失的表、**不补缺失的列**。
-  改 ORM 加字段后，务必执行 `python -m scripts.sync_schema`，
-  否则会出现 `table X has no column named Y`（CHG-004 bug#2 即此问题）。
-  ⚠️ `custom_course` 已于 **CHG-020** 用该脚本补过 `description` / `learner_identity` 两列——
-  即「五张新表」并非永远免补列，对**已存在**的表加字段一律要走这一步。
-  ⚠️ 补出的列是 `TEXT DEFAULT ''`（**不带 NOT NULL**），与 `create_all()` 建出的
-  `TEXT NOT NULL`（**无 server default**）形状不同；写入端必须自己把 `None` 收敛成 `""`。
+- **当前 PostgreSQL 使用 Alembic**：管理员执行 `upgrade head`，应用仅校验版本。禁止应用启动 DDL、`stamp` 或用 SQLite 补列脚本维护 PostgreSQL。
+- **旧 SQLite 兼容维护**：仅显式历史数据库使用 `sync_schema` 补列；约束重建另行备份处理。上述旧命令不是当前生产库维护入口。
+- 业务数据库回归使用合成数据与唯一临时 PostgreSQL 库，不复制真实账号库；完整命令、单 worker 启动及回退边界见 `docs/postgresql-local.md`。
 
 ---
 

@@ -7,6 +7,7 @@ CHG-033：有 ``usage_scope`` 时，调用前检查额度、调用后按上游 `
 
 import logging
 from typing import Generator
+from uuid import uuid4
 
 from openai import NOT_GIVEN, OpenAI
 from httpx import Timeout
@@ -30,7 +31,7 @@ class LLMService:
         base_url: str | None = None,
         model_name: str | None = None,
         timeout: Timeout | None = None,
-        max_retries: int | None = None,
+        max_retries: int | None = 0,
     ) -> None:
         """
         构造 LLM 客户端；各参数均可选，缺省时回落全局配置。
@@ -46,8 +47,7 @@ class LLMService:
             base_url: 覆盖接口基地址；None 时用 ``settings.llm_base_url``。
             model_name: 覆盖模型名；None 时用 ``settings.llm_model_name``。
             timeout: 覆盖 httpx 超时；None 时用模块级 ``REQUEST_TIMEOUT``。
-            max_retries: 覆盖 SDK 的自动重试次数。None 时**不传**该参数，
-                保持 openai SDK 默认（当前版本为 2）——既有调用链行为零变化；
+            max_retries: SDK 自动重试次数，缺省/None 为 0；
                 显式传 0 可关掉「超时/5xx 后静默重发整次请求」的行为，
                 让重试策略完全由调用方掌控（审查链路就是这么做）。
         """
@@ -56,8 +56,7 @@ class LLMService:
             "base_url": settings.llm_base_url if base_url is None else base_url,
             "timeout": REQUEST_TIMEOUT if timeout is None else timeout,
         }
-        if max_retries is not None:
-            client_kwargs["max_retries"] = max_retries
+        client_kwargs["max_retries"] = 0 if max_retries is None else max_retries
         self._client = OpenAI(**client_kwargs)
         self._model = settings.llm_model_name if model_name is None else model_name
 
@@ -90,6 +89,7 @@ class LLMService:
         self._assert_quota()
         # 两个新参数默认 NOT_GIVEN：不传时请求体与本方法改造前**完全一致**，
         # 从而保证其余既有调用点（对话/行测/申论/判分等）行为零变化。
+        call_id = str(uuid4())
         response = self._client.chat.completions.create(
             model=self._model,
             messages=messages,
@@ -98,7 +98,7 @@ class LLMService:
             max_tokens=max_tokens if max_tokens is not None else NOT_GIVEN,
             response_format={"type": "json_object"} if json_mode else NOT_GIVEN,
         )
-        self._record_usage(getattr(response, "usage", None))
+        self._record_usage(getattr(response, "usage", None), call_id)
         return response.choices[0].message.content or ""
 
     def chat_completion_stream(
@@ -117,6 +117,7 @@ class LLMService:
             文本片段字符串
         """
         self._assert_quota()
+        call_id = str(uuid4())
         stream = self._client.chat.completions.create(
             model=self._model,
             messages=messages,
@@ -127,7 +128,7 @@ class LLMService:
         for chunk in stream:
             usage = getattr(chunk, "usage", None)
             if usage is not None:
-                self._record_usage(usage)
+                self._record_usage(usage, call_id)
             choices = getattr(chunk, "choices", None) or []
             if not choices:
                 continue
@@ -165,7 +166,7 @@ class LLMService:
 
         usage_service.assert_quota(scope.user_id)
 
-    def _record_usage(self, usage: object | None) -> None:
+    def _record_usage(self, usage: object | None, call_id: str | None = None) -> None:
         """把上游 usage 记到当前用户。无上下文或无 usage 则跳过。"""
         scope = get_usage_scope()
         if scope is None:
@@ -187,6 +188,7 @@ class LLMService:
             prompt_tokens=prompt,
             completion_tokens=completion,
             total_tokens=total,
+            call_id=call_id,
         )
 
 

@@ -4,8 +4,8 @@
 LLMService 不持有数据库会话（Agent 禁止碰库）。付费入口用 ``usage_scope``
 把 ``user_id`` / ``purpose`` 绑到 ContextVar；LLM 客户端只读这个钩子。
 
-SSE 生成器与 BackgroundTasks 跑在别的线程，ContextVar 不会自动带过去，
-因此流式生成器内部必须再包一层 ``usage_scope``。
+SSE 每次迭代与 BackgroundTasks 可能跑在别的线程。
+流式迭代通过 ``iter_with_usage_scope`` 逐次绑定，后台任务自行绑定 ``usage_scope``。
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ from __future__ import annotations
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
-from typing import Iterator
+from typing import Iterable, Iterator, TypeVar
 
 #: 把 token 折成「还能生成几讲」的分母。锚点是一次讲义生成实测约 1.2 万 token
 #: （CHG-024），向上取 1.5 万，避免把剩余讲数说高。前端 ``lib/quota.ts`` 必须同值。
@@ -48,6 +48,13 @@ class QuotaExceededError(Exception):
         )
 
 
+class UsageAccountingError(Exception):
+    """A completed model call could not be accounted; safe public error."""
+
+    def __init__(self):
+        super().__init__("模型用量记账失败，请联系管理员核对；请勿自动重发模型请求")
+
+
 _current: ContextVar[UsageScope | None] = ContextVar("usage_scope", default=None)
 
 
@@ -65,3 +72,26 @@ def usage_scope(user_id: str, purpose: str) -> Iterator[UsageScope]:
         yield scope
     finally:
         _current.reset(token)
+
+
+_StreamItem = TypeVar("_StreamItem")
+
+
+def iter_with_usage_scope(
+    stream: Iterable[_StreamItem], user_id: str, purpose: str,
+) -> Iterator[_StreamItem]:
+    """Bind each stream step separately; threadpool next() contexts may differ."""
+    iterator = iter(stream)
+    try:
+        while True:
+            with usage_scope(user_id, purpose):
+                try:
+                    item = next(iterator)
+                except StopIteration:
+                    return
+            yield item
+    finally:
+        with usage_scope(user_id, purpose):
+            close = getattr(iterator, "close", None)
+            if close is not None:
+                close()

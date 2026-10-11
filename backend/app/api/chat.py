@@ -14,11 +14,12 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.agents.orchestrator_agent import orchestrator
 from app.core.database import get_db
 from app.core.deps import get_current_user
-from app.core.usage_context import QuotaExceededError, usage_scope
+from app.core.usage_context import QuotaExceededError, UsageAccountingError, iter_with_usage_scope, usage_scope
 from app.models.user import User
 from app.schemas.chat_schema import ChatRequest, ChatResponse
 from app.services.router_service import prepare_context, route_chat
@@ -43,15 +44,16 @@ async def chat(
     try:
         history = [{"role": m.role, "content": m.content} for m in request.history]
 
+        user_id = user.id
         display_name = user.display_name if isinstance(user.display_name, str) else ""
-        with usage_scope(user.id, "chat"):
+        with usage_scope(user_id, "chat"):
             reply = route_chat(
                 module=request.module.value,
                 stage=request.stage.value if request.stage else None,
                 user_input=request.message,
                 history=history,
                 db=db,
-                user_id=user.id,
+                user_id=user_id,
                 display_name=display_name,
             )
 
@@ -59,6 +61,12 @@ async def chat(
 
     except QuotaExceededError as e:
         raise HTTPException(status_code=429, detail=str(e)) from e
+    except UsageAccountingError as e:
+        raise HTTPException(status_code=503, detail=str(e)) from None
+    except SQLAlchemyError:
+        db.rollback()
+        logger.error("聊天数据库访问失败")
+        raise HTTPException(status_code=503, detail="数据库暂时不可用，请稍后重试") from None
     except Exception as e:  # noqa: BLE001
         logger.exception("聊天请求处理失败: %s", e)
         raise HTTPException(status_code=500, detail="请求失败，请稍后重试")
@@ -106,18 +114,26 @@ def chat_stream(
                 user_input=request.message,
                 display_name=display_name,
             )
+        db.close()
     except QuotaExceededError as e:
         raise HTTPException(status_code=429, detail=str(e)) from e
+    except SQLAlchemyError:
+        db.rollback()
+        logger.error("流式聊天数据库访问失败")
+        raise HTTPException(status_code=503, detail="数据库暂时不可用，请稍后重试") from None
 
     def event_generator():
         """生成器内不引用 db / ORM 对象，只做 LLM 流式输出。"""
         try:
-            with usage_scope(user_id, "chat"):
-                for chunk in orchestrator.dispatch_stream(module, request.message, context):
-                    payload = json.dumps({"text": chunk}, ensure_ascii=False)
-                    yield f"data: {payload}\n\n"
+            chunks = orchestrator.dispatch_stream(module, request.message, context)
+            for chunk in iter_with_usage_scope(chunks, user_id, "chat"):
+                payload = json.dumps({"text": chunk}, ensure_ascii=False)
+                yield f"data: {payload}\n\n"
             yield "data: [DONE]\n\n"
         except QuotaExceededError as e:
+            error_payload = json.dumps({"error": str(e)}, ensure_ascii=False)
+            yield f"data: {error_payload}\n\n"
+        except UsageAccountingError as e:
             error_payload = json.dumps({"error": str(e)}, ensure_ascii=False)
             yield f"data: {error_payload}\n\n"
         except Exception as e:  # noqa: BLE001

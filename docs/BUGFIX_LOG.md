@@ -18,6 +18,15 @@
 
 ---
 
+### 2026-10-11 BFF 资料接口尾斜杠重定向导致保存失败
+
+- **现象：** 真实 Next.js → FastAPI → PostgreSQL 联调中，`PUT /api/proxy/profile/` 返回 307，无法保存画像。
+- **排查：** Next.js 将尾斜杠规范化后，代理上游为 `/api/profile`；FastAPI 要求 `/api/profile/`，返回 307。代理使用 `redirect: manual` 且不透传 Location。首次修复使用响应体 cancel，在 GET 的空重定向响应处稳定超时，后端日志只有 307、没有后续 GET。
+- **根因：** 两层路由的尾斜杠规范化不同，代理未处理该规范跳转；本机 Node 对空响应体的取消等待又阻止后续转发。
+- **修复：** 代理消费重定向响应后，仅对 307/308 的同源、同查询、仅末尾斜杠变化重发一次，保留方法、请求体与超时。拒绝换路径、跨源、凭据和片段跳转；其他重定向保持原处理。
+- **验证：** `frontend` 执行直接 Node `scripts/test-bff-redirects.mjs`（`--experimental-strip-types`），exit 0，安全边界通过；`backend` 执行 `../.venv/Scripts/python.exe tests/test_postgresql_bff.py`，exit 0，隔离真实服务下 PUT/GET、属主隔离、登录 Cookie 与 SSE 通过。
+- **遗留：** 无接口或鉴权契约变更；需要重新构建并重启生产前端加载修复。
+
 ### 2026-10-10 一键启动脚本被误转码，中文显示为“锟斤拷”
 
 - **现象：** 双击 `start.bat`，标题、自检与端口提示出现大量“锟斤拷”；用户同时报告一条未知命令错误，以及 3000 端口被 PID 35344 占用。

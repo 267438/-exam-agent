@@ -75,10 +75,16 @@ def validate_create_payload(payload) -> None:
         text = getattr(m, "text", "") or ""
         if not name:
             raise bad_request("资料名称不能为空")
+        if len(name) > 200:
+            raise bad_request("资料名称过长（最多 200 字）")
         if not text.strip():
             raise bad_request(f"资料「{name}」内容为空")
         if len(text) > MAX_MATERIAL_CHARS:
             raise bad_request(f"资料「{name}」超过单份 {MAX_MATERIAL_CHARS} 字上限")
+        from app.services.custom_course_chunker import _HEADING_RE
+
+        if any(len(match.group(2).strip()) > 300 for match in _HEADING_RE.finditer(text)):
+            raise bad_request(f"资料「{name}」小节标题超过 300 字")
         total += len(text)
     if total > MAX_MATERIALS_TOTAL_CHARS:
         raise bad_request(f"资料合计超过 {MAX_MATERIALS_TOTAL_CHARS} 字上限")
@@ -107,6 +113,8 @@ def normalize_outline(
     days_raw = raw.get("days")
     if not title:
         raise llm_failed("大纲结构不合法：缺少 title")
+    if len(title) > 200:
+        raise llm_failed("大纲结构不合法：课程标题超过 200 字")
     if not isinstance(days_raw, list) or not days_raw:
         raise llm_failed("大纲结构不合法：缺少 days")
 
@@ -270,6 +278,10 @@ def normalize_lesson(raw: dict) -> dict:
         raise llm_failed("讲义结构不合法：lesson_markdown 为空")
     if "正确答案" in markdown:
         raise llm_failed("讲义结构不合法：正文不得包含答案")
+    from app.services.custom_course_chunker import _HEADING_RE
+
+    if any(len(match.group(2).strip()) > 300 for match in _HEADING_RE.finditer(markdown)):
+        raise llm_failed("讲义结构不合法：小节标题超过 300 字")
 
     quiz = _normalize_quiz_items(raw.get("quiz"), "小测")
     quiz_spares = _normalize_quiz_items(raw.get("quiz_spares"), "备用题")

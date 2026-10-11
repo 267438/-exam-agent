@@ -4,7 +4,7 @@
 背景（CHG-007）：小测取题原先按「到期复习」选天，Day 3 存在长期未清的薄弱点卡，
 导致取题永远停在 Day 3，满分通过后也不会推进到 Day 4。
 
-本测试在**数据库副本**上运行，绝不触碰 backend/exam_agent.db 真实数据。
+本测试在**UUID 隔离 PostgreSQL 测试库**上运行，绝不触碰 backend/exam_agent.db 真实数据。
 LLM 调用被 monkeypatch 成固定返回「全部正确」，因此无需 API Key、结果确定。
 
 运行：
@@ -16,30 +16,25 @@ from __future__ import annotations
 import json
 import os
 from datetime import date, timedelta
-import shutil
 import sys
-import tempfile
 
 BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, BACKEND_DIR)
+for output in (sys.stdout, sys.stderr):
+    if hasattr(output, "reconfigure"):
+        output.reconfigure(encoding="utf-8", errors="replace")
 
 # ---- 必须在 import app.* 之前把 DATABASE_URL 指向副本 ----
-SRC_DB = os.path.join(BACKEND_DIR, "exam_agent.db")
-if not os.path.exists(SRC_DB):
-    print(f"SKIP: 找不到源数据库 {SRC_DB}（需先执行 python -m scripts.ingest_ai_learning）")
-    sys.exit(0)
-
-_TMP_DIR = tempfile.mkdtemp(prefix="exam_agent_quiz_test_")
-_TEST_DB = os.path.join(_TMP_DIR, "exam_agent.db")
-shutil.copy2(SRC_DB, _TEST_DB)
-os.environ["DATABASE_URL"] = "sqlite:///" + _TEST_DB.replace("\\", "/")
-# 关掉 SQLAlchemy 的 SQL 回显，保持输出可读（.env 不会覆盖已存在的环境变量）
-os.environ["APP_ENV"] = "production"
+from tests.business_fixture import configure_database, LEARNER
+configure_database(public_days=4, learner=True)
 
 from app.core.database import SessionLocal  # noqa: E402
 from app.core.database import align_public_course_schema  # noqa: E402
 
 align_public_course_schema()
+from app.core.database import engine
+from tests.sqlite_schema_fixture import align_test_schema
+align_test_schema(engine)
 from app.models.ai_learning import AiLearningChunk, AiLearningProgress, AiLearningReview  # noqa: E402
 from app.models.wrong_question import WrongQuestion  # noqa: E402
 from app.repositories.ai_learning_repository import (  # noqa: E402
@@ -49,8 +44,8 @@ from app.repositories.ai_learning_repository import (  # noqa: E402
 )
 from app.services import llm_service as llm_module  # noqa: E402
 
-# CHG-010：user_id 现为必填参数。本测试断言的是唯一历史学习者（迁移后的真实账号）的数据。
-TEST_USER = "huxiaodong"
+# CHG-010：user_id 必填，本测试使用明确的合成学习者。
+TEST_USER = LEARNER
 from app.services.ai_learning_service import DayLockedError, ai_learning_service  # noqa: E402
 
 FAILURES: list[str] = []
@@ -189,6 +184,25 @@ def grade_with(db, day: int, judgements: list[str]) -> dict:
 
 def main() -> int:
     """执行全部断言。"""
+    # Source snapshots vary: establish this regression's historical Day 5 and
+    # Day 1 review assumptions explicitly in the disposable copy.
+    from app.services.ai_learning_generation_validate import normalize_generated_day
+    from app.models.ai_learning_generated_day import AiLearningGeneratedDay
+    from tests.test_generated_day_validate import good
+    with SessionLocal() as fixture:
+        repo = AiLearningRepository(fixture)
+        if 5 not in repo.list_question_days(TEST_USER):
+            payload = normalize_generated_day(good(5), 5)
+            row = repo.get_generated_day(TEST_USER, 5)
+            if row is None:
+                row = AiLearningGeneratedDay(user_id=TEST_USER, day=5)
+                fixture.add(row)
+            row.status = "pending_review"
+            row.content_json, row.quiz = payload["content_json"], payload["quiz"]
+            fixture.commit()
+            ai_learning_service.approve_generated_day(fixture, TEST_USER, 5)
+        ai_learning_service._ensure_day_reviews(fixture, TEST_USER, 1, "agent-learning")
+        fixture.commit()
     # 本测试专注状态推进；答案键/混合判分由 test_learning_quality 覆盖。
     ai_learning_service._quiz_rules = lambda *_args: {}
     # 打桩：所有判分一律判「正确」
@@ -361,7 +375,6 @@ def main() -> int:
     finally:
         db.close()
 
-    shutil.rmtree(_TMP_DIR, ignore_errors=True)
 
     print()
     if FAILURES:

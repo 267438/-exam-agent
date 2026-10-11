@@ -6,10 +6,11 @@ import logging
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.database import get_db
 from app.core.deps import get_current_user
-from app.core.usage_context import QuotaExceededError, usage_scope
+from app.core.usage_context import QuotaExceededError, UsageAccountingError, usage_scope
 from app.models.user import User
 from app.schemas.plan_schema import (
     PlanGenerateRequest,
@@ -18,6 +19,7 @@ from app.schemas.plan_schema import (
     StudyPlanListResponse,
 )
 from app.services.plan_service import plan_service
+from app.services.string_field_validation import StringFieldValidationError
 
 logger = logging.getLogger(__name__)
 
@@ -68,6 +70,14 @@ async def generate_plan(
         raise
     except QuotaExceededError as e:
         raise HTTPException(status_code=429, detail=str(e)) from e
+    except UsageAccountingError as e:
+        raise HTTPException(status_code=503, detail=str(e)) from None
+    except StringFieldValidationError as e:
+        raise HTTPException(status_code=502, detail="生成内容校验失败：" + str(e)) from e
+    except SQLAlchemyError:
+        db.rollback()
+        logger.error("学习计划数据库写入失败")
+        raise HTTPException(status_code=503, detail="数据库暂时不可用，请稍后重试") from None
     except Exception as e:
         logger.exception("生成学习计划失败: %s", e)
         raise HTTPException(status_code=500, detail="生成计划失败，请稍后重试")

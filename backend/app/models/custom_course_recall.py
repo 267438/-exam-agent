@@ -13,7 +13,7 @@ from datetime import datetime
 from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.core.database import Base
+from app.core.model_base import Base
 
 RECALL_STATUS_PENDING = "pending"
 RECALL_STATUS_DONE = "done"

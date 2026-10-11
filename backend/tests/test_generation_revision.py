@@ -9,7 +9,7 @@
 ⚠️ 全程**不调用真实 LLM**（大纲/讲义修订替换 ``custom_course_llm.complete_json`` 模块属性，
 Day 修订替换 ``ai_learning_service.complete_json`` 模块级名字——两个桩注入点刻意不同，
 前者经模块属性调用、后者在模块顶部 from-import，替换错位置桩不生效），
-也**不触碰** backend/exam_agent.db（在副本上跑）。
+也**不触碰** backend/exam_agent.db（在合成隔离库上跑）。
 
 运行：
     cd backend && python tests/test_generation_revision.py
@@ -19,9 +19,7 @@ from __future__ import annotations
 
 import json
 import os
-import shutil
 import sys
-import tempfile
 import traceback
 from datetime import datetime
 
@@ -35,44 +33,33 @@ except (AttributeError, ValueError):
 
 # ==================== 数据库副本准备（须在导入 app.* 数据库模块前设好环境） ====================
 
-SRC_DB = os.path.join(BACKEND_DIR, "exam_agent.db")
-HAS_DB = os.path.exists(SRC_DB)
-if HAS_DB:
-    # 复制真实库到临时目录，所有用例只在副本上跑
-    _TMP_DIR = tempfile.mkdtemp(prefix="exam_agent_generation_revision_")
-    _TEST_DB = os.path.join(_TMP_DIR, "exam_agent.db")
-    shutil.copy2(SRC_DB, _TEST_DB)
-    os.environ["DATABASE_URL"] = "sqlite:///" + _TEST_DB.replace("\\", "/")
-    os.environ["APP_ENV"] = "production"
-    os.environ.setdefault("AUTH_SECRET_KEY", "generation-revision-test-secret")
-
-# 纯函数导入：不依赖数据库，无副本时也可单独跑前半部分
+from tests.business_fixture import configure_database, prepare_database
+configure_database(public_days=4, learner=True)
 from app.services.generation_revision_prompt import render_revision_instruction  # noqa: E402
 
-if HAS_DB:
-    from app.core.database import Base, SessionLocal, engine  # noqa: E402
-    from app.core.database import align_public_course_schema  # noqa: E402
+from app.core.database import Base, SessionLocal, engine  # noqa: E402
+from app.core.database import align_public_course_schema  # noqa: E402
 
-    align_public_course_schema()
-    from app.models import AiLearningProgress, User  # noqa: E402
-    from app.models.ai_learning_generated_day import (  # noqa: E402
-        STATUS_ACTIVE,
-        STATUS_PENDING_REVIEW,
-        AiLearningGeneratedDay,
-    )
-    from app.models.custom_course import CustomCourse, CustomCourseChunk, CustomCourseLesson  # noqa: E402
-    from app.repositories.ai_learning_repository import AiLearningRepository  # noqa: E402
-    from app.repositories.custom_course_repository import CustomCourseRepository  # noqa: E402
-    from app.services import custom_course_llm  # noqa: E402
-    import app.services.ai_learning_service as ai_learning_module  # noqa: E402
-    from app.services.ai_learning_service import (  # noqa: E402
-        GenerationError,
-        ai_learning_service,
-    )
-    from app.services.custom_course_chunker import chunk_lesson  # noqa: E402
-    from app.services.custom_course_errors import CustomCourseError  # noqa: E402
-    from app.services.custom_course_service import custom_course_service  # noqa: E402
-    from app.services.security import hash_password  # noqa: E402
+align_public_course_schema()
+from app.models import AiLearningProgress, User  # noqa: E402
+from app.models.ai_learning_generated_day import (  # noqa: E402
+    STATUS_ACTIVE,
+    STATUS_PENDING_REVIEW,
+    AiLearningGeneratedDay,
+)
+from app.models.custom_course import CustomCourse, CustomCourseChunk, CustomCourseLesson  # noqa: E402
+from app.repositories.ai_learning_repository import AiLearningRepository  # noqa: E402
+from app.repositories.custom_course_repository import CustomCourseRepository  # noqa: E402
+from app.services import custom_course_llm  # noqa: E402
+import app.services.ai_learning_service as ai_learning_module  # noqa: E402
+from app.services.ai_learning_service import (  # noqa: E402
+    GenerationError,
+    ai_learning_service,
+)
+from app.services.custom_course_chunker import chunk_lesson  # noqa: E402
+from app.services.custom_course_errors import CustomCourseError  # noqa: E402
+from app.services.custom_course_service import custom_course_service  # noqa: E402
+from app.services.security import hash_password  # noqa: E402
 
 # ==================== 纯函数用例（原有 4 个） ====================
 
@@ -132,8 +119,9 @@ def test_render_revision_instruction_review_not_dict():
 
 # ==================== 数据库副本：桩与造数助手 ====================
 
-if HAS_DB:
-    Base.metadata.create_all(bind=engine)
+prepare_database(engine)
+from tests.sqlite_schema_fixture import align_test_schema
+align_test_schema(engine)
 
 #: 全局失败清单：check() 与 main() 共同写入，退出码据此判定
 failures: list[str] = []
@@ -999,18 +987,15 @@ def main() -> int:
             print(f"  [ERROR] {type(exc).__name__}: {exc}")
             failures.append(func.__name__)
 
-    if HAS_DB:
-        db = SessionLocal()
-        try:
-            seed_users(db)
-            test_revise_outline_db(db)
-            test_revise_lesson_db(db)
-            test_regenerate_lesson_db(db)
-            test_revise_day_db(db)
-        finally:
-            db.close()
-    else:
-        print("\nSKIP: 数据库副本部分（找不到源 exam_agent.db，仅覆盖纯函数用例）")
+    db = SessionLocal()
+    try:
+        seed_users(db)
+        test_revise_outline_db(db)
+        test_revise_lesson_db(db)
+        test_regenerate_lesson_db(db)
+        test_revise_day_db(db)
+    finally:
+        db.close()
 
     print()
     if failures:

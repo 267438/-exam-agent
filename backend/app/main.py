@@ -60,12 +60,22 @@ def create_app() -> FastAPI:
     app.include_router(today_router)
     app.include_router(exam_router)
 
-    from app.core.usage_context import QuotaExceededError
+    from app.core.usage_context import QuotaExceededError, UsageAccountingError
 
     @app.exception_handler(QuotaExceededError)
     async def quota_exceeded_handler(_request, exc: QuotaExceededError):
         """未被端点显式捕获的额度异常也统一 429。"""
         return JSONResponse(status_code=429, content={"detail": str(exc)})
+
+    @app.exception_handler(UsageAccountingError)
+    async def usage_accounting_handler(_request, exc: UsageAccountingError):
+        return JSONResponse(status_code=503, content={"detail": str(exc)})
+
+    from sqlalchemy.exc import SQLAlchemyError
+
+    @app.exception_handler(SQLAlchemyError)
+    async def database_handler(_request, _exc):
+        return JSONResponse(status_code=503, content={"detail": "数据库暂不可用，请稍后重试"})
 
     @app.on_event("startup")
     async def on_startup():
@@ -85,10 +95,15 @@ def create_app() -> FastAPI:
                 + "、".join(missing)
                 + "。请参考 backend/.env.example 补齐 backend/.env 后重启。"
             )
-        Base.metadata.create_all(bind=engine)
-        from app.core.database import align_public_course_schema
+        if engine.dialect.name == "postgresql":
+            from app.core.schema_version import validate_schema_version
 
-        align_public_course_schema()
+            validate_schema_version(engine)
+        else:
+            Base.metadata.create_all(bind=engine)
+            from app.core.database import align_public_course_schema
+
+            align_public_course_schema()
         db = SessionLocal()
         try:
             from app.services.generation_orphan import fail_orphaned_generations

@@ -8,13 +8,14 @@ SSE 生成器与 FastAPI BackgroundTasks 里不能跨线程使用请求会话。
 from __future__ import annotations
 
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
 from sqlalchemy.orm import Session
+from sqlalchemy import update
 
 from app.core.database import SessionLocal
-from app.core.usage_context import QuotaExceededError, get_usage_scope
+from app.core.usage_context import QuotaExceededError, UsageAccountingError, get_usage_scope
 from app.models.llm_usage_event import LlmUsageEvent
 from app.models.user import User
 
@@ -28,7 +29,7 @@ def current_usage_month(now: datetime | None = None) -> str:
     """返回 Asia/Shanghai 的 YYYY-MM。"""
     stamp = now or datetime.now(SHANGHAI)
     if stamp.tzinfo is None:
-        stamp = stamp.replace(tzinfo=SHANGHAI)
+        stamp = stamp.replace(tzinfo=timezone.utc)
     return stamp.astimezone(SHANGHAI).strftime("%Y-%m")
 
 
@@ -56,12 +57,21 @@ class UsageService:
             user.token_used_month = 0
             user.token_usage_month = current
 
+    @staticmethod
+    def _locked_user(db: Session, user_id: str) -> User | None:
+        # UPDATE also serializes SQLite compatibility fixtures. Reload stale identities.
+        db.execute(update(User).where(User.id == user_id).values(id=User.id))
+        return db.query(User).filter(User.id == user_id).populate_existing().one_or_none()
+
     def snapshot(self, db: Session, user: User) -> dict:
         """给 /me 与管理端用的额度视图；会落盘月切。"""
+        user_id = user.id
+        user = self._locked_user(db, user_id)
+        if user is None:
+            db.rollback()
+            raise UsageAccountingError()
         self.rollover_if_needed(user)
-        db.add(user)
         db.commit()
-        db.refresh(user)
         unlimited = is_unlimited(user)
         used = int(user.token_used_month or 0)
         quota = user.monthly_token_quota
@@ -78,10 +88,9 @@ class UsageService:
         """已用尽则抛 QuotaExceededError。管理员不拦截。"""
         db = SessionLocal()
         try:
-            user = db.query(User).filter(User.id == user_id).first()
+            user = self._locked_user(db, user_id)
             if user is None:
-                logger.warning("额度检查找不到用户：%s", user_id)
-                return
+                raise UsageAccountingError()
             self.rollover_if_needed(user)
             db.commit()
             if is_unlimited(user):
@@ -109,21 +118,25 @@ class UsageService:
         prompt_tokens: int,
         completion_tokens: int,
         total_tokens: int,
+        call_id: str | None = None,
     ) -> None:
         """累加本月已用并写流水。管理员也记账，只是不门控。"""
         if total_tokens <= 0:
             return
         db = SessionLocal()
         try:
-            user = db.query(User).filter(User.id == user_id).first()
+            user = self._locked_user(db, user_id)
             if user is None:
-                logger.warning("用量记账找不到用户：%s", user_id)
+                raise UsageAccountingError()
+            if call_id is not None and db.query(LlmUsageEvent.id).filter(LlmUsageEvent.call_id == call_id).first():
+                db.rollback()
                 return
             self.rollover_if_needed(user)
             user.token_used_month = int(user.token_used_month or 0) + int(total_tokens)
             db.add(
                 LlmUsageEvent(
                     user_id=user_id,
+                    call_id=call_id,
                     model=model or "",
                     purpose=purpose or "",
                     prompt_tokens=int(prompt_tokens or 0),
@@ -134,7 +147,7 @@ class UsageService:
             db.commit()
         except Exception:  # noqa: BLE001
             db.rollback()
-            logger.exception("用量记账失败 user=%s purpose=%s", user_id, purpose)
+            raise UsageAccountingError() from None
         finally:
             db.close()
 

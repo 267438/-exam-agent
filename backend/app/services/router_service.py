@@ -8,6 +8,7 @@
 from typing import Generator
 
 from sqlalchemy.orm import Session
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.agents.orchestrator_agent import orchestrator
 from app.core.config import settings
@@ -64,6 +65,9 @@ def prepare_context(
                 user_id=user_id,
             )
             context["knowledge_block"] = knowledge_block
+        except SQLAlchemyError:
+            db.rollback()
+            raise
         except Exception as e:  # noqa: BLE001
             # 检索失败不应让整个对话失败——退化为无知识注入的普通对话
             import logging
@@ -106,6 +110,8 @@ def route_chat(
         user_input=user_input,
         display_name=display_name,
     )
+    if db is not None:
+        db.close()
     return orchestrator.dispatch(module, user_input, context)
 
 
@@ -121,14 +127,8 @@ def route_chat_stream(
     """
     将聊天请求路由到对应的 Agent 处理（流式）。
 
-    ⚠️ 调用方必须注意：本函数返回的是**惰性生成器**。
-    为了让「查库」不落入生成器的迭代阶段，`context` 必须在**调用本函数之前**
-    就已构建完毕（`prepare_context`），或者在生成器内不访问数据库。
-    当前实现下，`prepare_context` 在生成器体外的第一行执行——
-    但 `route_chat_stream` 本身是生成器函数，函数体直到首次 `next()` 才运行。
-
-    因此 **API 层请使用 `prepare_context()` + `orchestrator.dispatch_stream()`**，
-    而不要直接依赖本函数的惰性行为（见 api/chat.py 的实现）。
+    调用时立即构建纯数据上下文并关闭读取会话，再返回 Agent 的流式迭代器。
+    后续迭代不携带数据库会话或 ORM 对象。
     """
     context = prepare_context(
         module=module,
@@ -139,4 +139,6 @@ def route_chat_stream(
         user_input=user_input,
         display_name=display_name,
     )
-    yield from orchestrator.dispatch_stream(module, user_input, context)
+    if db is not None:
+        db.close()
+    return orchestrator.dispatch_stream(module, user_input, context)

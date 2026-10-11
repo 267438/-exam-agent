@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+from app.repositories.transaction import commit
 
 from app.models.custom_course import (
     CustomCourse,
@@ -37,7 +38,7 @@ class CustomCourseRepository:
     def create_course(self, row: CustomCourse) -> CustomCourse:
         """插入课程行并提交。"""
         self.db.add(row)
-        self.db.commit()
+        commit(self.db)
         self.db.refresh(row)
         return row
 
@@ -47,6 +48,14 @@ class CustomCourseRepository:
             self.db.query(CustomCourse)
             .filter(CustomCourse.id == course_id, CustomCourse.user_id == user_id)
             .one_or_none()
+        )
+
+    def lock_course(self, user_id: str, course_id: int) -> CustomCourse | None:
+        """Refresh and lock the same course row used by generation CAS updates."""
+        return (
+            self.db.query(CustomCourse)
+            .filter(CustomCourse.id == course_id, CustomCourse.user_id == user_id)
+            .populate_existing().with_for_update().one_or_none()
         )
 
     def list_courses(self, user_id: str) -> list[CustomCourse]:
@@ -61,7 +70,7 @@ class CustomCourseRepository:
     def save_course(self, row: CustomCourse) -> None:
         """持久化课程行的字段改动。"""
         self.db.add(row)
-        self.db.commit()
+        commit(self.db)
 
     def delete_course(self, user_id: str, course_id: int) -> bool:
         """
@@ -90,6 +99,9 @@ class CustomCourseRepository:
         ):
             self.db.delete(row)
 
+        # autoflush=False: remove recall FKs before bulk-deleting referenced lessons.
+        self.db.flush()
+
         for model in (
             CustomCourseProgress,
             CustomCourseLesson,
@@ -102,7 +114,7 @@ class CustomCourseRepository:
                 .delete(synchronize_session=False)
             )
         self.db.delete(course)
-        self.db.commit()
+        commit(self.db)
         return True
 
     # ==================== 资料 ====================
@@ -110,7 +122,7 @@ class CustomCourseRepository:
     def add_materials(self, rows: list[CustomCourseMaterial]) -> list[CustomCourseMaterial]:
         """批量插入资料并提交，刷新出主键 id（供锚点使用）。"""
         self.db.add_all(rows)
-        self.db.commit()
+        commit(self.db)
         for row in rows:
             self.db.refresh(row)
         return rows
@@ -155,7 +167,7 @@ class CustomCourseRepository:
             current.section_type = row.section_type
             current.day = row.day
             current.char_count = row.char_count
-        self.db.commit()
+        commit(self.db)
 
     def list_chunks(
         self,
@@ -228,14 +240,14 @@ class CustomCourseRepository:
     def add_lesson(self, row: CustomCourseLesson) -> CustomCourseLesson:
         """插入讲义行；唯一约束冲突时抛 ``IntegrityError``（由 service 兜底重读）。"""
         self.db.add(row)
-        self.db.commit()
+        commit(self.db)
         self.db.refresh(row)
         return row
 
     def save_lesson(self, row: CustomCourseLesson) -> None:
         """持久化讲义行字段改动。"""
         self.db.add(row)
-        self.db.commit()
+        commit(self.db)
 
     # ==================== 进度 ====================
 
@@ -284,17 +296,17 @@ class CustomCourseRepository:
             row = CustomCourseProgress(**row_fields)
             self.db.add(row)
             try:
-                self.db.commit()
+                commit(self.db)
             except IntegrityError:
                 self.db.rollback()
                 row = self.get_progress_day(user_id, course_id, day)
                 if row is None:
                     raise
                 self._apply_progress_fields(row, row_fields)
-                self.db.commit()
+                commit(self.db)
         else:
             self._apply_progress_fields(row, row_fields)
-            self.db.commit()
+            commit(self.db)
         self.db.refresh(row)
         return row
 
@@ -391,7 +403,7 @@ class CustomCourseRepository:
                 continue
             if row is not None and row.status == RECALL_STATUS_PENDING:
                 row.status = RECALL_STATUS_DONE
-        self.db.commit()
+        commit(self.db)
 
     def _open_correct_recall(
         self,
@@ -433,7 +445,7 @@ class CustomCourseRepository:
     def save_recall(self, row: CustomCourseRecall) -> CustomCourseRecall:
         """持久化召回行的字段改动。"""
         self.db.add(row)
-        self.db.commit()
+        commit(self.db)
         self.db.refresh(row)
         return row
 
@@ -450,4 +462,4 @@ class CustomCourseRepository:
         )
         for row in rows:
             self.db.delete(row)
-        self.db.commit()
+        commit(self.db)

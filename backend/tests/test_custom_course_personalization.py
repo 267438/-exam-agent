@@ -20,7 +20,6 @@ from __future__ import annotations
 import os
 import re
 import sys
-import tempfile
 
 BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, BACKEND_DIR)
@@ -30,11 +29,8 @@ try:
 except (AttributeError, ValueError):
     pass
 
-_TMP = tempfile.mkdtemp(prefix="custom_course_personal_")
-_DB = os.path.join(_TMP, "t.db")
-os.environ["DATABASE_URL"] = "sqlite:///" + _DB.replace("\\", "/")
-os.environ["APP_ENV"] = "production"
-os.environ.setdefault("AUTH_SECRET_KEY", "custom-course-test-secret")
+from tests.business_fixture import configure_database, prepare_database
+configure_database()
 
 from app.core.database import Base, SessionLocal, engine  # noqa: E402
 import app.models  # noqa: E402,F401
@@ -150,7 +146,7 @@ def last_prompt() -> str:
 
 
 def main() -> int:
-    Base.metadata.create_all(bind=engine)
+    prepare_database(engine)
     db = SessionLocal()
     try:
         db.add(

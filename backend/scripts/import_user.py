@@ -325,6 +325,10 @@ def run(src_path: str, dst_path: str, username: str, dry_run: bool) -> int:
 
 
 def main() -> int:
+    from app.core.database import engine
+    from app.core.sqlite_maintenance import require_sqlite
+
+    require_sqlite(engine)
     ap = argparse.ArgumentParser(
         description="把源库里某个账号的全部数据并入本机库（保留本机其它账号）"
     )

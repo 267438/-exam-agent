@@ -1,6 +1,7 @@
 """幂等补建已交卷公开课的缺失复习卡；不改已有调度或任何成绩。"""
 
 import argparse
+from app.core.business_clock import business_today
 from datetime import date, timedelta
 
 from app.core.database import SessionLocal
@@ -9,6 +10,9 @@ from app.repositories.ai_learning_repository import AiLearningRepository
 
 
 def backfill(db, dry_run: bool) -> int:
+    from app.core.sqlite_maintenance import require_sqlite
+
+    require_sqlite(db.get_bind())
     db.get_bind().echo = False  # 运维输出仅保留计数，不打印用户数据 SQL。
     repo = AiLearningRepository(db)
     missing = []
@@ -20,7 +24,7 @@ def backfill(db, dry_run: bool) -> int:
             if repo.get_review(card.id, user_id=row.user_id) is None:
                 missing.append((row.user_id, card.id, bool(card.is_weak)))
     if not dry_run:
-        due = (date.today() + timedelta(days=1)).isoformat()
+        due = (business_today() + timedelta(days=1)).isoformat()
         for uid, chunk_id, weak in missing:
             repo.ensure_review(uid, chunk_id, due, is_weak=weak)
         db.commit()

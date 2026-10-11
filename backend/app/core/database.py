@@ -3,22 +3,36 @@
 """
 
 from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker, DeclarativeBase
+from sqlalchemy.engine import make_url
+from sqlalchemy.orm import sessionmaker
 
 from app.core.config import settings
+from app.core.model_base import Base
 
-engine = create_engine(
-    settings.database_url,
-    connect_args={"check_same_thread": False} if "sqlite" in settings.database_url else {},
-    echo=settings.app_env == "development",
-)
+
+def build_engine(database_url: str):
+    """Build one bounded application pool; PostgreSQL timestamps use UTC."""
+    url = make_url(database_url)
+    options = {"echo": settings.app_env == "development"}
+    if url.get_backend_name() == "postgresql":
+        url = url.set(drivername="postgresql+psycopg")
+        options.update(
+            pool_pre_ping=True,
+            pool_size=settings.db_pool_size,
+            max_overflow=settings.db_max_overflow,
+            pool_timeout=settings.db_pool_timeout_seconds,
+            connect_args={"connect_timeout": settings.db_connect_timeout_seconds, "options": "-c timezone=UTC"},
+        )
+    elif url.get_backend_name() == "sqlite":
+        options["connect_args"] = {"check_same_thread": False}
+    else:
+        raise RuntimeError("DATABASE_URL must use PostgreSQL or legacy SQLite")
+    return create_engine(url, **options)
+
+
+engine = build_engine(settings.database_url)
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
-
-
-class Base(DeclarativeBase):
-    """SQLAlchemy 模型基类。"""
-    pass
 
 
 def get_db():

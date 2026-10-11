@@ -29,7 +29,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.core.database import Base
+from app.core.model_base import Base
 from app.models.ai_learning import DEFAULT_COURSE_SLUG
 
 # ==================== 生成与审核状态 ====================
@@ -134,6 +134,9 @@ class AiLearningGeneratedDay(Base):
     )
 
     # 主键
+    generation_version: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    execution_token: Mapped[str | None] = mapped_column(String(36), nullable=True)
+
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
 
     # ★ 归属用户（NOT NULL）。生成物**永远是私有的**：

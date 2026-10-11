@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 from app.agents.custom_course_agent import CustomCourseAgent
 from app.core.database import get_db
 from app.core.deps import get_current_user
-from app.core.usage_context import QuotaExceededError, usage_scope
+from app.core.usage_context import QuotaExceededError, UsageAccountingError, usage_scope, iter_with_usage_scope
 from app.models.user import User
 from app.schemas.custom_course_schema import (
     AskRequest,
@@ -81,14 +81,18 @@ def create_course(
     db: Session = Depends(get_db),
 ) -> dict:
     """创建课程占位（generating），大纲在后台生成。"""
+    user_id = user.id
     try:
-        with usage_scope(user.id, "generate"):
-            usage_service.assert_quota(user.id)
+        with usage_scope(user_id, "generate"):
+            usage_service.assert_quota(user_id)
             course = custom_course_service.create_course(
-                db, user.id, request, run_llm=False
+                db, user_id, request, run_llm=False
             )
-        background_tasks.add_task(fill_outline_job, user.id, course.id)
-        return custom_course_service.get_detail(db, user.id, course.id)
+        background_tasks.add_task(fill_outline_job, user_id, course.id, course.generation_version)
+        view = custom_course_service.get_detail(db, user_id, course.id)
+        db.expunge_all()
+        db.close()
+        return view
     except QuotaExceededError as e:
         raise HTTPException(status_code=429, detail=str(e)) from e
     except CustomCourseError as e:
@@ -101,7 +105,8 @@ def list_courses(
     db: Session = Depends(get_db),
 ) -> dict:
     """当前用户的课程列表。"""
-    items = custom_course_service.list_courses(db, user.id)
+    user_id = user.id
+    items = custom_course_service.list_courses(db, user_id)
     return {"items": items, "total": len(items)}
 
 
@@ -112,8 +117,9 @@ def get_course(
     db: Session = Depends(get_db),
 ) -> dict:
     """课程详情（含大纲与推导进度）。"""
+    user_id = user.id
     try:
-        return custom_course_service.get_detail(db, user.id, course_id)
+        return custom_course_service.get_detail(db, user_id, course_id)
     except CustomCourseError as e:
         _raise(e)
 
@@ -126,12 +132,16 @@ def regenerate_outline(
     db: Session = Depends(get_db),
 ) -> dict:
     """重新生成大纲（仅 draft / failed）。立刻返回 generating，LLM 后台跑。"""
+    user_id = user.id
     try:
-        with usage_scope(user.id, "generate"):
-            usage_service.assert_quota(user.id)
-            custom_course_service.begin_regenerate_outline(db, user.id, course_id)
-        background_tasks.add_task(fill_outline_job, user.id, course_id)
-        return custom_course_service.get_detail(db, user.id, course_id)
+        with usage_scope(user_id, "generate"):
+            usage_service.assert_quota(user_id)
+            course = custom_course_service.begin_regenerate_outline(db, user_id, course_id)
+        background_tasks.add_task(fill_outline_job, user_id, course_id, course.generation_version)
+        view = custom_course_service.get_detail(db, user_id, course_id)
+        db.expunge_all()
+        db.close()
+        return view
     except QuotaExceededError as e:
         raise HTTPException(status_code=429, detail=str(e)) from e
     except CustomCourseError as e:
@@ -145,10 +155,11 @@ def revise_outline(
     db: Session = Depends(get_db),
 ) -> dict:
     """按审查意见修订草稿大纲（仅 draft 且已审出问题）。LLM 失败保留旧大纲。"""
+    user_id = user.id
     try:
-        with usage_scope(user.id, "revise"):
-            custom_course_service.revise_outline(db, user.id, course_id)
-        return custom_course_service.get_detail(db, user.id, course_id)
+        with usage_scope(user_id, "revise"):
+            custom_course_service.revise_outline(db, user_id, course_id)
+        return custom_course_service.get_detail(db, user_id, course_id)
     except QuotaExceededError as e:
         raise HTTPException(status_code=429, detail=str(e)) from e
     except CustomCourseError as e:
@@ -163,10 +174,14 @@ def confirm_course(
     db: Session = Depends(get_db),
 ) -> dict:
     """确认开课（draft → active），并后台预生成 Day 1 讲义。"""
+    user_id = user.id
     try:
-        custom_course_service.confirm(db, user.id, course_id)
-        background_tasks.add_task(pregen_next_lesson, user.id, course_id, 1)
-        return custom_course_service.get_detail(db, user.id, course_id)
+        custom_course_service.confirm(db, user_id, course_id)
+        background_tasks.add_task(pregen_next_lesson, user_id, course_id, 1)
+        view = custom_course_service.get_detail(db, user_id, course_id)
+        db.expunge_all()
+        db.close()
+        return view
     except CustomCourseError as e:
         _raise(e)
 
@@ -178,8 +193,9 @@ def delete_course(
     db: Session = Depends(get_db),
 ) -> None:
     """级联删除本课全部行。"""
+    user_id = user.id
     try:
-        custom_course_service.delete_course(db, user.id, course_id)
+        custom_course_service.delete_course(db, user_id, course_id)
     except CustomCourseError as e:
         _raise(e)
 
@@ -194,8 +210,9 @@ def get_lesson(
     db: Session = Depends(get_db),
 ) -> dict:
     """只读取某天讲义（无答案）。不调用 LLM。"""
+    user_id = user.id
     try:
-        return custom_course_service.get_lesson(db, user.id, course_id, day)
+        return custom_course_service.get_lesson(db, user_id, course_id, day)
     except CustomCourseError as e:
         _raise(e)
 
@@ -209,13 +226,17 @@ def generate_lesson(
     db: Session = Depends(get_db),
 ) -> dict:
     """显式触发生成某天讲义。占位后立刻返回，LLM 后台跑。"""
+    user_id = user.id
     try:
-        with usage_scope(user.id, "lesson"):
+        with usage_scope(user_id, "lesson"):
             view = custom_course_service.start_lesson_generation(
-                db, user.id, course_id, day
+                db, user_id, course_id, day
             )
+        version = view.pop("generation_version", None)
         if view.get("status") == "generating":
-            background_tasks.add_task(complete_lesson_job, user.id, course_id, day)
+            background_tasks.add_task(complete_lesson_job, user_id, course_id, day, version)
+        db.expunge_all()
+        db.close()
         return view
     except QuotaExceededError as e:
         raise HTTPException(status_code=429, detail=str(e)) from e
@@ -236,9 +257,10 @@ def review_outline(
     db: Session = Depends(get_db),
 ) -> GenerationReviewResponse:
     """审查草稿大纲。仅 ``draft`` 可审；他人课程 404。未配置审查模型 → 503。"""
+    user_id = user.id
     try:
-        with usage_scope(user.id, "review"):
-            result = generation_review_service.review_outline(db, user.id, course_id)
+        with usage_scope(user_id, "review"):
+            result = generation_review_service.review_outline(db, user_id, course_id)
     except QuotaExceededError as e:
         raise HTTPException(status_code=429, detail=str(e)) from e
     except GenerationReviewError as e:
@@ -256,9 +278,10 @@ def review_lesson(
     db: Session = Depends(get_db),
 ) -> GenerationReviewResponse:
     """审查某天讲义与小测。讲义须已就绪；**只读**，不会触发生成。"""
+    user_id = user.id
     try:
-        with usage_scope(user.id, "review"):
-            result = generation_review_service.review_lesson(db, user.id, course_id, day)
+        with usage_scope(user_id, "review"):
+            result = generation_review_service.review_lesson(db, user_id, course_id, day)
     except QuotaExceededError as e:
         raise HTTPException(status_code=429, detail=str(e)) from e
     except GenerationReviewError as e:
@@ -279,8 +302,9 @@ def get_lesson_ai_review(
     ★ 刻意**不**并入 ``GET /lessons/{day}``：那条 GET 的契约是学习视图、
     小测无答案（已有单测锁定），而审查意见可能直接点出答案。
     """
+    user_id = user.id
     try:
-        result = generation_review_service.get_lesson_review(db, user.id, course_id, day)
+        result = generation_review_service.get_lesson_review(db, user_id, course_id, day)
     except GenerationReviewError as e:
         _raise_review(e)
     return LessonAiReviewResponse(**result)
@@ -294,9 +318,10 @@ def revise_lesson(
     db: Session = Depends(get_db),
 ) -> dict:
     """按审查意见修订某天讲义（须已就绪且已审出问题）。同步重写，可能耗时 10–40s。"""
+    user_id = user.id
     try:
-        with usage_scope(user.id, "revise"):
-            return custom_course_service.revise_lesson(db, user.id, course_id, day)
+        with usage_scope(user_id, "revise"):
+            return custom_course_service.revise_lesson(db, user_id, course_id, day)
     except QuotaExceededError as e:
         raise HTTPException(status_code=429, detail=str(e)) from e
     except CustomCourseError as e:
@@ -311,9 +336,10 @@ def regenerate_lesson(
     db: Session = Depends(get_db),
 ) -> dict:
     """整单重生成某天讲义（须已就绪且为当前学习天）。同步重写，失败不落库。"""
+    user_id = user.id
     try:
-        with usage_scope(user.id, "lesson"):
-            return custom_course_service.regenerate_lesson(db, user.id, course_id, day)
+        with usage_scope(user_id, "lesson"):
+            return custom_course_service.regenerate_lesson(db, user_id, course_id, day)
     except QuotaExceededError as e:
         raise HTTPException(status_code=429, detail=str(e)) from e
     except CustomCourseError as e:
@@ -330,8 +356,9 @@ def get_quiz(
     db: Session = Depends(get_db),
 ) -> dict:
     """取某天小测题目（无答案）。"""
+    user_id = user.id
     try:
-        return custom_course_service.get_quiz(db, user.id, course_id, day)
+        return custom_course_service.get_quiz(db, user_id, course_id, day)
     except CustomCourseError as e:
         _raise(e)
 
@@ -351,14 +378,18 @@ def submit_quiz(
     通过后**后台预生成**下一天讲义（CHG-030）：判分是明确的 POST 用户动作。
     预生成复用 ``get_or_create_lesson`` 的全部门控（越界 / 已就绪 / 生成中均零花费早退），失败只记日志。
     """
+    user_id = user.id
     try:
         result = custom_course_service.submit_quiz(
-            db, user.id, course_id, day, [a.model_dump() for a in request.answers]
+            db, user_id, course_id, day, [a.model_dump() for a in request.answers]
         )
     except CustomCourseError as e:
         _raise(e)
-    if result.get("passed") and result.get("current_day", 0) > day:
-        background_tasks.add_task(pregen_next_lesson, user.id, course_id, day + 1)
+    first_pass = result.pop("first_pass", True)
+    if first_pass and result.get("passed") and result.get("current_day", 0) > day:
+        background_tasks.add_task(pregen_next_lesson, user_id, course_id, day + 1)
+    db.expunge_all()
+    db.close()
     return result
 
 
@@ -371,8 +402,9 @@ def list_recalls(
     db: Session = Depends(get_db),
 ) -> dict:
     """本课已到期的已掌握点。只读，不改到期日。"""
+    user_id = user.id
     try:
-        return custom_course_service.list_course_recalls(db, user.id, course_id)
+        return custom_course_service.list_course_recalls(db, user_id, course_id)
     except CustomCourseError as e:
         _raise(e)
 
@@ -386,9 +418,10 @@ def complete_recall(
     db: Session = Depends(get_db),
 ) -> dict:
     """还记得则拉长间隔，没记住则改为本地明天。他人的行返回 404。"""
+    user_id = user.id
     try:
         return custom_course_service.complete_recall(
-            db, user.id, course_id, recall_id, request.remembered
+            db, user_id, course_id, recall_id, request.remembered
         )
     except CustomCourseError as e:
         _raise(e)
@@ -412,10 +445,11 @@ def ask_stream(
 
     ★ ctx 在端点内查库构建为纯 dict；生成器内**不含任何 ORM 对象**。
     """
+    user_id = user.id
     try:
-        ctx = custom_course_service.prepare_ask(db, user.id, course_id, request.question)
-        with usage_scope(user.id, "ask"):
-            usage_service.assert_quota(user.id)
+        ctx = custom_course_service.prepare_ask(db, user_id, course_id, request.question)
+        with usage_scope(user_id, "ask"):
+            usage_service.assert_quota(user_id)
     except QuotaExceededError as e:
         raise HTTPException(status_code=429, detail=str(e)) from e
     except CustomCourseError as e:
@@ -423,17 +457,21 @@ def ask_stream(
 
     user_id = user.id
 
+    db.expunge_all()
+    db.close()
+
     def event_generator():
         try:
             yield f"data: {json.dumps({'sources': ctx['sources']}, ensure_ascii=False)}\n\n"
-            with usage_scope(user_id, "ask"):
-                for piece in CustomCourseAgent().run_stream(request.question, ctx):
-                    yield f"data: {json.dumps({'text': piece}, ensure_ascii=False)}\n\n"
+            for piece in iter_with_usage_scope(CustomCourseAgent().run_stream(request.question, ctx), user_id, "ask"):
+                yield f"data: {json.dumps({'text': piece}, ensure_ascii=False)}\n\n"
             yield "data: [DONE]\n\n"
         except QuotaExceededError as e:
             yield f"data: {json.dumps({'error': str(e)}, ensure_ascii=False)}\n\n"
+        except UsageAccountingError as e:
+            yield f"data: {json.dumps({'error': str(e)}, ensure_ascii=False)}\n\n"
         except Exception as e:  # noqa: BLE001
-            logger.exception("自定义课程流式问答失败: %s", e)
+            logger.warning("自定义课程流式问答失败: %s", type(e).__name__)
             yield f"data: {json.dumps({'error': '问答失败，请稍后重试'}, ensure_ascii=False)}\n\n"
 
     return StreamingResponse(

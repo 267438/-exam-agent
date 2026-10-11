@@ -1,7 +1,7 @@
 """
 额度月切、门控与记账单测（CHG-033）。
 
-自建空白 SQLite，不碰 exam_agent.db。
+自建空白 PostgreSQL 隔离库，不碰 exam_agent.db。
 
 运行：
     cd backend && python tests/test_usage_service.py
@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import os
 import sys
-import tempfile
 
 BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, BACKEND_DIR)
@@ -21,11 +20,8 @@ try:
 except (AttributeError, ValueError):
     pass
 
-_TMP_DIR = tempfile.mkdtemp(prefix="exam_agent_usage_")
-_TEST_DB = os.path.join(_TMP_DIR, "exam_agent.db")
-os.environ["DATABASE_URL"] = "sqlite:///" + _TEST_DB.replace("\\", "/")
-os.environ["APP_ENV"] = "production"
-os.environ.setdefault("AUTH_SECRET_KEY", "usage-test-secret")
+from tests.business_fixture import configure_database, prepare_database
+configure_database()
 
 from app.core.database import Base, SessionLocal, engine  # noqa: E402
 from app.core.usage_context import QuotaExceededError, usage_scope  # noqa: E402
@@ -40,7 +36,7 @@ from app.services.usage_service import (  # noqa: E402
     usage_service,
 )
 
-Base.metadata.create_all(bind=engine)
+prepare_database(engine)
 
 failures: list[str] = []
 

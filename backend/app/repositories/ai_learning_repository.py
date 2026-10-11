@@ -8,10 +8,13 @@ from __future__ import annotations
 
 import logging
 import re
+from app.core.business_clock import business_today
 from datetime import date, datetime, timedelta
 
-from sqlalchemy import desc, or_, select
+from sqlalchemy import and_, desc, or_, select
 from sqlalchemy.orm import Session
+from app.repositories.transaction import commit as repository_commit
+from app.services.generation_concurrency import start_batch
 
 from app.models.ai_learning import (
     AiLearningChunk,
@@ -68,7 +71,7 @@ def current_course_content_filter(course_slug: str):
     )
     return or_(
         ~AiLearningChunk.anchor.like("gen:%"),
-        AiLearningChunk.day.not_in(public_days),
+        and_(AiLearningChunk.day.not_in(public_days), AiLearningChunk.content != ""),
     )
 
 
@@ -88,7 +91,7 @@ def _clear_ai_review(row: AiLearningGeneratedDay) -> None:
 
 def today_iso() -> str:
     """返回今天的 YYYY-MM-DD。"""
-    return date.today().isoformat()
+    return business_today().isoformat()
 
 
 def parse_iso(value: str | None) -> date | None:
@@ -259,7 +262,7 @@ class AiLearningRepository:
             char_count=len(content),
         )
         self.db.add(row)
-        self.db.commit()
+        repository_commit(self.db)
         self.db.refresh(row)
         return row
 
@@ -272,7 +275,7 @@ class AiLearningRepository:
         if row.origin != "user":
             return False
         self.db.delete(row)
-        self.db.commit()
+        repository_commit(self.db)
         return True
 
     def get_quiz_questions(
@@ -574,7 +577,7 @@ class AiLearningRepository:
         row.quiz_score = score
         row.quiz_total = total
         row.quiz_taken = True
-        self.db.commit()
+        repository_commit(self.db)
         self.db.refresh(row)
         return row
 
@@ -589,7 +592,7 @@ class AiLearningRepository:
         if not review:
             return
         review.is_weak = is_weak
-        self.db.commit()
+        repository_commit(self.db)
 
     def save_practice_evidence(
         self, day: int, user_id: str, course_slug: str, evidence: dict,
@@ -599,7 +602,7 @@ class AiLearningRepository:
             row = AiLearningProgress(user_id=user_id, course_slug=course_slug, day=day)
             self.db.add(row)
         row.practice_evidence = evidence
-        self.db.commit()
+        repository_commit(self.db)
         self.db.refresh(row)
         return row
 
@@ -710,7 +713,7 @@ class AiLearningRepository:
         elif outcome == "forgot":
             next_interval = 1
 
-        base = parse_iso(reviewed_on) or date.today()
+        base = parse_iso(reviewed_on) or business_today()
         # 比较到期日和计数，保证两个会话提交同一次到期任务时只有一个推进。
         self.db.query(AiLearningReview).filter(
             AiLearningReview.id == review.id,
@@ -726,7 +729,7 @@ class AiLearningRepository:
             "is_weak": outcome != "remembered",
         }, synchronize_session=False)
 
-        self.db.commit()
+        repository_commit(self.db)
         self.db.refresh(review)
         return review
 
@@ -819,6 +822,7 @@ class AiLearningRepository:
             course_slug=self._slug(course_slug),
             day=day,
             status=STATUS_GENERATING,
+            generation_version=1,
             topic=topic,
             stage=stage,
             difficulty=difficulty,
@@ -829,13 +833,14 @@ class AiLearningRepository:
             generating_started_at=started_at or datetime.utcnow(),
         )
         self.db.add(row)
-        self.db.commit()
+        repository_commit(self.db)
         self.db.refresh(row)
         return row
 
     def restart_generated(
         self, user_id: str, day: int, course_slug: str = DEFAULT_COURSE_SLUG,
-    ) -> AiLearningGeneratedDay | None:
+        *, expected_status: str | None = None, expected_version: int | None = None,
+    ) -> int | None:
         """把记录重置回 ``generating``,用于超时接管、失败重试与手动重新生成。
 
         ★ 会**清空** ``content_json`` / ``quiz`` / ``raw_llm_output``：
@@ -851,21 +856,20 @@ class AiLearningRepository:
             day: 课程天数。
 
         Returns:
-            更新后的记录；不存在返回 ``None``。
+            本次 CAS 授权的版本整数；不存在或状态/版本变化返回 ``None``。
         """
         row = self.get_generated_day(user_id, day, course_slug=course_slug)
         if row is None:
             return None
-        row.status = STATUS_GENERATING
-        row.generating_started_at = datetime.utcnow()
-        row.error_message = ""
-        row.content_json = {}
-        row.quiz = []
-        row.raw_llm_output = ""
-        _clear_ai_review(row)
-        self.db.commit()
-        self.db.refresh(row)
-        return row
+        version = start_batch(self.db, row, {
+            "status": STATUS_GENERATING, "generating_started_at": datetime.utcnow(),
+            "error_message": "", "content_json": {}, "quiz": [], "raw_llm_output": "",
+            "ai_review": {}, "ai_reviewed_at": None, "ai_review_model": "",
+        }, expected_status=expected_status, expected_version=expected_version)
+        if version is None:
+            return None
+        repository_commit(self.db)
+        return version
 
     def save_generated_content(
         self,
@@ -902,7 +906,7 @@ class AiLearningRepository:
         row.raw_llm_output = raw_llm_output
         row.error_message = ""
         _clear_ai_review(row)
-        self.db.commit()
+        repository_commit(self.db)
         self.db.refresh(row)
         return row
 
@@ -938,7 +942,7 @@ class AiLearningRepository:
         row.quiz = []
         row.raw_llm_output = ""
         _clear_ai_review(row)
-        self.db.commit()
+        repository_commit(self.db)
         self.db.refresh(row)
         return row
 
@@ -964,7 +968,7 @@ class AiLearningRepository:
             return None
         row.status = STATUS_ACTIVE
         row.reviewed_at = reviewed_at or datetime.utcnow()
-        self.db.commit()
+        repository_commit(self.db)
         self.db.refresh(row)
         return row
 
@@ -990,7 +994,7 @@ class AiLearningRepository:
             return None
         row.status = STATUS_REJECTED
         row.reviewed_at = reviewed_at or datetime.utcnow()
-        self.db.commit()
+        repository_commit(self.db)
         self.db.refresh(row)
         return row
 
@@ -1024,7 +1028,7 @@ class AiLearningRepository:
         row.ai_review = review or {}
         row.ai_reviewed_at = reviewed_at or datetime.utcnow()
         row.ai_review_model = model or ""
-        self.db.commit()
+        repository_commit(self.db)
         self.db.refresh(row)
         return row
 
@@ -1055,34 +1059,36 @@ class AiLearningRepository:
             实际写入的 chunk 条数。
         """
         slug = self._slug(course_slug)
-        self.delete_generated_chunks(user_id, day, commit=False, course_slug=slug)
+        existing = {c.anchor: c for c in self.list_generated_chunks(user_id, day, course_slug=slug, include_archived=True)}
+        retained = set()
         for item in chunks:
             section_type = item["section_type"]
             seq = int(item.get("seq") or 0)
-            content = item.get("content") or ""
-            self.db.add(
-                AiLearningChunk(
-                    owner_user_id=user_id,
-                    origin="user",
-                    course_slug=slug,
-                    day=day,
-                    section_type=section_type,
-                    sub_types=list(item.get("sub_types") or []),
-                    seq=seq,
-                    title=item.get("title") or "",
-                    content=content,
-                    options=list(item.get("options") or []),
-                    # java_code 仅为调试便利,前端不消费,故不额外抽取
-                    java_code="",
-                    tags=list(item.get("tags") or []),
-                    # 复习块与平台课程保持一致:教练判定的高遗忘风险点
-                    is_weak=section_type == "review",
-                    source_file="",
-                    anchor=generated_anchor(user_id, day, section_type, seq),
-                    char_count=len(content),
-                )
-            )
-        self.db.commit()
+            anchor = generated_anchor(user_id, day, section_type, seq)
+            retained.add(anchor)
+            row = existing.get(anchor)
+            if row is None:
+                row = AiLearningChunk(owner_user_id=user_id, origin="user", course_slug=slug,
+                    day=day, section_type=section_type, seq=seq, anchor=anchor)
+                self.db.add(row)
+            row.title = item.get("title") or ""
+            row.content = item.get("content") or ""
+            row.sub_types = list(item.get("sub_types") or [])
+            row.options = list(item.get("options") or [])
+            row.tags = list(item.get("tags") or [])
+            row.java_code = ""
+            row.is_weak = section_type == "review"
+            row.source_file = ""
+            row.char_count = len(row.content)
+        for anchor, row in existing.items():
+            if anchor not in retained:
+                # Historical review FKs must keep their card identity.
+                if self.db.query(AiLearningReview.id).filter(AiLearningReview.chunk_id == row.id).first():
+                    row.content = ""
+                    row.char_count = 0
+                else:
+                    self.db.delete(row)
+        repository_commit(self.db)
         return len(chunks)
 
     def delete_generated_chunks(
@@ -1102,21 +1108,21 @@ class AiLearningRepository:
         Returns:
             实际删除的 chunk 条数。
         """
-        deleted = (
-            self.db.query(AiLearningChunk)
-            .filter(
-                AiLearningChunk.owner_user_id == user_id,
-                AiLearningChunk.course_slug == self._slug(course_slug),
-                AiLearningChunk.anchor.like(generated_anchor_like(user_id, day)),
-            )
-            .delete(synchronize_session=False)
-        )
+        rows = self.list_generated_chunks(user_id, day, course_slug=course_slug, include_archived=True)
+        deleted = 0
+        for row in rows:
+            if self.db.query(AiLearningReview.id).filter(AiLearningReview.chunk_id == row.id).first():
+                row.content = ""
+                row.char_count = 0
+            else:
+                self.db.delete(row)
+            deleted += 1
         if commit:
-            self.db.commit()
+            repository_commit(self.db)
         return int(deleted or 0)
 
     def list_generated_chunks(
-        self, user_id: str, day: int, course_slug: str = DEFAULT_COURSE_SLUG,
+        self, user_id: str, day: int, course_slug: str = DEFAULT_COURSE_SLUG, *, include_archived: bool = False,
     ) -> list[AiLearningChunk]:
         """列出某用户某天**由生成物化而来**的 chunk（按 ``gen:`` 前缀识别）。
 
@@ -1131,7 +1137,7 @@ class AiLearningRepository:
         Returns:
             该用户该天生成的 chunk 列表（按 seq 升序）。
         """
-        return (
+        rows = (
             self.db.query(AiLearningChunk)
             .filter(
                 AiLearningChunk.owner_user_id == user_id,
@@ -1141,6 +1147,8 @@ class AiLearningRepository:
             .order_by(AiLearningChunk.seq)
             .all()
         )
+
+        return rows if include_archived else [r for r in rows if r.content]
 
     def ensure_review(
         self,
@@ -1176,7 +1184,7 @@ class AiLearningRepository:
                 is_weak=is_weak,
             )
         )
-        self.db.commit()
+        repository_commit(self.db)
         return True
 
     # ==================== 按课播种 ====================

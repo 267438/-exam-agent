@@ -3,6 +3,7 @@
 """
 
 from sqlalchemy.orm import Session
+from app.repositories.transaction import commit
 from sqlalchemy import desc
 
 from app.models.wrong_question import WrongQuestion
@@ -86,7 +87,7 @@ class WrongQuestionRepository:
         """创建错题记录。"""
         record = WrongQuestion(**data)
         self.db.add(record)
-        self.db.commit()
+        commit(self.db)
         self.db.refresh(record)
         return record
 
@@ -102,7 +103,7 @@ class WrongQuestionRepository:
             return None
         for key, value in data.items():
             setattr(record, key, value)
-        self.db.commit()
+        commit(self.db)
         self.db.refresh(record)
         return record
 
@@ -112,5 +113,5 @@ class WrongQuestionRepository:
         if not record:
             return False
         self.db.delete(record)
-        self.db.commit()
+        commit(self.db)
         return True

@@ -27,7 +27,6 @@ import os
 from datetime import date, timedelta
 import re
 import sys
-import tempfile
 import threading
 
 BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -38,11 +37,8 @@ try:
 except (AttributeError, ValueError):
     pass
 
-_TMP = tempfile.mkdtemp(prefix="custom_course_prog_")
-_DB = os.path.join(_TMP, "t.db")
-os.environ["DATABASE_URL"] = "sqlite:///" + _DB.replace("\\", "/")
-os.environ["APP_ENV"] = "production"
-os.environ.setdefault("AUTH_SECRET_KEY", "custom-course-test-secret")
+from tests.business_fixture import configure_database, prepare_database
+configure_database()
 
 from app.core.database import Base, SessionLocal, engine  # noqa: E402
 import app.models  # noqa: E402,F401
@@ -314,7 +310,7 @@ def check_spare_and_prior(db) -> None:
 
 
 def main() -> int:
-    Base.metadata.create_all(bind=engine)
+    prepare_database(engine)
     db = SessionLocal()
     try:
         db.add(

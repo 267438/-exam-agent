@@ -10,7 +10,7 @@
 | 数据库副本 | 未配置 503 / 他人 404 / 非 draft 409 / 指纹变化 409 且不落库；大纲与讲义的内容重写清空审查列；``restart_generated`` 清 ``ai_*`` 但**保留**人工 ``reviewed_at``；``set_generated_failed`` / ``save_generated_content`` 清 ``ai_*``；Day 内容审查 409 前置；大纲/讲义审查注入资料索引或块标题（不含全文） |
 
 ⚠️ 全程**不调用真实审查模型**（用桩替换 ``generation_review_service._review_llm``），
-也**不触碰** backend/exam_agent.db（在副本上跑）。
+也**不触碰** backend/exam_agent.db（在合成隔离库上跑）。
 
 运行：
     cd backend && python tests/test_generation_review.py
@@ -22,9 +22,7 @@ import inspect
 import json
 import os
 import re
-import shutil
 import sys
-import tempfile
 from datetime import datetime
 
 BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -35,17 +33,8 @@ try:
 except (AttributeError, ValueError):
     pass
 
-SRC_DB = os.path.join(BACKEND_DIR, "exam_agent.db")
-if not os.path.exists(SRC_DB):
-    print(f"SKIP: 找不到源数据库 {SRC_DB}（需先执行 python -m scripts.ingest_ai_learning）")
-    sys.exit(0)
-
-_TMP_DIR = tempfile.mkdtemp(prefix="exam_agent_generation_review_")
-_TEST_DB = os.path.join(_TMP_DIR, "exam_agent.db")
-shutil.copy2(SRC_DB, _TEST_DB)
-os.environ["DATABASE_URL"] = "sqlite:///" + _TEST_DB.replace("\\", "/")
-os.environ["APP_ENV"] = "production"
-os.environ.setdefault("AUTH_SECRET_KEY", "generation-review-test-secret")
+from tests.business_fixture import configure_database, prepare_database
+configure_database(public_days=4, learner=True)
 
 from app.core.config import settings  # noqa: E402
 from app.core.database import Base, SessionLocal, engine  # noqa: E402
@@ -90,7 +79,9 @@ from app.services.generation_review_validation import (  # noqa: E402
 from app.services.llm_service import LLMService, llm_service  # noqa: E402
 from app.services.security import hash_password  # noqa: E402
 
-Base.metadata.create_all(bind=engine)
+prepare_database(engine)
+from tests.sqlite_schema_fixture import align_test_schema
+align_test_schema(engine)
 
 failures: list[str] = []
 
@@ -510,9 +501,9 @@ def test_review_client_contract() -> None:
         get_review_llm_service()._client.max_retries,
     )
     check(
-        "主模型单例仍是 SDK 默认重试次数（既有链路零变化）",
-        llm_service._client.max_retries == 2,
-        2,
+        "主模型单例关闭 SDK 隐式重试",
+        llm_service._client.max_retries == 0,
+        0,
         llm_service._client.max_retries,
     )
 
@@ -611,6 +602,7 @@ def test_outline_review(db) -> None:
         check("他人课程 → 404", e.status_code == 404, 404, e.status_code)
 
     # --- 非 draft → 409 ---
+    course = db.merge(course)
     course.status = "active"
     db.commit()
     try:
@@ -621,6 +613,7 @@ def test_outline_review(db) -> None:
         check('code = "not_draft"', e.code == "not_draft", "not_draft", e.code)
 
     # --- 正常写入 ---
+    course = db.merge(course)
     course.status = "draft"
     db.commit()
     stub = use_stub()

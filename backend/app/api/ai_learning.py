@@ -19,10 +19,11 @@ import logging
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Path, Query
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.database import get_db
 from app.core.deps import get_current_user
-from app.core.usage_context import QuotaExceededError, usage_scope
+from app.core.usage_context import QuotaExceededError, UsageAccountingError, usage_scope, iter_with_usage_scope
 from app.models.user import User
 from app.models.ai_learning import DEFAULT_COURSE_SLUG
 from app.schemas.ai_learning_schema import (
@@ -97,12 +98,18 @@ def ensure_seeded(
     所有「学习态」端点上——新用户第一次访问任意一个入口就会就绪。
     首页禁止挂本依赖（会写库）。
     """
+    user_id = user.id
     try:
-        ai_learning_service.ensure_user_seeded(db, user.id, course_slug=course_slug)
+        ai_learning_service.ensure_user_seeded(db, user_id, course_slug=course_slug)
+    except UsageAccountingError as e:
+        raise HTTPException(status_code=503, detail=str(e)) from None
+    except SQLAlchemyError:
+        db.rollback()
+        raise HTTPException(status_code=503, detail="数据库暂不可用，请稍后重试") from None
     except Exception as e:  # noqa: BLE001
         # 播种失败不应阻塞读接口（进度为空也能正常展示），但必须留痕
         db.rollback()
-        logger.exception("学习基线播种失败（user=%s，接口继续）：%s", user.id, e)
+        logger.exception("学习基线播种失败（user=%s，接口继续）：%s", user_id, e)
     return user
 
 
@@ -111,6 +118,7 @@ async def list_public_courses(
     user: User = Depends(get_current_user),
 ) -> list[PublicCourseItem]:
     """既定公开课目录（只读，不播种）。"""
+    user_id = user.id
     _ = user
     return [
         PublicCourseItem(
@@ -140,11 +148,12 @@ async def ask(
     绝不注入整篇笔记，以控制数据外发面。
     检索范围限于「公共课程卡 ∪ 当前用户私有资料」。
     """
+    user_id = user.id
     try:
         knowledge_block, chunks = ai_learning_service.build_knowledge_block(
             db=db,
             query=request.question,
-            user_id=user.id,
+            user_id=user_id,
             top_k=request.top_k,
             with_progress=request.include_progress,
             course_slug=course_slug,
@@ -161,7 +170,9 @@ async def ask(
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": request.question},
         ]
-        with usage_scope(user.id, "ask"):
+        db.expunge_all()
+        db.close()
+        with usage_scope(user_id, "ask"):
             answer = llm_service.chat_completion(messages, temperature=0.3)
 
         return AskResponse(
@@ -172,6 +183,11 @@ async def ask(
         )
     except QuotaExceededError as e:
         raise HTTPException(status_code=429, detail=str(e)) from e
+    except UsageAccountingError as e:
+        raise HTTPException(status_code=503, detail=str(e)) from None
+    except SQLAlchemyError:
+        db.rollback()
+        raise HTTPException(status_code=503, detail="数据库暂不可用，请稍后重试") from None
     except Exception as e:  # noqa: BLE001
         logger.exception("大模型学习问答失败: %s", e)
         raise HTTPException(status_code=502, detail="问答失败，请稍后重试")
@@ -197,10 +213,11 @@ def ask_stream(
 
     ⚠️ 注意：当前前端 AskPanel 走的是**非流式** `/ask`，本端点暂无消费者。
     """
+    user_id = user.id
     knowledge_block, chunks = ai_learning_service.build_knowledge_block(
         db=db,
         query=request.question,
-        user_id=user.id,
+        user_id=user_id,
         top_k=request.top_k,
         with_progress=request.include_progress,
         course_slug=course_slug,
@@ -225,19 +242,23 @@ def ask_stream(
     except QuotaExceededError as e:
         raise HTTPException(status_code=429, detail=str(e)) from e
 
+    db.expunge_all()
+    db.close()
+
     def event_generator():
         """生成器内不引用 db / ORM 对象。"""
         try:
             meta = json.dumps({"sources": sources}, ensure_ascii=False)
             yield f"data: {meta}\n\n"
-            with usage_scope(user_id, "ask"):
-                for piece in llm_service.chat_completion_stream(messages, temperature=0.3):
-                    yield f"data: {json.dumps({'text': piece}, ensure_ascii=False)}\n\n"
+            for piece in iter_with_usage_scope(llm_service.chat_completion_stream(messages, temperature=0.3), user_id, "ask"):
+                yield f"data: {json.dumps({'text': piece}, ensure_ascii=False)}\n\n"
             yield "data: [DONE]\n\n"
         except QuotaExceededError as e:
             yield f"data: {json.dumps({'error': str(e)}, ensure_ascii=False)}\n\n"
+        except UsageAccountingError as e:
+            yield f"data: {json.dumps({'error': str(e)}, ensure_ascii=False)}\n\n"
         except Exception as e:  # noqa: BLE001
-            logger.exception("大模型学习流式问答失败: %s", e)
+            logger.warning("大模型学习流式问答失败: %s", type(e).__name__)
             yield f"data: {json.dumps({'error': '问答失败，请稍后重试'}, ensure_ascii=False)}\n\n"
 
     return StreamingResponse(
@@ -256,8 +277,14 @@ async def get_progress(
     course_slug: str = Depends(course_slug_param),
 ) -> ProgressResponse:
     """学习进度总览（含该课路线与门控上限）。"""
+    user_id = user.id
     try:
-        return ProgressResponse(**ai_learning_service.get_progress_summary(db, user.id, course_slug=course_slug))
+        return ProgressResponse(**ai_learning_service.get_progress_summary(db, user_id, course_slug=course_slug))
+    except UsageAccountingError as e:
+        raise HTTPException(status_code=503, detail=str(e)) from None
+    except SQLAlchemyError:
+        db.rollback()
+        raise HTTPException(status_code=503, detail="数据库暂不可用，请稍后重试") from None
     except Exception as e:  # noqa: BLE001
         logger.exception("获取学习进度失败: %s", e)
         raise HTTPException(status_code=500, detail="获取进度失败，请稍后重试")
@@ -270,7 +297,8 @@ async def get_outline(
     course_slug: str = Depends(course_slug_param),
 ) -> dict:
     """该课路线（progress 的 days 字段单独返回，便于前端单独取用）。"""
-    summary = ai_learning_service.get_progress_summary(db, user.id, course_slug=course_slug)
+    user_id = user.id
+    summary = ai_learning_service.get_progress_summary(db, user_id, course_slug=course_slug)
     return {
         "total_days": summary["total_days"],
         "max_unlocked_day": summary["max_unlocked_day"],
@@ -298,12 +326,18 @@ async def get_lesson(
     由前端渲染生成/审阅面板——**不再用 404 表示「还没生成」**，
     404 只保留给「Day 未解锁」。
     """
+    user_id = user.id
     try:
         result = ai_learning_service.get_lesson(
-            db, user_id=user.id, day=day, course_slug=course_slug,
+            db, user_id=user_id, day=day, course_slug=course_slug,
         )
     except DayLockedError as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
+    except UsageAccountingError as e:
+        raise HTTPException(status_code=503, detail=str(e)) from None
+    except SQLAlchemyError:
+        db.rollback()
+        raise HTTPException(status_code=503, detail="数据库暂不可用，请稍后重试") from None
     except Exception as e:  # noqa: BLE001
         logger.exception("获取学习内容失败: %s", e)
         raise HTTPException(status_code=500, detail="获取学习内容失败，请稍后重试")
@@ -326,12 +360,18 @@ async def get_quiz(
     不传 day 时按**学习进度**选天（已通过的天 + 1），不再按到期复习选天，
     否则会被长期存在的薄弱点卡在旧 Day 上无法前进。
     """
+    user_id = user.id
     try:
         return QuizResponse(**ai_learning_service.get_quiz(
-            db=db, user_id=user.id, day=day, course_slug=course_slug,
+            db=db, user_id=user_id, day=day, course_slug=course_slug,
         ))
     except DayLockedError as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
+    except UsageAccountingError as e:
+        raise HTTPException(status_code=503, detail=str(e)) from None
+    except SQLAlchemyError:
+        db.rollback()
+        raise HTTPException(status_code=503, detail="数据库暂不可用，请稍后重试") from None
     except Exception as e:  # noqa: BLE001
         logger.exception("获取小测失败: %s", e)
         raise HTTPException(status_code=500, detail="获取小测失败，请稍后重试")
@@ -357,11 +397,12 @@ async def submit_quiz(
       已覆盖、已在生成等情况零花费早退），失败只记日志不影响本响应。
     - 资料不足以判定时 judgement="无法判定"，且不写错题本（避免脏数据）
     """
+    user_id = user.id
     try:
-        with usage_scope(user.id, "grade"):
+        with usage_scope(user_id, "grade"):
             result = ai_learning_service.grade_quiz(
                 db=db,
-                user_id=user.id,
+                user_id=user_id,
                 day=request.day,
                 answers=[a.model_dump() for a in request.answers],
                 course_slug=course_slug,
@@ -369,20 +410,31 @@ async def submit_quiz(
         spec = get_course(course_slug)
         if (
             spec.allow_generated_days
+            and result.pop("first_pass", True)
             and result.get("total")
             and result.get("score", 0) >= result["total"]
             and request.day < spec.unlock_ceiling()
         ):
             background_tasks.add_task(
-                pregen_next_day, user.id, request.day + 1, spec.unlock_ceiling()
+                pregen_next_day, user_id, request.day + 1, spec.unlock_ceiling()
             )
-        return QuizSubmitResponse(**result)
+        response = QuizSubmitResponse(**result)
+        db.expunge_all()
+        db.close()
+        return response
     except DayLockedError as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
     except QuotaExceededError as e:
         raise HTTPException(status_code=429, detail=str(e)) from e
+    except GenerationError as e:
+        raise _generation_http_error(e) from None
     except QuizAnswerError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
+    except UsageAccountingError as e:
+        raise HTTPException(status_code=503, detail=str(e)) from None
+    except SQLAlchemyError:
+        db.rollback()
+        raise HTTPException(status_code=503, detail="数据库暂不可用，请稍后重试") from None
     except Exception as e:  # noqa: BLE001
         logger.exception("小测判分失败: %s", e)
         raise HTTPException(status_code=502, detail="判分失败，请稍后重试")
@@ -397,10 +449,16 @@ async def due_reviews(
     course_slug: str = Depends(course_slug_param),
 ) -> DueReviewResponse:
     """到期复习项（薄弱点优先，逾期越久越靠前）。"""
+    user_id = user.id
     try:
         return DueReviewResponse(
-            **ai_learning_service.list_due_reviews(db, user.id, course_slug=course_slug)
+            **ai_learning_service.list_due_reviews(db, user_id, course_slug=course_slug)
         )
+    except UsageAccountingError as e:
+        raise HTTPException(status_code=503, detail=str(e)) from None
+    except SQLAlchemyError:
+        db.rollback()
+        raise HTTPException(status_code=503, detail="数据库暂不可用，请稍后重试") from None
     except Exception as e:  # noqa: BLE001
         logger.exception("获取到期复习失败: %s", e)
         raise HTTPException(status_code=500, detail="获取到期复习失败，请稍后重试")
@@ -418,11 +476,12 @@ async def complete_review(
 
     只作用于**当前用户**的复习记录；他人的 chunk 无对应记录 → 404。
     """
+    user_id = user.id
     if not request.recall.strip():
         raise HTTPException(status_code=400, detail="请先填写回忆作答。")
     try:
         result = ai_learning_service.complete_review(
-            db, user_id=user.id, chunk_id=chunk_id,
+            db, user_id=user_id, chunk_id=chunk_id,
             outcome=request.outcome, course_slug=course_slug,
         )
     except ValueError as exc:
@@ -441,9 +500,10 @@ async def submit_practice(
     course_slug: str = Depends(course_slug_param),
 ) -> dict:
     """保存当前用户的实战自评证据，不执行代码，不改变小测门控。"""
+    user_id = user.id
     try:
         return ai_learning_service.submit_practice(
-            db, user.id, day, course_slug,
+            db, user_id, day, course_slug,
             request.command, request.result, request.checked_items,
         )
     except DayLockedError as exc:
@@ -462,7 +522,8 @@ async def list_materials(
     db: Session = Depends(get_db),
 ) -> MaterialListResponse:
     """列出**当前用户**的私有资料卡（不含平台课程卡）。"""
-    items = ai_learning_service.list_user_materials(db, user.id)
+    user_id = user.id
+    items = ai_learning_service.list_user_materials(db, user_id)
     return MaterialListResponse(
         count=len(items),
         items=[MaterialItem(**i) for i in items],
@@ -478,20 +539,26 @@ async def create_material(
     """
     新增一条用户私有资料卡。
 
-    ★ 所有权由服务端强制赋值（`owner_user_id = user.id`），
+    ★ 所有权由服务端强制赋值（`owner_user_id = user_id`），
     请求体不接受该字段——否则调用方可把资料写进他人空间。
     写入后只失效**该用户**的检索索引缓存。
     """
+    user_id = user.id
     try:
         result = ai_learning_service.create_user_material(
             db=db,
-            user_id=user.id,
+            user_id=user_id,
             title=request.title,
             content=request.content,
             day=request.day,
             section_type=request.section_type,
             tags=request.tags,
         )
+    except UsageAccountingError as e:
+        raise HTTPException(status_code=503, detail=str(e)) from None
+    except SQLAlchemyError:
+        db.rollback()
+        raise HTTPException(status_code=503, detail="数据库暂不可用，请稍后重试") from None
     except Exception as e:  # noqa: BLE001
         logger.exception("新增私有资料失败: %s", e)
         raise HTTPException(status_code=500, detail="新增私有资料失败，请稍后重试")
@@ -505,7 +572,8 @@ async def delete_material(
     db: Session = Depends(get_db),
 ) -> None:
     """删除**当前用户自己**的私有资料卡（他人的或课程卡一律 404）。"""
-    deleted = ai_learning_service.delete_user_material(db, user.id, chunk_id)
+    user_id = user.id
+    deleted = ai_learning_service.delete_user_material(db, user_id, chunk_id)
     if not deleted:
         raise HTTPException(status_code=404, detail="资料不存在或无权删除")
 
@@ -529,16 +597,17 @@ async def get_day_content_status(
     course_slug: str = Depends(course_slug_param),
 ) -> GenerationStatusResponse:
     """只读查询某天的生成状态（前端轮询用，**不触发**任何生成）。"""
+    user_id = user.id
     try:
-        ai_learning_service.assert_day_accessible(db, user.id, day, course_slug=course_slug)
+        ai_learning_service.assert_day_accessible(db, user_id, day, course_slug=course_slug)
     except DayLockedError as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
 
     # ★ 必须用只读方法:不能用 get_lesson（它会按需触发生成,让 GET 产生副作用）
     status = ai_learning_service.get_generation_status(
-        db, user.id, day, course_slug=course_slug,
+        db, user_id, day, course_slug=course_slug,
     )
-    record = ai_learning_service.get_generated_day(db, user.id, day)
+    record = ai_learning_service.get_generated_day(db, user_id, day)
     return GenerationStatusResponse(
         day=day,
         status=status,
@@ -558,7 +627,8 @@ async def get_generated_day(
 
     他人内容与不存在的记录一律 404（不返回 403，避免泄漏记录是否存在）。
     """
-    record = ai_learning_service.get_generated_day(db, user.id, day)
+    user_id = user.id
+    record = ai_learning_service.get_generated_day(db, user_id, day)
     if record is None:
         raise HTTPException(status_code=404, detail=f"Day {day} 没有生成记录")
     return GeneratedDayResponse(**record)
@@ -575,10 +645,16 @@ async def approve_generated_day(
 
     幂等——重复调用不会产生重复卡片（内部整体替换）。
     """
+    user_id = user.id
     try:
-        result = ai_learning_service.approve_generated_day(db, user.id, day)
+        result = ai_learning_service.approve_generated_day(db, user_id, day)
     except GenerationError as e:
         raise _generation_http_error(e) from e
+    except UsageAccountingError as e:
+        raise HTTPException(status_code=503, detail=str(e)) from None
+    except SQLAlchemyError:
+        db.rollback()
+        raise HTTPException(status_code=503, detail="数据库暂不可用，请稍后重试") from None
     except Exception as e:  # noqa: BLE001
         logger.exception("审核生成内容失败: %s", e)
         raise HTTPException(status_code=500, detail="审核失败，请稍后重试")
@@ -592,10 +668,16 @@ async def reject_generated_day(
     db: Session = Depends(get_db),
 ) -> GenerationActionResponse:
     """弃用某天的生成内容（同时撤下已物化的卡片），此后不再自动重生。"""
+    user_id = user.id
     try:
-        result = ai_learning_service.reject_generated_day(db, user.id, day)
+        result = ai_learning_service.reject_generated_day(db, user_id, day)
     except GenerationError as e:
         raise _generation_http_error(e) from e
+    except UsageAccountingError as e:
+        raise HTTPException(status_code=503, detail=str(e)) from None
+    except SQLAlchemyError:
+        db.rollback()
+        raise HTTPException(status_code=503, detail="数据库暂不可用，请稍后重试") from None
     except Exception as e:  # noqa: BLE001
         logger.exception("弃用生成内容失败: %s", e)
         raise HTTPException(status_code=500, detail="弃用失败，请稍后重试")
@@ -616,10 +698,11 @@ async def generate_day_content(
     先落 ``generating`` 占位并立刻返回；LLM 在后台任务中跑完。
     前端靠轮询 ``GET /day-content/status`` 感知 ``pending_review`` / ``failed``。
     """
+    user_id = user.id
     try:
-        with usage_scope(user.id, "generate"):
+        with usage_scope(user_id, "generate"):
             result = ai_learning_service.generate_day_content(
-                db, user.id, day, run_llm=False, course_slug=course_slug,
+                db, user_id, day, run_llm=False, course_slug=course_slug,
             )
     except DayLockedError as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
@@ -627,12 +710,20 @@ async def generate_day_content(
         raise _generation_http_error(e) from e
     except QuotaExceededError as e:
         raise HTTPException(status_code=429, detail=str(e)) from e
+    except UsageAccountingError as e:
+        raise HTTPException(status_code=503, detail=str(e)) from None
+    except SQLAlchemyError:
+        db.rollback()
+        raise HTTPException(status_code=503, detail="数据库暂不可用，请稍后重试") from None
     except Exception as e:  # noqa: BLE001
         logger.exception("生成课程内容失败: %s", e)
         raise HTTPException(status_code=500, detail="生成失败，请稍后重试")
     if result.get("accepted"):
-        background_tasks.add_task(continue_day_generation_job, user.id, day)
-    return GenerationActionResponse(**{k: v for k, v in result.items() if k != "accepted"})
+        background_tasks.add_task(continue_day_generation_job, user_id, day, result.pop("generation_version"))
+    response = GenerationActionResponse(**{k: v for k, v in result.items() if k != "accepted"})
+    db.expunge_all()
+    db.close()
+    return response
 
 
 @router.post("/day-content/{day}/review", response_model=GenerationReviewResponse)
@@ -650,9 +741,10 @@ async def review_day_content(
     - **只读生成物**：不会触发任何生成（生成入口仍只有 `/generate`）。
     - 审查期间内容被重新生成 → 指纹不一致 → 409 且**不写库**。
     """
+    user_id = user.id
     try:
-        with usage_scope(user.id, "review"):
-            result = generation_review_service.review_day_content(db, user.id, day)
+        with usage_scope(user_id, "review"):
+            result = generation_review_service.review_day_content(db, user_id, day)
     except QuotaExceededError as e:
         raise HTTPException(status_code=429, detail=str(e)) from e
     except GenerationReviewError as e:
@@ -677,15 +769,21 @@ async def revise_day_content(
     - 门控同 ``/generate``：只允许修订当前待学的 Day。
     - 修订成功清空旧审查结论；失败恢复原稿到待审。
     """
+    user_id = user.id
     try:
-        with usage_scope(user.id, "revise"):
+        with usage_scope(user_id, "revise"):
             result = ai_learning_service.revise_day_content(
-                db, user.id, day, course_slug=course_slug,
+                db, user_id, day, course_slug=course_slug,
             )
     except GenerationError as e:
         raise _generation_http_error(e) from e
     except QuotaExceededError as e:
         raise HTTPException(status_code=429, detail=str(e)) from e
+    except UsageAccountingError as e:
+        raise HTTPException(status_code=503, detail=str(e)) from None
+    except SQLAlchemyError:
+        db.rollback()
+        raise HTTPException(status_code=503, detail="数据库暂不可用，请稍后重试") from None
     except Exception as e:  # noqa: BLE001
         logger.exception("按审查意见修订生成内容失败: %s", e)
         raise HTTPException(status_code=500, detail="修订失败，请稍后重试")

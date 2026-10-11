@@ -15,7 +15,7 @@
 11. approve 后为 knowledge / review 卡补**间隔复习**行；
 12. Day 25 边界。
 
-在**数据库副本**上运行，绝不触碰 backend/exam_agent.db 真实数据。
+在**UUID 隔离 PostgreSQL 测试库**上运行，绝不触碰 backend/exam_agent.db 真实数据。
 
 运行：
     cd backend && python tests/test_generated_day_flow.py
@@ -24,9 +24,7 @@
 from __future__ import annotations
 
 import os
-import shutil
 import sys
-import tempfile
 from datetime import datetime, timedelta
 
 BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -37,17 +35,8 @@ try:
 except (AttributeError, ValueError):
     pass
 
-SRC_DB = os.path.join(BACKEND_DIR, "exam_agent.db")
-if not os.path.exists(SRC_DB):
-    print(f"SKIP: 找不到源数据库 {SRC_DB}（需先执行 python -m scripts.ingest_ai_learning）")
-    sys.exit(0)
-
-_TMP_DIR = tempfile.mkdtemp(prefix="exam_agent_gen_flow_")
-_TEST_DB = os.path.join(_TMP_DIR, "exam_agent.db")
-shutil.copy2(SRC_DB, _TEST_DB)
-os.environ["DATABASE_URL"] = "sqlite:///" + _TEST_DB.replace("\\", "/")
-os.environ["APP_ENV"] = "production"
-os.environ.setdefault("AUTH_SECRET_KEY", "generation-flow-test-secret")
+from tests.business_fixture import configure_database, prepare_database
+configure_database(public_days=4, learner=True)
 
 from app.core.database import Base, SessionLocal, engine  # noqa: E402
 from app.core.database import align_public_course_schema  # noqa: E402
@@ -71,7 +60,9 @@ from app.services.ai_learning_service import (  # noqa: E402
 )
 from app.services.security import hash_password  # noqa: E402
 
-Base.metadata.create_all(bind=engine)
+prepare_database(engine)
+from tests.sqlite_schema_fixture import align_test_schema
+align_test_schema(engine)
 
 failures: list[str] = []
 USER = "gen_flow_user"

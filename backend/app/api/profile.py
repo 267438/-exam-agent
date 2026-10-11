@@ -16,6 +16,7 @@ from app.core.deps import get_current_user
 from app.models.user import User
 from app.schemas.profile_schema import ProfileUpdate, ProfileResponse
 from app.services.profile_service import profile_service
+from app.services.string_field_validation import StringFieldValidationError
 
 logger = logging.getLogger(__name__)
 
@@ -47,6 +48,8 @@ async def update_profile(
         update_data = {k: v for k, v in data.model_dump().items() if v is not None}
         record = profile_service.save_profile(db, user.id, update_data)
         return ProfileResponse.model_validate(record)
+    except StringFieldValidationError as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
     except Exception as e:  # noqa: BLE001
         logger.exception("更新画像失败: %s", e)
         raise HTTPException(status_code=500, detail="更新画像失败，请稍后重试")

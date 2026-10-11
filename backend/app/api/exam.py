@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.deps import get_current_user
-from app.core.usage_context import QuotaExceededError, usage_scope
+from app.core.usage_context import QuotaExceededError, UsageAccountingError, usage_scope
 from app.models.user import User
 from app.schemas.exam_schema import (ActionInput, AdjustInput, AttemptInput, CoachInput, DiagnosticInput, HintInput, PlanConfirm, ReflectionInput, Target)
 from app.services.exam_learning_service import exam_learning_service as service
@@ -92,17 +92,21 @@ def coach(task_id: int, body: CoachInput, user: User = Depends(get_current_user)
     from app.agents.exam_coach_agent import exam_coach_agent
     from app.services.usage_service import usage_service
     # 按ID访问先验证属主，额度不足也不改变他人资源返回404的契约。
-    service.get_task(db, user.id, task_id)
-    with usage_scope(user.id, "exam_coach"):
+    user_id = user.id
+    service.get_task(db, user_id, task_id)
+    with usage_scope(user_id, "exam_coach"):
         # POST 可执行月切记账；所有 GET 都不调用额度门控。
-        usage_service.assert_quota(user.id)
-        context = service.coach_context(db, user.id, task_id, body.question_id)
+        usage_service.assert_quota(user_id)
+        context = service.coach_context(db, user_id, task_id, body.question_id)
+        db.close()
         try:
             reply = exam_coach_agent.run(body.message, context)
             if not reply.strip():
                 raise ValueError("empty coach response")
         except QuotaExceededError:
             raise
+        except UsageAccountingError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from None
         except Exception as exc:
             logger.exception("专项教练解释失败")
             raise HTTPException(status_code=502, detail="AI解释未完成，已提交作答仍已保存。可继续固定提示与解析；失败调用费用未知，重试可能再次使用额度。") from exc

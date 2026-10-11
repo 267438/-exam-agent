@@ -29,7 +29,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.core.database import Base
+from app.core.model_base import Base
 
 
 class CustomCourse(Base):
@@ -41,6 +41,9 @@ class CustomCourse(Base):
         Index("ix_custom_course_user_status", "user_id", "status"),
         Index("ix_custom_course_user_created", "user_id", "created_at"),
     )
+
+    generation_version: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    execution_token: Mapped[str | None] = mapped_column(String(36), nullable=True)
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
 
@@ -188,6 +191,9 @@ class CustomCourseLesson(Base):
     __table_args__ = (
         UniqueConstraint("course_id", "day", name="uq_custom_course_lesson_day"),
     )
+
+    generation_version: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    execution_token: Mapped[str | None] = mapped_column(String(36), nullable=True)
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
 

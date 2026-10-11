@@ -22,7 +22,6 @@ from __future__ import annotations
 import os
 import re
 import sys
-import tempfile
 from datetime import date, timedelta
 
 BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -33,11 +32,8 @@ try:
 except (AttributeError, ValueError):
     pass
 
-_TMP = tempfile.mkdtemp(prefix="custom_course_recall_")
-_DB = os.path.join(_TMP, "t.db")
-os.environ["DATABASE_URL"] = "sqlite:///" + _DB.replace("\\", "/")
-os.environ["APP_ENV"] = "production"
-os.environ.setdefault("AUTH_SECRET_KEY", "custom-course-recall-test-secret")
+from tests.business_fixture import configure_database, prepare_database
+configure_database()
 
 from app.core.database import Base, SessionLocal, engine  # noqa: E402
 import app.models  # noqa: E402,F401
@@ -143,7 +139,7 @@ def recall_rows(db, course_id: int) -> list[CustomCourseRecall]:
 
 
 def main() -> int:
-    Base.metadata.create_all(bind=engine)
+    prepare_database(engine)
     db = SessionLocal()
     today = date.today().isoformat()
     plus7 = (date.today() + timedelta(days=7)).isoformat()
@@ -248,13 +244,22 @@ def main() -> int:
         except CustomCourseError as exc:
             check("他人记一笔 404", exc.status_code, 404)
 
+        row = db.merge(row)
+        row.due_date = today
+        db.commit()
         first = custom_course_service.complete_recall(db, USER, course_id, row.id, True)
         check("还记得一次间隔 15", first["interval_days"], 15)
         check("还记得一次仍 pending", first["status"], "pending")
+        row = db.merge(row)
+        row.due_date = today
+        db.commit()
         second = custom_course_service.complete_recall(db, USER, course_id, row.id, True)
         check("还记得两次间隔 30", second["interval_days"], 30)
         check("还记得两次仍 pending", second["status"], "pending")
-        graduated_due = second["due_date"]
+        graduated_due = today
+        row = db.merge(row)
+        row.due_date = today
+        db.commit()
         third = custom_course_service.complete_recall(db, USER, course_id, row.id, True)
         check("第三次还记得 done", third["status"], "done")
         check("毕业不再改到期日", third["due_date"], graduated_due)
@@ -267,10 +272,16 @@ def main() -> int:
         custom_course_service.submit_quiz(db, USER, course_id, 1, answers(1))
         db.expire_all()
         row = recall_rows(db, course_id)[0]
+        row = db.merge(row)
+        row.due_date = today
+        db.commit()
         forgotten = custom_course_service.complete_recall(db, USER, course_id, row.id, False)
         check("没记住间隔为 1", forgotten["interval_days"], 1)
         check("没记住到期为明天", forgotten["due_date"], tomorrow)
         check("没记住仍 pending", forgotten["status"], "pending")
+        row = db.merge(row)
+        row.due_date = today
+        db.commit()
         remembered_again = custom_course_service.complete_recall(
             db, USER, course_id, row.id, True
         )

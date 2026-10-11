@@ -10,13 +10,16 @@ from __future__ import annotations
 
 import json
 import logging
+from app.core.business_clock import business_today
 from datetime import date, datetime, timedelta
 
 from sqlalchemy.exc import IntegrityError
+from app.repositories.transaction import atomic_write, commit, serialized_write
+from app.services.generation_concurrency import pure_data, release, claim_executor, lock_result
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.core.usage_context import QuotaExceededError
+from app.core.usage_context import QuotaExceededError, UsageAccountingError
 from app.models.ai_learning import AiLearningProgress, AiLearningReview, DEFAULT_COURSE_SLUG
 from app.models.wrong_question import WrongQuestion
 from app.models.ai_learning_generated_day import (
@@ -194,7 +197,7 @@ class AiLearningService:
             )
 
         # ② 复习调度：只播种 **Day 1** 的公共 knowledge / 课程 review 卡。
-        base = (date.today() + timedelta(days=1)).isoformat()
+        base = (business_today() + timedelta(days=1)).isoformat()
         cards = repo.list_chunks(
             user_id, day=1, section_type="knowledge", course_slug=slug,
         ) + repo.list_chunks(
@@ -297,7 +300,7 @@ class AiLearningService:
         days_since_last = None
         parsed = parse_iso(last_study_date)
         if parsed:
-            days_since_last = (date.today() - parsed).days
+            days_since_last = (business_today() - parsed).days
 
         # 最新的非空「间隔说明」（Day 3 有、Day 4 为空，需向前回溯）
         progress_notes = []
@@ -655,6 +658,8 @@ class AiLearningService:
 
         given_answers = validate_answers(answers, total)
         rules = self._quiz_rules(repo, user_id, day, slug)
+        question_signature = self._quiz_signature(questions, rules)
+        questions = [pure_data(q) for q in questions]
         fixed_items = []
         model_indexes = []
         for i, question in enumerate(questions, start=1):
@@ -690,6 +695,7 @@ class AiLearningService:
                 .replace("{{KNOWLEDGE}}", knowledge_text[:20000])
                 .replace("{{STRATEGY}}", "只判给出的题号；未给出的题目已由服务端判定。")
             )
+            release(db)
             try:
                 parsed = complete_json(prompt, answers_text, temperature=0.1, max_tokens=_QUIZ_JSON_MAX_TOKENS)
                 items = fixed_items + validate_grades(parsed, model_indexes)
@@ -706,46 +712,54 @@ class AiLearningService:
         partial = sum(1 for i in items if i.get("judgement") == "部分正确")
         score = round(correct + partial * 0.5, 2)
 
-        # 记录成绩
-        repo.save_quiz_result(
-            day=day, score=score, total=total, user_id=user_id, course_slug=slug,
-        )
-
-        # 错题落库（复用既有错题本；仅在明确判错时写，避免脏数据）
-        # 落库失败不应吞掉判分结果——判分是有价值的输出，写库是可重试的副作用。
-        try:
-            persisted = self._persist_wrong_answers(
-                db=db,
-                day=day,
-                questions=questions,
-                answers=answers,
-                items=items,
-                user_id=user_id,
-                course_slug=slug,
+        with atomic_write(db, user_id):
+            fresh_questions = repo.get_quiz_questions(day, user_id, course_slug=slug)
+            fresh_rules = self._quiz_rules(repo, user_id, day, slug)
+            if self._quiz_signature(fresh_questions, fresh_rules) != question_signature:
+                raise GenerationError("题目已更新，本次成绩未保存，请重新作答", status_code=409, code="quiz_changed")
+            old_progress = repo.get_progress(day, user_id, course_slug=slug)
+            already_passed = bool(old_progress and old_progress.quiz_total and old_progress.quiz_score is not None and old_progress.quiz_score >= old_progress.quiz_total)
+            # 记录成绩
+            repo.save_quiz_result(
+                day=day, score=score, total=total, user_id=user_id, course_slug=slug,
             )
-        except Exception as e:  # noqa: BLE001
-            db.rollback()
-            logger.exception("错题落库失败（判分结果仍返回）: %s", e)
-            persisted = 0
-            persist_error = str(e)
-        else:
-            persist_error = None
 
-        # 复习调度推进：按得分调整该 Day 知识卡的间隔
-        try:
-            self._reschedule_after_quiz(
-                db, day=day, score=score, total=total, user_id=user_id, course_slug=slug,
-                advance=not already_passed,
-            )
-        except Exception as e:  # noqa: BLE001
-            db.rollback()
-            logger.exception("复习调度推进失败（判分结果仍返回）: %s", e)
+            # 错题落库（复用既有错题本；仅在明确判错时写，避免脏数据）
+            # 落库失败不应吞掉判分结果——判分是有价值的输出，写库是可重试的副作用。
+            try:
+                with db.begin_nested():
+                    persisted = self._persist_wrong_answers(
+                        db=db,
+                        day=day,
+                        questions=questions,
+                        answers=answers,
+                        items=items,
+                        user_id=user_id,
+                        course_slug=slug,
+                    )
+            except Exception as e:  # noqa: BLE001
+                logger.warning("错题落库失败（判分结果仍返回）: %s", type(e).__name__)
+                persisted = 0
+                persist_error = "保存失败，请重试"
+            else:
+                persist_error = None
+
+            # 复习调度推进：按得分调整该 Day 知识卡的间隔
+            try:
+                with db.begin_nested():
+                    self._reschedule_after_quiz(
+                        db, day=day, score=score, total=total, user_id=user_id, course_slug=slug,
+                        advance=not already_passed,
+                    )
+            except Exception as e:  # noqa: BLE001
+                logger.warning("复习调度推进失败（判分结果仍返回）: %s", type(e).__name__)
 
         result = {
             "day": day,
             "score": score,
             "total": total,
             "judged": len(judged),
+            "first_pass": bool(total and score >= total and not already_passed),
             "items": items,
             "next_action": self._next_action(score, total),
             "persisted": persisted,
@@ -756,6 +770,13 @@ class AiLearningService:
         if persist_error:
             result["persist_error"] = persist_error
         return result
+
+    @staticmethod
+    def _quiz_signature(questions, rules) -> str:
+        # Include order, stable identity, original question/options and grading rules.
+        # Keep the signature in memory; never log private question content.
+        return json.dumps({"questions": [{"id": q.id, "content": q.content, "options": q.options} for q in questions],
+                           "rules": rules}, sort_keys=True, ensure_ascii=False)
 
     @staticmethod
     def _quiz_rules(repo: AiLearningRepository, user_id: str, day: int, course_slug: str) -> dict:
@@ -845,7 +866,7 @@ class AiLearningService:
                 continue
             repo.ensure_review(
                 user_id=user_id, chunk_id=chunk.id,
-                due_date=(date.today() + timedelta(days=1)).isoformat(),
+                due_date=(business_today() + timedelta(days=1)).isoformat(),
                 is_weak=bool(chunk.is_weak),
             )
 
@@ -870,7 +891,7 @@ class AiLearningService:
         repo = AiLearningRepository(db)
         self._ensure_day_reviews(db, user_id, day, course_slug)
         if score < total or not advance:
-            db.commit()
+            commit(db)
             return
         chunks = repo.list_chunks(
             user_id, day=day, section_type="knowledge", course_slug=course_slug,
@@ -894,10 +915,10 @@ class AiLearningService:
                 interval = min(interval, WEAK_INTERVAL_CAP)
 
             review.interval_days = interval
-            review.due_date = (date.today() + timedelta(days=interval)).isoformat()
+            review.due_date = (business_today() + timedelta(days=interval)).isoformat()
             review.status = "pending"
 
-        db.commit()
+        commit(db)
 
     @staticmethod
     def _next_action(score: float, total: int) -> str:
@@ -1121,104 +1142,72 @@ class AiLearningService:
         ):
             return {"day": day, "status": STATUS_GENERATING}
 
+        observed_status = row.status if row is not None else None
+        observed_version = row.generation_version if row is not None else None
         usage_service.assert_current_quota()
 
-        # 3) 重新生成前先撤下已物化的旧内容,避免「旧内容仍可学」与
-        #    「新稿待审」两个状态并存造成状态口径混乱
-        if repo.delete_generated_chunks(user_id, day):
-            retriever.invalidate(user_id)
-
-        # 4) 建占位行（或重置既有行）——先落库再调 LLM
         if row is None:
             meta = self._route_meta(db, day)
             try:
-                repo.create_generated_day(
-                    user_id,
-                    day,
-                    topic=meta.get("topic", ""),
-                    stage=meta.get("stage", ""),
-                    difficulty=meta.get("difficulty", ""),
-                )
+                row = repo.create_generated_day(user_id, day, topic=meta.get("topic", ""),
+                    stage=meta.get("stage", ""), difficulty=meta.get("difficulty", ""))
+                version = 1
             except IntegrityError:
-                # 并发插入：回滚后重读,按状态分流
                 db.rollback()
-                row = repo.get_generated_day(user_id, day)
-                if row is None:
-                    return {"day": day, "status": STATUS_MISSING}
-                if row.status == STATUS_GENERATING and not self._is_generation_stale(row):
-                    return {"day": day, "status": STATUS_GENERATING}
-                repo.restart_generated(user_id, day)
+                return {"day": day, "status": STATUS_GENERATING}
         else:
-            repo.restart_generated(user_id, day)
-
+            with atomic_write(db, user_id):
+                version = repo.restart_generated(user_id, day, course_slug=slug,
+                    expected_status=observed_status, expected_version=observed_version)
+                if version is None:
+                    return {"day": day, "status": STATUS_GENERATING}
+                repo.delete_generated_chunks(user_id, day, commit=False)
+            retriever.invalidate(user_id)
         if not run_llm:
-            return {"day": day, "status": STATUS_GENERATING, "accepted": True}
-        return {"day": day, "status": self._call_llm_and_store(db, user_id, day)}
+            return {"day": day, "status": STATUS_GENERATING, "accepted": True,
+                    "generation_version": version}
+        return {"day": day, "status": self._call_llm_and_store(db, user_id, day, version=version)}
 
-    def continue_day_generation(self, db: Session, user_id: str, day: int) -> str:
-        """后台续跑：假定占位行已是 ``generating``，调用 LLM 写成待审。"""
+    def continue_day_generation(self, db: Session, user_id: str, day: int, version: int | None = None) -> str:
+        return self._call_llm_and_store(db, user_id, day, version=version)
+
+    def _call_llm_and_store(self, db: Session, user_id: str, day: int,
+                            revision: dict | None = None, *, version: int | None = None) -> str:
         repo = AiLearningRepository(db)
         row = repo.get_generated_day(user_id, day)
         if row is None or row.status != STATUS_GENERATING:
-            return row.status if row is not None else STATUS_MISSING
+            return row.status if row else STATUS_MISSING
+        version = row.generation_version if version is None else version
+        row_id = row.id
+        token = claim_executor(db, row, version)
+        if token is None:
+            release(db)
+            return STATUS_GENERATING
+        system = self._render_day_prompt(db, user_id, day)
+        user_prompt = render_revision_instruction(revision["payload"], revision["review"]) if revision else f"请生成第 {day} 天的课程内容。"
+        release(db)
         try:
-            return self._call_llm_and_store(db, user_id, day)
-        except QuotaExceededError as e:
-            repo.set_generated_failed(user_id, day, str(e))
-            raise
-
-    def _call_llm_and_store(
-        self,
-        db: Session,
-        user_id: str,
-        day: int,
-        revision: dict | None = None,
-    ) -> str:
-        """调用 LLM 生成当天内容、硬校验后落待审。
-
-        ⚠️ 入参前置条件:该天的生成记录已处于 ``generating``（占位已落库）。
-        失败时记 ``failed`` 并**清空旧稿**,由前端提供重试。
-
-        Args:
-            db: 数据库会话。
-            user_id: 当前用户。
-            day: 目标天数。
-            revision: 修订上下文 ``{"payload": 原文, "review": 审查结论}``;
-                非 None 时 user_prompt 换成「原文 + 审查意见」的修订指令
-                （按审查意见修订模式,其余生成流程与首生成完全一致）。
-
-        Returns:
-            ``pending_review``（成功）或 ``failed``（LLM 调用/校验失败）。
-        """
-        repo = AiLearningRepository(db)
-        if revision is not None:
-            # 按审查意见修订：user_prompt 换成「原文 + 意见」的修订指令
-            user_prompt = render_revision_instruction(revision["payload"], revision["review"])
-        else:
-            user_prompt = f"请生成第 {day} 天的课程内容。"
-        try:
-            raw = complete_json(
-                self._render_day_prompt(db, user_id, day),
-                user_prompt,
-                temperature=0.3,
-            )
+            raw = complete_json(system, user_prompt, temperature=0.3)
             normalized = normalize_generated_day(raw, day)
-        except QuotaExceededError:
-            raise
-        except Exception as e:  # noqa: BLE001
-            # 生成/校验失败：记录原因并返回 failed,由前端提供「重试」
-            logger.warning("Day %s 内容生成失败: %s", day, e)
-            repo.set_generated_failed(user_id, day, str(e))
+        except Exception as exc:
+            from app.models.ai_learning_generated_day import AiLearningGeneratedDay
+            fresh = lock_result(db, AiLearningGeneratedDay, row_id, user_id, version, token)
+            if fresh is not None:
+                fresh.execution_token = None
+                repo.set_generated_failed(user_id, day, "额度不足" if isinstance(exc, QuotaExceededError) else str(exc) if isinstance(exc, (ValueError, CustomCourseError)) else "生成失败，请重试")
+            else:
+                db.rollback()
+            if isinstance(exc, (QuotaExceededError, UsageAccountingError)):
+                raise
             return STATUS_FAILED
-
-        repo.save_generated_content(
-            user_id,
-            day,
-            content_json=normalized["content_json"],
-            quiz=normalized["quiz"],
-            raw_llm_output=json.dumps(raw, ensure_ascii=False),
-        )
-        logger.info("已为用户 %s 生成 Day %s 待审内容", user_id, day)
+        from app.models.ai_learning_generated_day import AiLearningGeneratedDay
+        fresh = lock_result(db, AiLearningGeneratedDay, row_id, user_id, version, token)
+        if fresh is None:
+            db.rollback()
+            return STATUS_GENERATING
+        fresh.execution_token = None
+        repo.save_generated_content(user_id, day, content_json=normalized["content_json"],
+            quiz=normalized["quiz"], raw_llm_output=json.dumps(raw, ensure_ascii=False))
         return STATUS_PENDING_REVIEW
 
     def revise_day_content(
@@ -1269,8 +1258,10 @@ class AiLearningService:
                 status_code=409,
                 code="not_ready",
             )
+        snapshot = pure_data(row)
+        observed_status, observed_version = snapshot.status, snapshot.generation_version
         # 审查结论必须已存在且审出了问题，否则修订没有针对性
-        review = row.ai_review or {}
+        review = snapshot.ai_review or {}
         if not review.get("issues"):
             raise GenerationError("请先审查该 Day 内容，再按审查意见修订", status_code=400)
 
@@ -1284,24 +1275,28 @@ class AiLearningService:
         # ★ 先在内存留存原稿：restart_generated 会清空 content_json/quiz/raw_llm_output,
         #   修订失败时靠这份内存副本恢复，避免「修订失败把待审稿弄丢」
         saved_payload = {
-            "content_json": row.content_json or {},
-            "quiz": list(row.quiz or []),
+            "content_json": snapshot.content_json or {},
+            "quiz": snapshot.quiz or [],
         }
-        saved_raw = row.raw_llm_output or ""
+        saved_raw = snapshot.raw_llm_output or ""
 
-        # 撤下已物化的旧内容（active 时存在），避免「旧内容仍可学」与「新稿待审」并存
-        if repo.delete_generated_chunks(user_id, day):
-            retriever.invalidate(user_id)
-
-        # 重置为 generating 并清空旧稿与 ai_* 审查列（不动人工 reviewed_at）——先落库再调 LLM
-        repo.restart_generated(user_id, day)
+        with atomic_write(db, user_id):
+            version = repo.restart_generated(user_id, day, course_slug=slug,
+                expected_status=observed_status, expected_version=observed_version)
+            if version is None:
+                raise GenerationError("内容已变化，请重试", status_code=409)
+            repo.delete_generated_chunks(user_id, day, commit=False)
+        retriever.invalidate(user_id)
 
         # 调用修订版生成：user_prompt 注入「原文 + 审查意见」，由主模型重写完整新稿
         try:
             status = self._call_llm_and_store(
-                db, user_id, day, revision={"payload": saved_payload, "review": review}
+                db, user_id, day, revision={"payload": saved_payload, "review": review}, version=version
             )
-        except QuotaExceededError:
+        except (QuotaExceededError, UsageAccountingError):
+            current = self._locked_failed_batch(db, user_id, day, version)
+            if current is None:
+                raise
             repo.save_generated_content(
                 user_id,
                 day,
@@ -1311,7 +1306,8 @@ class AiLearningService:
             )
             raise
 
-        if status == STATUS_FAILED:
+        current = self._locked_failed_batch(db, user_id, day, version) if status == STATUS_FAILED else None
+        if current is not None:
             # 修订失败：恢复原稿到待审（内容未变，但旧结论已清，需重新审查）
             repo.save_generated_content(
                 user_id,
@@ -1324,6 +1320,15 @@ class AiLearningService:
             return {"day": day, "status": STATUS_PENDING_REVIEW}
         # 响应模型 GenerationActionResponse 无 revised 字段，丢弃该标记，返回形状与 generate 一致
         return {"day": day, "status": status}
+
+    @staticmethod
+    def _locked_failed_batch(db, user_id, day, version):
+        from app.models.ai_learning_generated_day import AiLearningGeneratedDay
+        return db.query(AiLearningGeneratedDay).filter(
+            AiLearningGeneratedDay.user_id == user_id, AiLearningGeneratedDay.day == day,
+            AiLearningGeneratedDay.generation_version == version,
+            AiLearningGeneratedDay.status == STATUS_FAILED,
+        ).populate_existing().with_for_update().one_or_none()
 
     def get_generation_status(
         self,
@@ -1373,6 +1378,7 @@ class AiLearningService:
             return None
         return self._generated_view(row)
 
+    @serialized_write
     def approve_generated_day(self, db: Session, user_id: str, day: int) -> dict:
         """审核通过:把生成内容**物化**为该用户的私有 chunk,状态转 ``active``。
 
@@ -1400,7 +1406,8 @@ class AiLearningService:
             GenerationError: 记录不存在（404）或状态不是待审（409）。
         """
         repo = AiLearningRepository(db)
-        row = repo.get_generated_day(user_id, day)
+        from app.models.ai_learning_generated_day import AiLearningGeneratedDay
+        row = db.query(AiLearningGeneratedDay).filter(AiLearningGeneratedDay.user_id == user_id, AiLearningGeneratedDay.day == day).populate_existing().with_for_update().one_or_none()
         if row is None:
             raise GenerationError("该 Day 没有待审内容", status_code=404)
 
@@ -1435,6 +1442,7 @@ class AiLearningService:
         )
         return {"day": day, "status": STATUS_ACTIVE, "materialized_chunks": materialized}
 
+    @serialized_write
     def reject_generated_day(self, db: Session, user_id: str, day: int) -> dict:
         """弃用生成内容:清除已物化的 chunk,状态转 ``rejected``（不自动重生）。
 
@@ -1450,7 +1458,8 @@ class AiLearningService:
             GenerationError: 记录不存在（404）。
         """
         repo = AiLearningRepository(db)
-        row = repo.get_generated_day(user_id, day)
+        from app.models.ai_learning_generated_day import AiLearningGeneratedDay
+        row = db.query(AiLearningGeneratedDay).filter(AiLearningGeneratedDay.user_id == user_id, AiLearningGeneratedDay.day == day).populate_existing().with_for_update().one_or_none()
         if row is None:
             raise GenerationError("该 Day 没有待审内容", status_code=404)
 
@@ -1502,7 +1511,7 @@ class AiLearningService:
             本次新建的复习行条数。
         """
         repo = AiLearningRepository(db)
-        due = (date.today() + timedelta(days=1)).isoformat()
+        due = (business_today() + timedelta(days=1)).isoformat()
         added = 0
         for chunk in repo.list_generated_chunks(user_id, day):
             if chunk.section_type not in ("knowledge", "review"):
@@ -1695,6 +1704,7 @@ class AiLearningService:
             "max_overdue_days": max((d["overdue_days"] for d in due), default=0),
         }
 
+    @serialized_write
     def complete_review(
         self,
         db: Session,

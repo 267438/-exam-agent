@@ -73,6 +73,10 @@ def _sqlite_path() -> str | None:
 
 
 def main() -> int:
+    from app.core.database import engine
+    from app.core.sqlite_maintenance import require_sqlite
+
+    require_sqlite(engine)
     parser = argparse.ArgumentParser(description="重建 ai_learning_chunk 表（含部分唯一索引）")
     parser.add_argument("--dry-run", action="store_true", help="只报告，不修改")
     parser.add_argument("--no-backup", action="store_true", help="跳过备份（不推荐）")

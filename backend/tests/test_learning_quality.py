@@ -10,12 +10,11 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-os.environ["DATABASE_URL"] = "sqlite:///:memory:"
-os.environ["APP_ENV"] = "production"
-os.environ.setdefault("AUTH_SECRET_KEY", "learning-quality-test")
+from tests.business_fixture import configure_database, reset_database
+configure_database()
 
 from fastapi import BackgroundTasks, HTTPException
-from sqlalchemy import create_engine
+from app.core.database import engine
 from sqlalchemy.orm import Session
 from app.core.database import Base
 import app.models
@@ -40,8 +39,8 @@ def item(index, judgement="正确"):
 
 class LearningQualityTests(unittest.TestCase):
     def setUp(self):
-        self.engine = create_engine("sqlite:///:memory:")
-        Base.metadata.create_all(self.engine)
+        self.engine = engine
+        reset_database(self.engine)
         self.db = Session(self.engine)
         for uid in ("quality_a", "quality_b"):
             self.db.add(User(id=uid, display_name=uid, password_hash="unused"))
@@ -61,7 +60,6 @@ class LearningQualityTests(unittest.TestCase):
 
     def tearDown(self):
         self.db.close()
-        self.engine.dispose()
 
     def unlock(self, day):
         for d in range(1, day):
@@ -317,14 +315,35 @@ class LearningQualityTests(unittest.TestCase):
 
     def test_backfill_is_readonly_then_idempotent(self):
         from scripts.backfill_learning_reviews import backfill
+        from tests.business_fixture import legacy_sqlite_database
+        from sqlalchemy import select
         self.repo.save_quiz_result(2, 2, 3, "quality_a")
-        before = self.db.query(AiLearningReview).count()
-        missing = backfill(self.db, True)
-        self.assertGreater(missing, 0)
-        self.assertEqual(self.db.query(AiLearningReview).count(), before)
-        self.assertEqual(backfill(self.db, False), missing)
-        self.assertEqual(backfill(self.db, False), 0)
-        self.assertEqual(self.repo.get_progress(2, "quality_a").quiz_score, 2)
+        snapshot = {table.name: self.db.execute(select(table).order_by(*table.primary_key.columns)).mappings().all()
+                    for table in Base.metadata.sorted_tables}
+        if self.engine.dialect.name == "postgresql":
+            for dry_run in (True, False):
+                with self.assertRaisesRegex(RuntimeError, "only supports SQLite"):
+                    backfill(self.db, dry_run)
+            after = {table.name: self.db.execute(select(table).order_by(*table.primary_key.columns)).mappings().all()
+                     for table in Base.metadata.sorted_tables}
+            self.assertEqual(snapshot, after)  # legacy refusal cannot mutate any table
+        # This one historical CLI contract is explicitly tested with synthetic
+        # sqlite-legacy data. All learning business assertions still run on PG.
+        with legacy_sqlite_database(mode="sqlite-legacy") as legacy:
+            with legacy.begin() as connection:
+                for table in Base.metadata.sorted_tables:
+                    rows = [dict(row) for row in snapshot[table.name]]
+                    if rows:
+                        connection.execute(table.insert(), rows)
+            with Session(legacy) as db:
+                repo = AiLearningRepository(db)
+                before = db.query(AiLearningReview).count()
+                missing = backfill(db, True)
+                self.assertGreater(missing, 0)
+                self.assertEqual(db.query(AiLearningReview).count(), before)
+                self.assertEqual(backfill(db, False), missing)
+                self.assertEqual(backfill(db, False), 0)
+                self.assertEqual(repo.get_progress(2, "quality_a").quiz_score, 2)
 
     def test_repeated_full_score_does_not_extend_review(self):
         answers = [{"question_index": i, "answer": "B" if i < 3 else "最大步数和超时"} for i in (1, 2, 3)]

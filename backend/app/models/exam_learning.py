@@ -4,7 +4,7 @@ from datetime import datetime
 from sqlalchemy import JSON, DateTime, Index, Integer, String, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.core.database import Base
+from app.core.model_base import Base
 
 
 class ExamPlan(Base):
@@ -12,7 +12,8 @@ class ExamPlan(Base):
     __table_args__ = (
         UniqueConstraint("user_id", "confirm_key", name="uq_exam_plan_confirmation"),
         Index("uq_exam_active_plan", "user_id", unique=True,
-              sqlite_where=text("status = 'active'")),
+              sqlite_where=text("status = 'active'"),
+              postgresql_where=text("status = 'active'")),
     )
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[str] = mapped_column(String(50), nullable=False, index=True)

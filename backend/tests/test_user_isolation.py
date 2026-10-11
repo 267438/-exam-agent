@@ -11,7 +11,7 @@
     L10 ingest --rebuild 不抹用户数据
     L12 新用户首次访问后复习已播种
 
-在**数据库副本**上运行，绝不触碰 backend/exam_agent.db 真实数据。
+在**UUID 隔离 PostgreSQL 测试库**上运行，绝不触碰 backend/exam_agent.db 真实数据。
 
 运行：
     cd backend && python tests/test_user_isolation.py
@@ -20,9 +20,7 @@
 from __future__ import annotations
 
 import os
-import shutil
 import sys
-import tempfile
 
 BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, BACKEND_DIR)
@@ -34,23 +32,17 @@ except (AttributeError, ValueError):
     pass
 
 # ---- 必须在 import app.* 之前把 DATABASE_URL 指向副本 ----
-SRC_DB = os.path.join(BACKEND_DIR, "exam_agent.db")
-if not os.path.exists(SRC_DB):
-    print(f"SKIP: 找不到源数据库 {SRC_DB}（需先执行 python -m scripts.ingest_ai_learning）")
-    sys.exit(0)
+from tests.business_fixture import configure_database
+configure_database(public_days=4, learner=True)
 
-_TMP_DIR = tempfile.mkdtemp(prefix="exam_agent_isolation_test_")
-_TEST_DB = os.path.join(_TMP_DIR, "exam_agent.db")
-shutil.copy2(SRC_DB, _TEST_DB)
-os.environ["DATABASE_URL"] = "sqlite:///" + _TEST_DB.replace("\\", "/")
-os.environ["APP_ENV"] = "production"
-os.environ.setdefault("AUTH_SECRET_KEY", "isolation-test-secret")
-
-from datetime import date, timedelta  # noqa: E402
+from datetime import date, timedelta
 
 from app.core.database import align_public_course_schema  # noqa: E402
 
 align_public_course_schema()
+from app.core.database import engine
+from tests.sqlite_schema_fixture import align_test_schema
+align_test_schema(engine)
 
 from app.core.database import SessionLocal  # noqa: E402
 from app.models.ai_learning import (  # noqa: E402
@@ -362,7 +354,13 @@ def main() -> int:
             )
             .count()
         )
-        removed = delete_public_chunks(db, DEFAULT_COURSE_SLUG)
+        current_identities = {
+            (row.day, row.anchor) for row in db.query(AiLearningChunk).filter(
+                AiLearningChunk.owner_user_id == PUBLIC_OWNER,
+                AiLearningChunk.course_slug == DEFAULT_COURSE_SLUG,
+            ).all()
+        }
+        removed = delete_public_chunks(db, DEFAULT_COURSE_SLUG, current_identities)
         db.commit()
         prog_after = db.query(AiLearningProgress).count()
         rev_after = db.query(AiLearningReview).count()
@@ -387,7 +385,7 @@ def main() -> int:
             )
             .count()
         )
-        check("本课公共卡被清除", removed > 0 and public_after == 0, "0", public_after)
+        check("本课公共卡按稳定身份保留", removed == 0 and public_after == len(current_identities), len(current_identities), public_after)
         check(
             "其它课公共卡未被清除",
             other_public_after == other_public_before,
@@ -400,30 +398,20 @@ def main() -> int:
 
         # ==================== L11：公共卡唯一约束 ====================
         print("\n--- L11 公共卡唯一约束（哨兵值 + 部分唯一索引）---")
-        import sqlite3
-
-        conn = sqlite3.connect(_TEST_DB)
+        from sqlalchemy.exc import IntegrityError
+        fields = dict(owner_user_id=PUBLIC_OWNER, origin="course", course_slug="agent-learning",
+                      day=1, section_type="knowledge", title="x", content="y",
+                      sub_types=[], options=[], java_code="", tags=[], source_file="",
+                      char_count=1, is_weak=False, anchor="dup:public:anchor")
+        db.add(AiLearningChunk(seq=0, **fields))
+        db.commit()
         try:
-            conn.execute(
-                "INSERT INTO ai_learning_chunk (owner_user_id, origin, course_slug, day, section_type, seq,"
-                " title, content, sub_types, options, java_code, tags, source_file, char_count,"
-                " is_weak, anchor) VALUES ('__public__','course','agent-learning',1,'knowledge',0,'x','y',"
-                "'[]','[]','','[]','',1,0,'dup:public:anchor')"
-            )
-            conn.commit()
-            try:
-                conn.execute(
-                    "INSERT INTO ai_learning_chunk (owner_user_id, origin, course_slug, day, section_type, seq,"
-                    " title, content, sub_types, options, java_code, tags, source_file, char_count,"
-                    " is_weak, anchor) VALUES ('__public__','course','agent-learning',1,'knowledge',1,'x','y',"
-                    "'[]','[]','','[]','',1,0,'dup:public:anchor')"
-                )
-                conn.commit()
-                check("重复公共卡被唯一约束拒绝", False, "IntegrityError", "插入成功")
-            except sqlite3.IntegrityError:
-                check("重复公共卡被唯一约束拒绝", True)
-        finally:
-            conn.close()
+            with db.begin_nested():
+                db.add(AiLearningChunk(seq=1, **fields))
+                db.flush()
+            check("重复公共卡被唯一约束拒绝", False, "IntegrityError", "插入成功")
+        except IntegrityError:
+            check("重复公共卡被唯一约束拒绝", True)
 
         # ==================== 汇总 ====================
         print("\n" + "=" * 60)

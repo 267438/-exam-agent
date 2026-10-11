@@ -8,42 +8,35 @@
   4. prev_day / next_day 指向有内容的相邻天；
   5. 笔记未覆盖的 Day 返回 None（API 层转 404）。
 
-在**数据库副本**上运行，不触碰 backend/exam_agent.db。
+在**UUID 隔离 PostgreSQL 测试库**上运行，不触碰 backend/exam_agent.db。
 运行：cd backend && python tests/test_lesson_service.py
 """
 
 from __future__ import annotations
 
 import os
-import shutil
 import sys
-import tempfile
 
 BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, BACKEND_DIR)
 
-SRC_DB = os.path.join(BACKEND_DIR, "exam_agent.db")
-if not os.path.exists(SRC_DB):
-    print(f"SKIP: 找不到源数据库 {SRC_DB}（需先执行 python -m scripts.ingest_ai_learning）")
-    sys.exit(0)
-
-_TMP_DIR = tempfile.mkdtemp(prefix="exam_agent_lesson_test_")
-_TEST_DB = os.path.join(_TMP_DIR, "exam_agent.db")
-shutil.copy2(SRC_DB, _TEST_DB)
-os.environ["DATABASE_URL"] = "sqlite:///" + _TEST_DB.replace("\\", "/")
-os.environ["APP_ENV"] = "production"
+from tests.business_fixture import configure_database, LEARNER
+configure_database(public_days=4, learner=True)
 
 from app.core.database import SessionLocal  # noqa: E402
 from app.core.database import align_public_course_schema  # noqa: E402
 
 align_public_course_schema()
+from app.core.database import engine
+from tests.sqlite_schema_fixture import align_test_schema
+align_test_schema(engine)
 from app.models.ai_learning import AiLearningProgress  # noqa: E402
 from app.models.wrong_question import WrongQuestion  # noqa: E402
 from app.repositories.ai_learning_repository import LESSON_SECTION_TYPES  # noqa: E402
 from app.services.ai_learning_service import DayLockedError, ai_learning_service  # noqa: E402
 
-# CHG-010：user_id 现为必填参数。本测试断言的是唯一历史学习者（迁移后的真实账号）的数据。
-TEST_USER = "huxiaodong"
+# CHG-010：user_id 必填，本测试使用明确的合成学习者。
+TEST_USER = LEARNER
 
 FAILURES: list[str] = []
 
@@ -251,7 +244,6 @@ def main() -> int:
     finally:
         db.close()
 
-    shutil.rmtree(_TMP_DIR, ignore_errors=True)
 
     print()
     if FAILURES:

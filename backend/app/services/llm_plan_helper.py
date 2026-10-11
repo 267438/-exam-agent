@@ -5,6 +5,7 @@ LLM 调用工具：封装 Prompt 模板渲染和 JSON 响应解析
 import json
 import logging
 import re
+from app.core.business_clock import business_today
 from datetime import date
 
 from app.prompts.profile_plan_review_prompt import PROFILE_PLAN_REVIEW_PROMPT_TEMPLATE
@@ -36,7 +37,7 @@ def render_prompt(
         填充变量后的完整系统提示词
     """
     if not current_date:
-        current_date = date.today().isoformat()
+        current_date = business_today().isoformat()
 
     prompt = PROFILE_PLAN_REVIEW_PROMPT_TEMPLATE
     prompt = prompt.replace("{{current_date}}", current_date)
@@ -125,6 +126,6 @@ def parse_llm_json(raw_text: str) -> dict:
             pass
 
     logger.warning(
-        "LLM 返回的 JSON 解析失败: %s，原始内容: %s", raw_error, text[:500]
+        "LLM 返回的 JSON 解析失败: %s（字符数 %s）", raw_error, len(text)
     )
     return {"error": f"JSON 解析失败: {raw_error}", "raw": text}

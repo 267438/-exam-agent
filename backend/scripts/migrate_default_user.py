@@ -125,6 +125,10 @@ def backfill_weak_points(db: Session, target_user: str) -> int:
 
 
 def main() -> int:
+    from app.core.database import engine
+    from app.core.sqlite_maintenance import require_sqlite
+
+    require_sqlite(engine)
     parser = argparse.ArgumentParser(description="把 default 用户的历史数据迁移到真实账号")
     parser.add_argument("--username", help="目标用户名（同时是 users.id）")
     parser.add_argument("--password", help="目标账号密码（不传则交互式输入）")

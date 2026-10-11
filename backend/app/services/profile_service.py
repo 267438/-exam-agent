@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.repositories.profile_repository import ProfileRepository
 from app.models.user_profile import UserProfile
+from app.services.string_field_validation import validate_string_fields
 
 logger = logging.getLogger(__name__)
 
@@ -82,6 +83,9 @@ class ProfileService:
         Returns:
             保存后的 UserProfile 记录
         """
+        string_limits = {"target_exam": 50, "target_region": 100, "current_stage": 20,
+                         "study_rhythm": 200, "exam_date": 10}
+        validate_string_fields(profile_update, string_limits, nullable=set(string_limits))
         # 过滤出 DB 模型中存在的字段，排除 None 值
         allowed_fields = {
             "target_exam", "target_region", "exam_date", "days_to_exam",

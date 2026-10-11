@@ -78,6 +78,10 @@ def find_missing() -> dict[str, list[str]]:
 
 
 def main() -> int:
+    from app.core.database import engine
+    from app.core.sqlite_maintenance import require_sqlite
+
+    require_sqlite(engine)
     parser = argparse.ArgumentParser(description="补齐 SQLite 缺失列")
     parser.add_argument("--dry-run", action="store_true", help="只报告差异，不修改")
     args = parser.parse_args()

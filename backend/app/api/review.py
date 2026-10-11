@@ -14,10 +14,11 @@ import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.database import get_db
 from app.core.deps import get_current_user
-from app.core.usage_context import QuotaExceededError, usage_scope
+from app.core.usage_context import QuotaExceededError, UsageAccountingError, usage_scope
 from app.models.user import User
 from app.repositories.ai_learning_repository import today_iso
 from app.repositories.wrong_question_repository import WrongQuestionRepository
@@ -30,6 +31,7 @@ from app.schemas.review_schema import (
     ReviewAnalyzeResponse,
 )
 from app.services.review_service import review_service
+from app.services.string_field_validation import StringFieldValidationError
 
 logger = logging.getLogger(__name__)
 
@@ -176,6 +178,14 @@ async def analyze_question(
         raise
     except QuotaExceededError as e:
         raise HTTPException(status_code=429, detail=str(e)) from e
+    except UsageAccountingError as e:
+        raise HTTPException(status_code=503, detail=str(e)) from None
+    except StringFieldValidationError as e:
+        raise HTTPException(status_code=502, detail="生成内容校验失败：" + str(e)) from e
+    except SQLAlchemyError:
+        db.rollback()
+        logger.error("错题分析数据库写入失败")
+        raise HTTPException(status_code=503, detail="数据库暂时不可用，请稍后重试") from None
     except Exception as e:  # noqa: BLE001
         logger.exception("AI 错题分析失败: %s", e)
         raise HTTPException(status_code=500, detail="分析失败，请稍后重试")

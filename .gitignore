@@ -26,6 +26,7 @@ venv/
 *.sqlite
 *.sqlite.bak-*
 *.sqlite3
+backend/_backup/postgresql-*/
 
 # ============================================================
 # Node / Next.js

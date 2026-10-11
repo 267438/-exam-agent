@@ -3,7 +3,7 @@
 
 用法（在 backend/ 目录下执行）：
     python -m scripts.ingest_ai_learning              # 增量 upsert
-    python -m scripts.ingest_ai_learning --rebuild    # 先清空三张表再全量导入
+    python -m scripts.ingest_ai_learning --rebuild    # 保留身份/ID，全量更新并清理无引用旧卡
     python -m scripts.ingest_ai_learning --docs DIR   # 指定笔记目录
     python -m scripts.ingest_ai_learning --dry-run    # 只解析不写库
     python -m scripts.ingest_ai_learning --check      # 校验解析覆盖，非零退出表示有丢块
@@ -163,26 +163,42 @@ def upsert_chunks(db, docs: list[ParsedDoc], course_slug: str) -> int:
     return written
 
 
-def delete_public_chunks(db, course_slug: str) -> int:
+def delete_public_chunks(db, course_slug: str, keep_identities: set[tuple[int, str]] | None = None) -> int:
     """
-    只删除**该课的平台公共课程卡**（`--rebuild` 使用）。
+    只删除**该课不再发布且无引用的平台公共课程卡**（`--rebuild` 使用）。
 
     ★ CHG-010 / 方案 L10：旧实现对 ai_learning_chunk / progress / review
     三张表执行无 where 的 `query(model).delete()`，多用户化后会
     **抹掉全部用户的学习进度、小测成绩、复习调度与私有资料**。
 
-    现在只清本课公共课程卡——用户维度的数据一律不动，由各自的
+    现在保留仍发布公共卡的主键，拒绝删除有复习引用的过时卡。用户数据由各自的
     `_ensure_user_seeded` / 用户操作维护。其它课的公共卡也不动。
     """
-    deleted = (
+    rows = (
         db.query(AiLearningChunk)
         .filter(
             AiLearningChunk.owner_user_id == PUBLIC_OWNER,
             AiLearningChunk.course_slug == course_slug,
         )
-        .delete(synchronize_session=False)
+        .all()
     )
-    return int(deleted or 0)
+    obsolete = [row for row in rows if (row.day, row.anchor) not in (keep_identities or set())]
+    ids = [row.id for row in obsolete]
+    if not ids:
+        return 0
+    referenced = (
+        db.query(AiLearningReview.chunk_id)
+        .filter(AiLearningReview.chunk_id.in_(ids))
+        .distinct().all()
+    )
+    if referenced:
+        blocked = {row[0] for row in referenced}
+        identities = [(row.id, row.day, row.anchor) for row in obsolete if row.id in blocked]
+        raise RuntimeError(f"拒绝移除仍被学习复习引用的公共卡 (id, day, anchor): {identities}")
+    for row in obsolete:
+        db.delete(row)
+    db.flush()
+    return len(obsolete)
 
 
 def upsert_progress(db, docs: list[ParsedDoc], user_id: str, course_slug: str) -> int:
@@ -366,7 +382,7 @@ def main() -> int:
         help="公开课 slug（默认 agent-learning）",
     )
     parser.add_argument("--docs", help="笔记目录（默认取 catalog 的 docs_dir）")
-    parser.add_argument("--rebuild", action="store_true", help="先清空该课公共卡再全量导入")
+    parser.add_argument("--rebuild", action="store_true", help="保留稳定身份与 ID，清理不再发布且无引用的公共卡")
     parser.add_argument("--dry-run", action="store_true", help="只解析不写库")
     parser.add_argument("--check", action="store_true", help="校验覆盖完整性，失败非零退出")
     parser.add_argument("--no-reviews", action="store_true", help="跳过间隔复习调度初始化")
@@ -423,9 +439,9 @@ def main() -> int:
     try:
         if args.rebuild:
             # ★ CHG-010 / L10：只重建**本课公共课程卡**。
-            removed = delete_public_chunks(db, spec.slug)
-            db.commit()
-            print(f"[REBUILD] 已清除 {removed} 张 {spec.slug} 公共课程卡（用户数据与其它课一律保留）")
+            identities = {(ch.day, ch.anchor) for doc in docs for ch in doc.chunks}
+            removed = delete_public_chunks(db, spec.slug, identities)
+            print(f"[REBUILD] 移除 {removed} 张不再发布的无引用公共卡；其余按稳定身份更新")
 
         chunks_written = upsert_chunks(db, docs, spec.slug)
         upsert_course_row(db, spec)

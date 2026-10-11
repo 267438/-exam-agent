@@ -7,6 +7,10 @@ $ErrorActionPreference = "Stop"
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 $Backend = Join-Path $RepoRoot "backend"
 $Frontend = Join-Path $RepoRoot "frontend"
+$Python = Join-Path $RepoRoot ".venv/Scripts/python.exe"
+$Node = "D:/Workspace/nvm/nodejs/node.exe"
+if (-not (Test-Path -LiteralPath $Python)) { throw "Repository .venv Python is required: $Python" }
+if (-not (Test-Path -LiteralPath $Node)) { throw "Direct Node binary is required: $Node" }
 
 function Invoke-Step([string]$Name, [string]$WorkingDirectory, [string]$FilePath, [string[]]$ArgumentList) {
     Write-Host ""
@@ -23,21 +27,15 @@ function Invoke-Step([string]$Name, [string]$WorkingDirectory, [string]$FilePath
     }
 }
 
-Invoke-Step "python compileall" $Backend "python" @("-m", "compileall", "-q", "app", "scripts", "tests")
-
-$tests = Get-ChildItem -Path (Join-Path $Backend "tests") -Filter "test_*.py" | Sort-Object Name
-foreach ($test in $tests) {
-    Invoke-Step $test.Name $Backend "python" @($test.FullName)
+Invoke-Step "python compileall" $Backend $Python @("-m", "compileall", "-q", "app", "scripts", "tests")
+Invoke-Step "tsc --noEmit" $Frontend $Node @("./node_modules/typescript/bin/tsc", "--noEmit")
+Invoke-Step "eslint" $Frontend $Node @("./node_modules/eslint/bin/eslint.js", ".")
+foreach ($script in @("markdown-blocks", "material-refs", "material-validation", "reading-gate", "exam-drafts", "showcase-items", "bff-redirects")) {
+    Invoke-Step "test-$script" $Frontend $Node @("--experimental-strip-types", "scripts/test-$script.mjs")
 }
-
-Invoke-Step "tsc --noEmit" $Frontend "node" @("./node_modules/typescript/bin/tsc", "--noEmit")
-Invoke-Step "eslint" $Frontend "node" @("./node_modules/eslint/bin/eslint.js", ".")
-Invoke-Step "test-markdown-blocks" $Frontend "node" @("scripts/test-markdown-blocks.mjs")
-Invoke-Step "test-material-refs" $Frontend "node" @("scripts/test-material-refs.mjs")
-Invoke-Step "test-material-validation" $Frontend "node" @("scripts/test-material-validation.mjs")
-Invoke-Step "test-reading-gate" $Frontend "node" @("scripts/test-reading-gate.mjs")
-Invoke-Step "test-exam-drafts" $Frontend "node" @("scripts/test-exam-drafts.mjs")
-Invoke-Step "next build" $Frontend "node" @("./node_modules/next/dist/bin/next", "build")
+# The isolated BFF regression starts Next production mode and requires BUILD_ID.
+Invoke-Step "next build" $Frontend $Node @("./node_modules/next/dist/bin/next", "build")
+Invoke-Step "PostgreSQL backend regressions" $Backend $Python @("tests/run_postgresql_regressions.py")
 
 Write-Host ""
 Write-Host "verify.ps1: all steps exit 0"

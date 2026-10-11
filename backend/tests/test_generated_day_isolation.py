@@ -12,7 +12,7 @@
 另外回归一个**既有缺陷**:`list_lesson_chunks` 等查询原先没有 owner 过滤,
 导致任何用户新增的私有资料（默认 day=1）会出现在所有用户的 Day 1 课程里。
 
-在**数据库副本**上运行,绝不触碰 backend/exam_agent.db 真实数据。
+在**UUID 隔离 PostgreSQL 测试库**上运行,绝不触碰 backend/exam_agent.db 真实数据。
 
 运行：
     cd backend && python tests/test_generated_day_isolation.py
@@ -21,9 +21,7 @@
 from __future__ import annotations
 
 import os
-import shutil
 import sys
-import tempfile
 
 BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, BACKEND_DIR)
@@ -35,17 +33,8 @@ except (AttributeError, ValueError):
     pass
 
 # ---- 必须在 import app.* 之前把 DATABASE_URL 指向副本 ----
-SRC_DB = os.path.join(BACKEND_DIR, "exam_agent.db")
-if not os.path.exists(SRC_DB):
-    print(f"SKIP: 找不到源数据库 {SRC_DB}（需先执行 python -m scripts.ingest_ai_learning）")
-    sys.exit(0)
-
-_TMP_DIR = tempfile.mkdtemp(prefix="exam_agent_gen_isolation_")
-_TEST_DB = os.path.join(_TMP_DIR, "exam_agent.db")
-shutil.copy2(SRC_DB, _TEST_DB)
-os.environ["DATABASE_URL"] = "sqlite:///" + _TEST_DB.replace("\\", "/")
-os.environ["APP_ENV"] = "production"
-os.environ.setdefault("AUTH_SECRET_KEY", "generation-isolation-test-secret")
+from tests.business_fixture import configure_database, prepare_database
+configure_database(public_days=4, learner=True)
 
 from app.core.database import Base, SessionLocal, engine  # noqa: E402
 from app.core.database import align_public_course_schema  # noqa: E402
@@ -61,7 +50,9 @@ from app.services.ai_learning_service import (  # noqa: E402
 from app.services.security import hash_password  # noqa: E402
 
 # 建出本次新增的表（副本来自真实库,新表尚未存在）
-Base.metadata.create_all(bind=engine)
+prepare_database(engine)
+from tests.sqlite_schema_fixture import align_test_schema
+align_test_schema(engine)
 
 failures: list[str] = []
 USER_A = "gen_isolation_a"

@@ -48,6 +48,8 @@ def _require_text(value: object, field: str, min_chars: int = 1) -> str:
     text = str(value or "").strip()
     if len(text) < min_chars:
         raise ValueError(f"生成内容结构不合法：{field} 为空或过短")
+    if "标题" in field and len(text) > 300:
+        raise ValueError(f"生成内容结构不合法：{field} 超过 300 字")
     return text
 
 
@@ -269,6 +271,10 @@ def normalize_generated_day(raw: dict, day: int) -> dict:
             raise ValueError(
                 f"生成内容结构不合法：正文不得包含「{marker}」（答案只能放在 quiz 字段）"
             )
+
+    for field, maximum in (("topic", 400), ("stage", 100), ("difficulty", 20)):
+        if len(str(raw.get(field) or "").strip()) > maximum:
+            raise ValueError(f"生成内容结构不合法：{field} 超过 {maximum} 字")
 
     return {
         "day": day,

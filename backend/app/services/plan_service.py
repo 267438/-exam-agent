@@ -44,6 +44,8 @@ class PlanService:
         """
         # 从 DB 获取当前画像
         user_profile = profile_service.get_profile_dict(db, user_id)
+        if db is not None:
+            db.close()
 
         # 调用 LLM
         llm_result = call_llm_for_plan_review(

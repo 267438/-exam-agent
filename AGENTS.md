@@ -24,7 +24,7 @@
 ## 开发命令
 
 **★ 一键启动前后端：双击仓库根目录的 `start.bat`**（或终端执行 `start.bat`）。
-它会先做环境自检、幂等补齐 SQLite 缺失列、再做端口检查，然后以独立窗口分别拉起后端（8000）与前端（3000），就绪后自动打开浏览器。
+它会先做环境自检、校验 PostgreSQL Alembic HEAD（仅旧 SQLite 补列）、再做端口检查，然后以独立窗口分别拉起后端（8000）与前端（3000），就绪后自动打开浏览器。
 
 **★ 本地质量门（不含需已启动服务的 `verify_*.py`）：**
 
@@ -40,30 +40,30 @@ powershell -ExecutionPolicy Bypass -File scripts/verify.ps1
 uvicorn app.main:app --reload                            # 启动后端
 python -m scripts.ingest_ai_learning                     # 大模型学习笔记入库（幂等）
 python -m scripts.ingest_ai_learning --rebuild --check   # 重建索引并校验覆盖完整性
-python -m scripts.sync_schema --dry-run                  # 检查 SQLite 与 ORM 的列差异
-python -m scripts.sync_schema                            # 幂等补齐缺失列
+python -m scripts.sync_schema --dry-run                  # 仅旧 SQLite：检查与 ORM 的列差异
+python -m scripts.sync_schema                            # 仅旧 SQLite：幂等补齐缺失列
 python tests/test_ai_learning_parser.py                  # 解析器单测（可直接运行，无需 pytest）
 python tests/test_retriever.py                           # 检索单测
-python tests/test_quiz_progression.py                    # 小测「通过后进入下一 Day」回归测试（数据库副本，不碰真实数据）
+python tests/test_quiz_progression.py                    # 小测「通过后进入下一 Day」回归测试（合成 PostgreSQL 临时库，不碰真实数据）
 python tests/test_lesson_service.py                      # 学习内容服务回归测试（同上）
 python tests/test_security.py                            # 口令哈希与令牌单测（含 alg=none 攻击）
-python tests/test_user_isolation.py                      # ★ 多用户数据隔离回归（34 项，数据库副本）
-python tests/test_generated_day_isolation.py             # ★ 按需生成 Day 的跨用户隔离回归（数据库副本）
-python tests/test_generated_day_flow.py                  # 按需生成状态机与并发保护回归（数据库副本）
+python tests/test_user_isolation.py                      # ★ 多用户数据隔离回归（34 项，合成 PostgreSQL 临时库）
+python tests/test_generated_day_isolation.py             # ★ 按需生成 Day 的跨用户隔离回归（合成 PostgreSQL 临时库）
+python tests/test_generated_day_flow.py                  # 按需生成状态机与并发保护回归（合成 PostgreSQL 临时库）
 python tests/test_generated_day_validate.py              # 生成内容强校验单测（纯函数，无需数据库）
-python tests/test_pregen_on_pass.py                      # ★ 小测通过后后台预生成回归（数据库副本，LLM 打桩）
-python tests/test_async_generation.py                    # ★ 大纲/讲义异步占位与 GET 只读回归（临时空库，LLM 打桩）
-python tests/test_usage_service.py                       # ★ Token 额度月切/门控/记账（空白库）
-python tests/test_today_service.py                       # ★ 首页今日待办聚合（临时空库，含只读性定点断言）
-python tests/verify_today_api.py                         # ★ 首页今日待办 HTTP 端到端（数据库副本，不调 LLM）
-python tests/verify_generated_day_api.py                 # ★ 按需生成 HTTP 端到端（数据库副本，不调 LLM）
-python tests/verify_quota_admin_api.py                   # ★ 管理员用户与额度 HTTP（数据库副本，不调 LLM）
+python tests/test_pregen_on_pass.py                      # ★ 小测通过后后台预生成回归（合成 PostgreSQL 临时库，LLM 打桩）
+python tests/test_async_generation.py                    # ★ 大纲/讲义异步占位与 GET 只读回归（合成 PostgreSQL 临时库，LLM 打桩）
+python tests/test_usage_service.py                       # ★ Token 额度月切/门控/记账（合成 PostgreSQL 临时库）
+python tests/test_today_service.py                       # ★ 首页今日待办聚合（合成 PostgreSQL 临时库，含只读性定点断言）
+python tests/verify_today_api.py                         # ★ 首页今日待办 HTTP 端到端（合成 PostgreSQL 临时库，不调 LLM）
+python tests/verify_generated_day_api.py                 # ★ 按需生成 HTTP 端到端（合成 PostgreSQL 临时库，不调 LLM）
+python tests/verify_quota_admin_api.py                   # ★ 管理员用户与额度 HTTP（合成 PostgreSQL 临时库，不调 LLM）
 python tests/verify_ai_learning_api.py                   # 大模型学习接口端到端验证（会自动注册临时账号）
 python tests/verify_auth_e2e.py                          # ★ BFF 鉴权端到端（需前后端均已启动）
 python tests/verify_sse_streaming.py                     # ★ SSE 真流式验证（含 BFF 透传）
-python -m scripts.rebuild_chunk_table --dry-run           # 检查是否需要重建 chunk 表
-python -m scripts.migrate_default_user --dry-run          # 检查历史数据归属迁移的影响行数
-python -m scripts.import_user --src <别的机器的.db> --dry-run  # 把另一台机器上的账号并入本机库（保留本机其它账号）
+python -m scripts.rebuild_chunk_table --dry-run           # 仅旧 SQLite：检查是否需要重建 chunk 表
+python -m scripts.migrate_default_user --dry-run          # 仅旧 SQLite：检查历史数据归属迁移的影响行数
+python -m scripts.import_user --src <别的机器的.db> --dry-run  # 仅旧 SQLite：按用户并库，不可用于 PostgreSQL
 python -m scripts.list_users                              # 查看账号（不显示口令）
 python -m scripts.set_password --username huxiaodong      # 修改密码（交互式，推荐）
 python -m scripts.set_admin --username huxiaodong         # 授予平台管理员（额度不限量）
@@ -81,16 +81,15 @@ python -m scripts.set_admin --username huxiaodong         # 授予平台管理�
 
 ## 数据库注意
 
-**项目没有迁移工具，SQLite 数据库文件会与 ORM 定义漂移。**
-`create_all()` 只建缺失的**表**，不会给已存在的表补缺失的**列**。
-给模型加字段后必须执行 `python -m scripts.sync_schema`，否则运行时会报
-`table X has no column named Y`。
+**本机主数据库为 PostgreSQL 17，Schema 由 Alembic 管理。** 应用只读校验 HEAD，不自动 DDL；结构变更由迁移管理员执行 `upgrade head`，禁止 `stamp`。生产配置拒绝 SQLite。后端命令从 `backend/` 执行，认证和模型配置仍位于 `backend/.env`。
 
-⚠️ `sync_schema` **只支持补列**（脚本自述）。**约束/索引变更必须手工处理**：
-`ai_learning_chunk` 的唯一约束是两条**部分唯一索引**（公共卡用哨兵值 `'__public__'`），
-需要变更时用 `python -m scripts.rebuild_chunk_table`（先备份）。
-该脚本在检测到残留的 `ai_learning_chunk_old` 时会拒绝执行——那说明上次重建中途失败，
-必须先人工把数据搬回，否则会二次覆盖唯一的数据副本。
+M1 仅单 API / 单 worker；正式启动用 `../.venv/Scripts/python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1`。开发启动可以 reload，不能据此开启多 worker。数据库会话 UTC、业务日期上海时区；模型等待和 SSE 不携带会话/ORM。
+
+数据库回归默认使用合成数据、唯一临时 PostgreSQL 库及临时 DML 角色；显式 `TEST_DATABASE_URL` 或根目录忽略文件 `.env.postgresql-migration.local` 提供 bootstrap，不回落到应用 DATABASE_URL。统一质量门运行所有 `test_*.py`；历史 `verify_*.py` 不属于本次 PostgreSQL 验收，禁止直接拿真实账号库测试。
+
+`sync_schema`、`rebuild_chunk_table`、`migrate_default_user`、`import_user` 仅用于旧 SQLite，拒绝 PostgreSQL；上方相关命令仅保留作兼容维护参考。原 SQLite 与迁移备份不得覆盖或入库。切换后新增写入不能通过改回 SQLite 配置回退，必须停写备份并另定回迁方案。
+
+本机操作、角色权限、备份与回退见 [运维说明](docs/postgresql-local.md)。M2 的硬额度预留、持久化任务与多实例尚未实施。
 
 ## 架构约束
 
@@ -192,7 +191,7 @@ python -m scripts.set_admin --username huxiaodong         # 授予平台管理�
   `MODEL_NAME`，须填**另一家厂商**，不要复用 `LLM_*`）：缺失时审查接口返回 **503**、
   前端三处都**不渲染**「AI 审查」按钮（详情 GET 的 `ai_review_available=false`），
   **不阻断后端启动**。留空即可关闭该功能，无需回退代码。
-- 拉取含 CHG-026 的代码后**必须执行 `python -m scripts.sync_schema`**（3 张表新增 9 个 `ai_*` 列，
+- 旧 SQLite 拉取含 CHG-026 的代码后**必须执行 `python -m scripts.sync_schema`**（3 张表新增 9 个 `ai_*` 列，
   `create_all()` 不给已存在的表补列）。
 
 ## 注意事项

@@ -1,93 +1,80 @@
 """
 路由服务：封装模块到 Agent 的映射，避免 API 层写大量 if/else
 
-除了裁剪历史，本层还负责**把持久化事实取出来放进 context**：
-学习者档案、最近的计划摘要、近期错因。Agent 与 Prompt 只消费 context，不碰数据库。
+★ CHG-010：新增 `prepare_context()`，把「查库构建知识块」这一步
+从 Agent 内部上提到 API 层（方案 L7）。Agent 因此不再接触数据库。
 """
 
-from __future__ import annotations
+from typing import Generator
 
 from sqlalchemy.orm import Session
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.agents.orchestrator_agent import orchestrator
 from app.core.config import settings
-from app.services.custom_curriculum_service import custom_day_note
-from app.services.learning_progress_service import current_day_note
-from app.services.plan_service import plan_service
-from app.services.profile_service import profile_service
-from app.services.review_service import review_service
 
-# 注入上限：计划 3 条 + 错因 5 条，总附加文本控制在 1000 字左右，防止把窗口塞满
-RECENT_PLAN_LIMIT = 3
-RECENT_WRONG_LIMIT = 5
-SNIPPET_CHARS = 60
+# 需要注入检索知识的模块
+KNOWLEDGE_MODULE = "大模型学习"
 
 
-def _snippet(text: str, limit: int = SNIPPET_CHARS) -> str:
-    """压成单行摘要。"""
-    clean = " ".join((text or "").split())
-    return clean if len(clean) <= limit else clean[:limit] + "…"
+def _trim_history(history: list[dict]) -> list[dict]:
+    """裁剪历史消息，不超过最大轮次。"""
+    max_messages = settings.max_history_turns * 2
+    return history[-max_messages:] if len(history) > max_messages else history
 
 
-def _render_recent_plans(rows: list[dict]) -> str:
-    """最近计划摘要段落。"""
-    lines = [f"【历史学习计划（最近 {len(rows)} 条，仅摘要）】"]
-    for index, row in enumerate(rows, 1):
-        meta = "/".join(
-            part
-            for part in (
-                (row.get("created_at") or "")[:10],
-                row.get("target_exam") or "",
-                row.get("current_stage") or "",
-            )
-            if part
-        )
-        lines.append(f"{index}. [{meta}] {_snippet(row.get('plan_text', ''))}")
-    lines.append(
-        "这些是已确认的历史事实，不要重复询问其中已写明的信息；与本轮要求冲突时，以学习者本轮要求为准。"
-    )
-    return "\n".join(lines)
+def prepare_context(
+    module: str,
+    stage: str | None,
+    history: list[dict],
+    db: Session | None = None,
+    user_id: str | None = None,
+    user_input: str = "",
+    display_name: str = "",
+) -> dict:
+    """
+    构建 Agent 调用上下文，**在此处完成全部数据库访问**。
 
-
-def _render_recent_wrong(rows: list[dict]) -> str:
-    """近期错因段落。"""
-    lines = [f"【近期错因（最近 {len(rows)} 条）】"]
-    for row in rows:
-        lines.append(
-            f"- {row.get('module') or '通用'} · {row.get('error_type') or '未分类'}："
-            f"{_snippet(row.get('analysis', ''))}"
-        )
-    lines.append("优先确认这些错因是否已经纠正，不要原样复述一遍。")
-    return "\n".join(lines)
-
-
-def _build_injected_notes(module: str, db: Session, user_id: str) -> tuple[list[str], bool]:
-    """按模块决定注入哪些历史记录。
-
-    两个课指针（仓库 Agent 课 / 自定义课程）对**所有模块**都注入 —— 文案前缀不同
-    （【当前 Agent 学习课】/【当前自定义课程】），避免模型把两套课表搞混。
+    Args:
+        module: 模块名称
+        stage: 备考阶段
+        history: 历史消息
+        db: 数据库会话（调用方注入，随请求生命周期关闭）
+        user_id: ★ 已认证的当前用户，决定检索可见范围
+        user_input: 用户输入（作为检索 query）
+        display_name: 当前用户展示名（纯字符串，禁止传入 ORM 对象）
 
     Returns:
-        ``(注入笔记列表, 是否存在激活的自定义课程)``
+        Agent 上下文；`knowledge_block` 已构建完毕，生成器内无需再查库。
     """
-    notes: list[str] = []
-    has_custom = False
-    learning_note = current_day_note()
-    if learning_note:
-        notes.append(learning_note)
-    custom_note = custom_day_note(db, user_id)
-    if custom_note:
-        notes.append(custom_note)
-        has_custom = True
-    if module == "学习计划":
-        rows = plan_service.get_recent_plans(db, user_id, limit=RECENT_PLAN_LIMIT)
-        if rows:
-            notes.append(_render_recent_plans(rows))
-    elif module == "错题复盘":
-        rows = review_service.get_recent_reviews(db, user_id, limit=RECENT_WRONG_LIMIT)
-        if rows:
-            notes.append(_render_recent_wrong(rows))
-    return notes, has_custom
+    context: dict = {
+        "module": module,
+        "stage": stage,
+        "history": _trim_history(history),
+        "display_name": display_name if isinstance(display_name, str) else "",
+    }
+
+    # 大模型学习模块需要注入检索知识（仅当拿到 db 与 user_id 时）
+    if module == KNOWLEDGE_MODULE and db is not None and user_id:
+        from app.services.ai_learning_service import ai_learning_service
+
+        try:
+            knowledge_block, _chunks = ai_learning_service.build_knowledge_block(
+                db=db,
+                query=user_input,
+                user_id=user_id,
+            )
+            context["knowledge_block"] = knowledge_block
+        except SQLAlchemyError:
+            db.rollback()
+            raise
+        except Exception as e:  # noqa: BLE001
+            # 检索失败不应让整个对话失败——退化为无知识注入的普通对话
+            import logging
+
+            logging.getLogger(__name__).exception("知识块构建失败（降级为普通对话）: %s", e)
+
+    return context
 
 
 def route_chat(
@@ -96,7 +83,8 @@ def route_chat(
     user_input: str,
     history: list[dict],
     db: Session | None = None,
-    user_id: str = "default",
+    user_id: str | None = None,
+    display_name: str = "",
 ) -> str:
     """
     将聊天请求路由到对应的 Agent 处理。
@@ -106,32 +94,51 @@ def route_chat(
         stage: 备考阶段
         user_input: 用户输入
         history: 历史消息列表
-        db: 数据库会话；为 ``None`` 时跳过持久化注入（保持纯对话能力）
-        user_id: 用户标识
+        db: 数据库会话（用于构建知识块）
+        user_id: 已认证的当前用户
+        display_name: 当前用户展示名（纯字符串）
 
     Returns:
         助手回复文本
     """
-    # 裁剪历史消息，不超过最大轮次
-    max_messages = settings.max_history_turns * 2
-    trimmed_history = history[-max_messages:] if len(history) > max_messages else history
-
-    context: dict = {
-        "module": module,
-        "stage": stage,
-        "history": trimmed_history,
-        "user_id": user_id,
-        "enable_learning_tools": True,
-    }
-
+    context = prepare_context(
+        module=module,
+        stage=stage,
+        history=history,
+        db=db,
+        user_id=user_id,
+        user_input=user_input,
+        display_name=display_name,
+    )
     if db is not None:
-        profile = profile_service.get_profile_dict(db, user_id)
-        if profile:
-            context["profile"] = profile
-        notes, has_custom = _build_injected_notes(module, db, user_id)
-        if notes:
-            context["injected_notes"] = notes
-        # 有激活的自定义课程才暴露翻页工具，避免空课时模型空转调用
-        context["enable_custom_learning_tools"] = has_custom
-
+        db.close()
     return orchestrator.dispatch(module, user_input, context)
+
+
+def route_chat_stream(
+    module: str,
+    stage: str | None,
+    user_input: str,
+    history: list[dict],
+    db: Session | None = None,
+    user_id: str | None = None,
+    display_name: str = "",
+) -> Generator[str, None, None]:
+    """
+    将聊天请求路由到对应的 Agent 处理（流式）。
+
+    调用时立即构建纯数据上下文并关闭读取会话，再返回 Agent 的流式迭代器。
+    后续迭代不携带数据库会话或 ORM 对象。
+    """
+    context = prepare_context(
+        module=module,
+        stage=stage,
+        history=history,
+        db=db,
+        user_id=user_id,
+        user_input=user_input,
+        display_name=display_name,
+    )
+    if db is not None:
+        db.close()
+    return orchestrator.dispatch_stream(module, user_input, context)

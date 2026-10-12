@@ -3,13 +3,13 @@
 """
 
 from app.agents.base_agent import BaseAgent
-from app.agents.runtime import run_chat_agent
-
-MODULE_NAME = "通用"
+from app.services.llm_service import llm_service
+from app.services.prompt_service import build_system_prompt
 
 
 class GeneralAgent(BaseAgent):
     """通用对话 Agent。"""
 
     def run(self, user_input: str, context: dict) -> str:
-        return run_chat_agent(MODULE_NAME, user_input, context)
+        messages = self._build_llm_messages(user_input, context)
+        return llm_service.chat_completion(messages)

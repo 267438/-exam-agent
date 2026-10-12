@@ -1,0 +1,35 @@
+{
+  "name": "frontend",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test:markdown": "node scripts/test-markdown-blocks.mjs",
+    "test:material-refs": "node scripts/test-material-refs.mjs",
+    "test:material-validation": "node scripts/test-material-validation.mjs",
+    "test:reading-gate": "node scripts/test-reading-gate.mjs",
+    "test:showcase-items": "node scripts/test-showcase-items.mjs",
+    "test:exam": "node scripts/test-exam-drafts.mjs",
+    "test": "node scripts/test-markdown-blocks.mjs && node scripts/test-material-refs.mjs && node scripts/test-material-validation.mjs && node scripts/test-reading-gate.mjs && node scripts/test-showcase-items.mjs && node scripts/test-exam-drafts.mjs",
+    "check": "tsc --noEmit && eslint . && node scripts/test-markdown-blocks.mjs && node scripts/test-material-refs.mjs && node scripts/test-material-validation.mjs && node scripts/test-reading-gate.mjs && node scripts/test-showcase-items.mjs && node scripts/test-exam-drafts.mjs && next build"
+  },
+  "dependencies": {
+    "next": "16.2.9",
+    "react": "19.2.4",
+    "react-dom": "19.2.4"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4",
+    "@types/node": "^20",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^9",
+    "eslint-config-next": "16.2.9",
+    "tailwindcss": "^4",
+    "typescript": "^5"
+  }
+}

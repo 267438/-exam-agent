@@ -1,20 +1,45 @@
-"""ORM 模型导出。
-
-导入本模块即完成所有表在 ``Base.metadata`` 中的注册 —— ``create_tables()`` 依赖这一点。
-"""
-
-from app.models.learning import (
-    CustomCurriculumDayModel,
-    CustomCurriculumModel,
-    StudyPlanModel,
-    UserProfileModel,
-    WrongQuestionModel,
+from app.models.wrong_question import WrongQuestion
+from app.models.user_profile import UserProfile
+from app.models.study_plan import StudyPlan
+from app.models.user import User
+from app.models.ai_learning import (
+    AiLearningChunk,
+    AiLearningCourse,
+    AiLearningProgress,
+    AiLearningReview,
+    AiLearningSeed,
+    DEFAULT_COURSE_SLUG,
 )
+from app.models.ai_learning_generated_day import AiLearningGeneratedDay
+from app.models.custom_course import (
+    CustomCourse,
+    CustomCourseChunk,
+    CustomCourseLesson,
+    CustomCourseMaterial,
+    CustomCourseProgress,
+)
+from app.models.custom_course_recall import CustomCourseRecall
+from app.models.llm_usage_event import LlmUsageEvent
+from app.models.exam_learning import ExamPlan, ExamTask, ExamAttempt
 
 __all__ = [
-    "UserProfileModel",
-    "StudyPlanModel",
-    "WrongQuestionModel",
-    "CustomCurriculumModel",
-    "CustomCurriculumDayModel",
+    "ExamPlan", "ExamTask", "ExamAttempt",
+    "WrongQuestion",
+    "UserProfile",
+    "StudyPlan",
+    "User",
+    "AiLearningChunk",
+    "AiLearningCourse",
+    "AiLearningProgress",
+    "AiLearningReview",
+    "AiLearningSeed",
+    "DEFAULT_COURSE_SLUG",
+    "AiLearningGeneratedDay",
+    "CustomCourse",
+    "CustomCourseMaterial",
+    "CustomCourseChunk",
+    "CustomCourseLesson",
+    "CustomCourseProgress",
+    "CustomCourseRecall",
+    "LlmUsageEvent",
 ]

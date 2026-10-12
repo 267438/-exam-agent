@@ -1,0 +1,150 @@
+{
+  "note": "Java 基础公开课选择题的答案与解析（确定性判分）。答案不写进讲义 md；解析与讲义对应，由 learning_contract 读取。",
+  "version": 1,
+  "quiz_rules": {
+    "1": {
+      "1": {
+        "type": "choice",
+        "answer": "D",
+        "explanation": "JDK 包含编译器等开发工具；从 JDK 11 起 Oracle 不再单独提供 JRE 安装包，常用 JDK 运行即可。"
+      },
+      "2": {
+        "type": "choice",
+        "answer": "C",
+        "explanation": "javac 产出平台无关字节码；JVM 先解释执行，热点代码再由 JIT 编译为本机机器码。"
+      }
+    },
+    "2": {
+      "1": {
+        "type": "choice",
+        "answer": "B",
+        "explanation": "局部变量存于栈帧；实例字段随对象分配在堆上。存放位置不能只看类型名。"
+      },
+      "2": {
+        "type": "choice",
+        "answer": "D",
+        "explanation": "100 在 -128～127 缓存范围内，x == y 为 true；200 超出范围，m == n 为 false。比较数值应使用 equals 或拆箱。"
+      }
+    },
+    "3": {
+      "1": {
+        "type": "choice",
+        "answer": "D",
+        "explanation": "Java 只有值传递；引用类型传的是引用的副本，改对象内容可见，改形参指向不影响实参。"
+      },
+      "2": {
+        "type": "choice",
+        "answer": "B",
+        "explanation": "形参与 s 指向同一对象，第一次 append 可见；形参重新指向新对象后，后续 append 不影响 s，结果为 01。"
+      }
+    },
+    "4": {
+      "1": {
+        "type": "choice",
+        "answer": "A",
+        "explanation": null
+      },
+      "2": {
+        "type": "choice",
+        "answer": "C",
+        "explanation": null
+      }
+    },
+    "5": {
+      "1": {
+        "type": "choice",
+        "answer": "B",
+        "explanation": "Object.equals 默认与 == 相同，比较的是是否为同一个对象。"
+      },
+      "2": {
+        "type": "choice",
+        "answer": "A",
+        "explanation": "相等对象哈希值不同会落入不同桶，HashMap 查找失败，这就是覆盖 equals 时必须同时覆盖 hashCode 的原因。"
+      }
+    },
+    "6": {
+      "1": {
+        "type": "choice",
+        "answer": "D",
+        "explanation": "String 类为 final，且不对外提供修改内部存储的方法，因此不可变。"
+      },
+      "2": {
+        "type": "choice",
+        "answer": "A",
+        "explanation": null
+      }
+    },
+    "7": {
+      "1": {
+        "type": "choice",
+        "answer": "C",
+        "explanation": "NoClassDefFoundError 是 Error（链接或类加载的严重问题）；其余三项均为 Exception。"
+      },
+      "2": {
+        "type": "choice",
+        "answer": "A",
+        "explanation": null
+      }
+    },
+    "8": {
+      "1": {
+        "type": "choice",
+        "answer": "C",
+        "explanation": null
+      },
+      "2": {
+        "type": "choice",
+        "answer": "A",
+        "explanation": "final 修饰引用变量只禁止重新赋值，对象内部状态仍可修改。"
+      }
+    },
+    "9": {
+      "1": {
+        "type": "choice",
+        "answer": "B",
+        "explanation": "泛型擦除后 List<String> 与 List<Integer> 是同一个运行时类，类型参数只在编译期检查。"
+      },
+      "2": {
+        "type": "choice",
+        "answer": "C",
+        "explanation": "? extends Number 只能安全读出 Number，不能写入（null 除外），因为实际元素类型未知。"
+      }
+    },
+    "10": {
+      "1": {
+        "type": "choice",
+        "answer": "A",
+        "explanation": "double 不能精确表示十进制小数，金额计算不应使用 double 累加。"
+      },
+      "2": {
+        "type": "choice",
+        "answer": "C",
+        "explanation": null
+      }
+    },
+    "11": {
+      "1": {
+        "type": "choice",
+        "answer": "D",
+        "explanation": "Class.forName 默认会初始化类并执行静态块；Foo.class 取类字面量不会为此初始化。"
+      },
+      "2": {
+        "type": "choice",
+        "answer": "B",
+        "explanation": "getDeclaredMethods 只返回本类声明的方法（含 private），不含继承的方法。"
+      }
+    },
+    "12": {
+      "1": {
+        "type": "choice",
+        "answer": "B",
+        "explanation": "JDK 动态代理基于接口生成代理类，目标对象必须暴露接口。"
+      },
+      "2": {
+        "type": "choice",
+        "answer": "D",
+        "explanation": null
+      }
+    }
+  }
+}

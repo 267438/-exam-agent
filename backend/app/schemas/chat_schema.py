@@ -13,8 +13,7 @@ class ModuleType(str, Enum):
     ESSAY = "申论"
     REVIEW = "错题复盘"
     PLANNING = "学习计划"
-    MATERIAL = "资料总结"
-    CUSTOM = "自定义课程"
+    AI_LEARNING = "大模型学习"
 
 
 class StageType(str, Enum):
@@ -37,7 +36,6 @@ class ChatRequest(BaseModel):
     stage: StageType | None = Field(default=None, description="备考阶段")
     message: str = Field(..., min_length=1, description="用户输入")
     history: list[ChatMessage] = Field(default_factory=list, description="历史消息")
-    user_id: str = Field(default="default", description="用户标识，用于读取持久化档案")
 
 
 class ChatResponse(BaseModel):

@@ -1,0 +1,913 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-bg="ink">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>学习小助手 · 卷首布局设计稿</title>
+<style>
+  /* ============================================================
+     令牌
+     - 背景相关的 5 个变量（--bg-url / --bg-pos / --paper / --paper-deep / --wash）
+       由「背景预设」写入，换图只改这 5 个值，布局与组件不感知。
+     - 强调色只有黛蓝一种：主按钮、选中、进度格。红只在 Logo 印章和「生成失败」出现。
+     ============================================================ */
+  :root {
+    --ink: #1E2733;
+    --ink-2: #465163;
+    --ink-3: #5F6776;          /* 白底对比度约 5.3:1 */
+    --accent: #2F5D8A;         /* 黛蓝：四张背景图共有的冷调墨色 */
+    --accent-hover: #244A70;
+    --accent-soft: #E7EEF6;
+    --seal: #B23A2B;
+    --surface: #FFFFFF;
+    --line: rgba(30, 39, 51, 0.12);
+    --line-strong: rgba(30, 39, 51, 0.22);
+
+    --ok: #2E7550;     --ok-bg: #E6F2EA;
+    --warn: #8F5608;   --warn-bg: #FAEFD9;
+    --info: #2F5D8A;   --info-bg: #E7EEF6;
+    --danger: #B3261E; --danger-bg: #FBE9E7;
+
+    /* 背景预设写入的值（默认：水墨山水） */
+    --bg-url: url("../../frontend/public/app-bg-v4.jpg");
+    --bg-pos: 50% 32%;
+    --paper: #EEEAE2;
+    --paper-deep: #E2DCD0;
+    --wash: rgba(240, 236, 228, 0.92);
+
+    --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang SC",
+      "Microsoft YaHei", "Noto Sans SC", sans-serif;
+    --font-kai: "Kaiti SC", "STKaiti", "KaiTi", "楷体", serif;
+
+    --shadow-hero: 0 1px 2px rgba(30, 39, 51, 0.06), 0 18px 40px -20px rgba(30, 39, 51, 0.32);
+    --shadow-pop: 0 12px 32px -8px rgba(30, 39, 51, 0.24);
+    --topbar-h: 56px;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    font: 14px/1.6 var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    transition: background-color 240ms ease;
+  }
+  a { color: inherit; text-decoration: none; }
+  button { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+
+  /* ============================================================
+     顶栏：保留横向导航（课程看板左侧已有 300px 的大纲+教练栏，
+     再加全局侧栏会把正文挤到 700px 以下）
+     ============================================================ */
+  .topbar {
+    position: sticky; top: 0; z-index: 30;
+    height: var(--topbar-h);
+    background: color-mix(in srgb, var(--paper) 84%, transparent);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--line);
+  }
+  .tb-inner {
+    position: relative;
+    height: 100%;
+    display: flex; align-items: center; gap: 28px;
+    padding: 0 24px;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 600; flex-shrink: 0; }
+  .seal {
+    width: 26px; height: 26px; border-radius: 5px;
+    background: var(--seal); color: #FFF6EE;
+    font-family: var(--font-kai); font-size: 17px; line-height: 1;
+    display: grid; place-items: center;
+  }
+  .nav { display: flex; height: 100%; }
+  .nav a {
+    position: relative;
+    display: flex; align-items: center;
+    padding: 0 12px;
+    color: var(--ink-2);
+  }
+  .nav a:hover { color: var(--ink); }
+  .nav a[aria-current="page"] { color: var(--ink); font-weight: 600; }
+  .nav a[aria-current="page"]::after {
+    content: ""; position: absolute; left: 12px; right: 12px; bottom: -1px;
+    height: 2px; border-radius: 2px; background: var(--accent);
+  }
+  .tb-right { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+  .who { font-size: 13px; color: var(--ink-2); padding: 0 6px; white-space: nowrap; }
+  .who span { color: var(--ink-3); margin-left: 6px; }
+  .ghost-btn {
+    height: 32px; padding: 0 10px; border: 0; border-radius: 6px;
+    background: transparent; color: var(--ink-2); cursor: pointer;
+    display: inline-flex; align-items: center; gap: 6px; font-size: 13px;
+  }
+  .ghost-btn:hover { background: rgba(30, 39, 51, 0.06); color: var(--ink); }
+  .ghost-btn svg { width: 16px; height: 16px; }
+  .menu-btn { display: none; }
+
+  /* 背景选择浮层 */
+  .bg-pop {
+    position: absolute; right: 24px; top: calc(var(--topbar-h) + 6px);
+    width: 344px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    box-shadow: var(--shadow-pop);
+    padding: 16px;
+  }
+  .bg-pop[hidden] { display: none; }
+  .bg-pop h3 { margin: 0 0 12px; font-size: 14px; font-weight: 600; }
+  .bg-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .bg-opt {
+    display: flex; flex-direction: column; gap: 6px;
+    padding: 0; border: 0; background: none; cursor: pointer; text-align: left;
+    font-size: 12px; color: var(--ink-2);
+  }
+  .bg-thumb {
+    aspect-ratio: 16 / 10; border-radius: 6px;
+    background-size: cover; background-position: center;
+    box-shadow: inset 0 0 0 1px var(--line);
+    position: relative;
+  }
+  .bg-opt[aria-pressed="true"] .bg-thumb { box-shadow: 0 0 0 2px var(--accent); }
+  .bg-opt[aria-pressed="true"] { color: var(--ink); font-weight: 600; }
+  .bg-opt.upload .bg-thumb {
+    display: grid; place-items: center;
+    background: var(--paper);
+    box-shadow: inset 0 0 0 1px var(--line-strong);
+    border: 1px dashed var(--line-strong);
+    color: var(--ink-3); font-size: 20px;
+  }
+  .bg-opt.upload input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  .bg-note { margin: 12px 0 0; font-size: 12px; color: var(--ink-3); }
+
+  /* ============================================================
+     视图切换（设计稿用）
+     ============================================================ */
+  body[data-view="home"] .view-board,
+  body[data-view="board"] .view-home { display: none; }
+
+  /* ============================================================
+     首页 · 卷首：背景图只在顶部这一段完整出现，向下化进纸面
+     ============================================================ */
+  .band {
+    position: relative;
+    height: 312px;
+    background-color: var(--paper-deep);
+    background-image: var(--bg-url);
+    background-position: var(--bg-pos);
+    background-size: cover;
+    background-repeat: no-repeat;
+  }
+  .band::after {
+    content: ""; position: absolute; inset: 0;
+    background:
+      linear-gradient(180deg, transparent 40%, var(--paper) 100%),
+      radial-gradient(ellipse 760px 240px at calc(50% - 280px) 34%, var(--wash) 0%, transparent 72%);
+    pointer-events: none;
+  }
+  html[data-bg="plain"] .band { height: 220px; }
+  .band-inner {
+    position: relative; z-index: 1;
+    max-width: 1120px; margin: 0 auto;
+    padding: 40px 32px 0;
+  }
+  .band-date { font-size: 13px; color: var(--ink-2); }
+  .band h1 {
+    margin: 4px 0 6px;
+    font-family: var(--font-kai); font-weight: 400;
+    font-size: 38px; line-height: 1.2; letter-spacing: 0.04em;
+  }
+  .band-sub { margin: 0; font-size: 14px; color: var(--ink-2); }
+
+  .home {
+    position: relative; z-index: 2;
+    max-width: 1120px;
+    margin: -104px auto 0;
+    padding: 0 32px 96px;
+  }
+  html[data-bg="plain"] .home { margin-top: -64px; }
+
+  /* ---------- 今天这一讲：全页唯一的高亮块 ---------- */
+  .hero {
+    background: var(--surface);
+    border-radius: 14px;
+    box-shadow: var(--shadow-hero);
+    padding: 28px 32px 26px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "info cta" "tiles tiles";
+    gap: 22px 32px;
+    align-items: end;
+  }
+  .hero-info { grid-area: info; min-width: 0; }
+  .hero-kicker { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .hero-kicker .label { font-size: 13px; color: var(--ink-2); margin-right: 4px; }
+  .hero-title {
+    margin: 10px 0 2px;
+    font-family: var(--font-kai); font-weight: 400;
+    font-size: 30px; line-height: 1.3;
+  }
+  .hero-day { font-size: 14px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+  .hero-cta { grid-area: cta; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+  .hero-hint { font-size: 12.5px; color: var(--ink-3); text-align: right; max-width: 260px; }
+  .hero .tiles { grid-area: tiles; }
+
+  .hero.empty { grid-template-areas: "info cta"; }
+  .hero.empty p { margin: 6px 0 0; color: var(--ink-2); max-width: 520px; }
+  .hero.empty .hero-cta { flex-direction: row; }
+
+  /* Day 格：每一格是一天，这是真实的顺序，所以编号有意义 */
+  .tiles { display: flex; flex-wrap: wrap; gap: 6px; }
+  .tile {
+    width: 30px; height: 30px; border-radius: 5px;
+    display: grid; place-items: center;
+    background: var(--paper);
+    color: var(--ink-3);
+    font-size: 12px; font-variant-numeric: tabular-nums;
+  }
+  .tile.done { background: var(--accent); color: #fff; }
+  .tile.now { background: var(--surface); color: var(--accent); font-weight: 700; box-shadow: inset 0 0 0 2px var(--accent); }
+  .hero .tile.done { animation: tile-fill 360ms ease both; animation-delay: calc(var(--i) * 45ms); }
+  .hero .tile.now { animation: tile-now 360ms ease both; animation-delay: calc(var(--i) * 45ms); }
+  @keyframes tile-fill { from { background: var(--paper); color: transparent; } }
+  @keyframes tile-now { from { box-shadow: inset 0 0 0 2px transparent; } }
+
+  .tiles.mini { gap: 3px; flex-wrap: nowrap; }
+  .tiles.mini .tile { width: 9px; height: 9px; border-radius: 2px; font-size: 0; background: var(--paper-deep); }
+  .tiles.mini .tile.done { background: var(--accent); }
+  .tiles.mini .tile.now { background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--accent); }
+
+  /* 按钮 */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center;
+    height: 44px; padding: 0 22px;
+    border: 0; border-radius: 8px;
+    background: var(--accent); color: #fff;
+    font-size: 15px; font-weight: 600; white-space: nowrap; cursor: pointer;
+    transition: background-color 150ms ease;
+  }
+  .btn:hover { background: var(--accent-hover); }
+  .btn.secondary { background: var(--surface); color: var(--accent); box-shadow: inset 0 0 0 1px var(--line-strong); }
+  .btn.secondary:hover { background: var(--accent-soft); }
+  .btn:focus-visible { outline-offset: 3px; border-radius: 8px; }
+
+  /* 徽标 */
+  .badge {
+    display: inline-flex; align-items: center;
+    height: 22px; padding: 0 9px; border-radius: 999px;
+    font-size: 12px; font-weight: 500; white-space: nowrap;
+  }
+  .badge.ok { color: var(--ok); background: var(--ok-bg); }
+  .badge.warn { color: var(--warn); background: var(--warn-bg); }
+  .badge.info { color: var(--info); background: var(--info-bg); }
+  .badge.danger { color: var(--danger); background: var(--danger-bg); }
+  .src {
+    display: inline-flex; align-items: center;
+    height: 20px; padding: 0 6px; border-radius: 4px;
+    font-size: 12px; color: var(--ink-2);
+    box-shadow: inset 0 0 0 1px var(--line-strong);
+    white-space: nowrap;
+  }
+
+  /* ---------- 下半区：在学（纸面上的列表） + 复习（白卡） ---------- */
+  .cols {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 336px;
+    gap: 36px;
+    margin-top: 36px;
+    align-items: start;
+  }
+  .sec-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 6px; }
+  .sec-head h2 { margin: 0; font-size: 15px; font-weight: 600; }
+  .sec-head a { font-size: 13px; color: var(--accent); }
+  .sec-head a:hover { text-decoration: underline; }
+
+  .rows { list-style: none; margin: 0; padding: 0; }
+  .row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto 36px;
+    align-items: center; gap: 16px;
+    padding: 14px 10px;
+    margin: 0 -10px;
+    border-top: 1px solid var(--line);
+    border-radius: 8px;
+    transition: background-color 150ms ease;
+  }
+  .rows li:first-child .row { border-top-color: transparent; }
+  .row:hover { background: color-mix(in srgb, var(--surface) 65%, transparent); }
+  .row-title { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row-meta { margin-top: 3px; display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+  .go { font-size: 13px; color: var(--accent); text-align: right; }
+  .row:hover .go { text-decoration: underline; }
+
+  .start-more { margin: 14px 0 0; font-size: 13px; color: var(--ink-2); display: flex; flex-wrap: wrap; gap: 6px 18px; }
+  .start-more a { color: var(--accent); }
+  .start-more a:hover { text-decoration: underline; }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 18px 20px 16px;
+  }
+  .rv {
+    display: grid; grid-template-columns: 44px minmax(0, 1fr) auto;
+    align-items: center; gap: 12px;
+    padding: 12px 0;
+    border-top: 1px solid var(--line);
+  }
+  .card .sec-head + .rv { border-top: 0; }
+  .rv-num { font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1; text-align: center; }
+  .rv-body b { display: block; font-weight: 500; }
+  .rv-body small { display: block; margin-top: 2px; font-size: 12.5px; color: var(--ink-3); }
+  a.rv:hover .go { text-decoration: underline; }
+  .rv.none .rv-num, .rv.none b { color: var(--ink-3); font-weight: 400; }
+  .card-foot { margin: 6px 0 0; padding-top: 12px; border-top: 1px solid var(--line); font-size: 13px; color: var(--ink-2); }
+  .card-foot a { color: var(--accent); }
+  .card-foot a:hover { text-decoration: underline; }
+  .rv-empty { padding: 10px 0 4px; color: var(--ink-2); }
+
+  /* ============================================================
+     课程看板：背景只从正文两侧透出，阅读纸面保持实色
+     ============================================================ */
+  .board {
+    display: flex;
+    height: calc(100vh - var(--topbar-h));
+    min-height: 560px;
+  }
+  .b-aside {
+    width: 300px; flex-shrink: 0;
+    display: flex; flex-direction: column;
+    background: var(--surface);
+    border-right: 1px solid var(--line);
+  }
+  .b-top { padding: 16px 18px 12px; border-bottom: 1px solid var(--line); }
+  .b-back { font-size: 12.5px; color: var(--ink-3); }
+  .b-back:hover { color: var(--ink-2); }
+  .b-title { margin-top: 8px; font-weight: 600; line-height: 1.45; }
+  .b-days { list-style: none; margin: 0; padding: 8px 10px; flex: 1; overflow-y: auto; }
+  .b-day {
+    display: flex; align-items: center; gap: 10px;
+    padding: 8px 8px; border-radius: 6px;
+    font-size: 13.5px; color: var(--ink-2);
+  }
+  .b-day .tile { width: 24px; height: 24px; font-size: 11px; flex-shrink: 0; }
+  .b-day.current { background: var(--accent-soft); color: var(--ink); font-weight: 500; }
+  .b-day.locked { color: var(--ink-3); }
+  .coach { border-top: 1px solid var(--line); padding: 14px 18px 18px; }
+  .coach label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 8px; }
+  .coach textarea {
+    width: 100%; height: 76px; resize: none;
+    border: 1px solid var(--line-strong); border-radius: 8px;
+    padding: 8px 10px; font: inherit; font-size: 13px; color: var(--ink);
+    background: var(--surface);
+  }
+  .coach textarea::placeholder { color: var(--ink-3); }
+  .coach .btn { height: 34px; font-size: 13px; padding: 0 14px; margin-top: 8px; }
+
+  .b-main {
+    flex: 1; min-width: 0;
+    overflow-y: auto;
+    padding: 40px 32px 80px;
+    background:
+      linear-gradient(color-mix(in srgb, var(--paper) 72%, transparent), color-mix(in srgb, var(--paper) 72%, transparent)),
+      var(--bg-url) var(--bg-pos) / cover no-repeat,
+      var(--paper);
+  }
+  .sheet {
+    max-width: 760px; margin: 0 auto;
+    background: var(--surface);
+    border-radius: 4px;
+    box-shadow: 0 1px 2px rgba(30, 39, 51, 0.08), 0 10px 30px -18px rgba(30, 39, 51, 0.3);
+    padding: 40px 52px 44px;
+  }
+  .sheet .kicker { font-size: 13px; color: var(--ink-3); }
+  .sheet h1 { margin: 6px 0 20px; font-family: var(--font-kai); font-weight: 400; font-size: 30px; line-height: 1.3; }
+  .sheet h2 { font-size: 17px; margin: 28px 0 8px; }
+  .sheet p { font-size: 16px; line-height: 1.85; margin: 0 0 14px; max-width: 38em; }
+  .sheet .gate {
+    margin-top: 28px; padding: 14px 16px; border-radius: 8px;
+    background: var(--paper); color: var(--ink-2); font-size: 13.5px;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  }
+
+  /* ============================================================
+     设计说明
+     ============================================================ */
+  .notes {
+    max-width: 1120px; margin: 0 auto;
+    padding: 8px 32px 140px;
+    color: var(--ink-2);
+  }
+  body[data-view="board"] .notes { padding-top: 48px; }
+  .notes-inner { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 28px 32px; }
+  .notes h2 { margin: 0 0 4px; font-size: 18px; color: var(--ink); }
+  .notes h3 { margin: 28px 0 10px; font-size: 15px; color: var(--ink); }
+  .notes p { margin: 0 0 10px; max-width: 70em; }
+  .notes table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .notes th { text-align: left; font-weight: 600; color: var(--ink); padding: 8px 10px; border-bottom: 1px solid var(--line-strong); }
+  .notes td { padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; line-height: 1.65; }
+  .notes td:first-child { color: var(--ink); width: 26%; }
+  .notes .sev { white-space: nowrap; font-weight: 600; width: 3.5em; }
+  .notes th { white-space: nowrap; }
+  .notes .sev.h { color: var(--danger); }
+  .notes .sev.m { color: var(--warn); }
+  .notes code { font-size: 12px; background: var(--paper); border-radius: 4px; padding: 1px 5px; }
+  .notes ul { margin: 0; padding-left: 20px; line-height: 1.8; }
+
+  /* ============================================================
+     设计稿控制条（不属于产品界面）
+     ============================================================ */
+  .devbar {
+    position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%);
+    z-index: 50;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px;
+    max-width: calc(100vw - 24px);
+    padding: 8px 12px;
+    background: #1E2733; color: #C9D1DC;
+    border-radius: 10px;
+    font-size: 12px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+  }
+  .devbar b { color: #fff; font-weight: 600; }
+  .devbar .grp { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+  .devbar span, .devbar b { white-space: nowrap; }
+  .devbar button {
+    white-space: nowrap;
+    border: 0; border-radius: 6px; padding: 4px 8px; cursor: pointer;
+    background: transparent; color: #C9D1DC; font-size: 12px;
+  }
+  .devbar button:hover { background: rgba(255, 255, 255, 0.08); }
+  .devbar button[aria-pressed="true"] { background: #fff; color: #1E2733; }
+
+  /* ============================================================
+     响应式
+     ============================================================ */
+  @media (max-width: 1024px) {
+    .cols { grid-template-columns: 1fr; gap: 28px; }
+    .b-aside { display: none; }
+  }
+  @media (max-width: 860px) {
+    .nav, .who { display: none; }
+    .menu-btn { display: inline-flex; }
+    .tb-inner { padding: 0 16px; }
+    .bg-pop { right: 12px; width: min(344px, calc(100vw - 24px)); }
+    .band { height: 248px; }
+    .band-inner { padding: 28px 20px 0; }
+    .band h1 { font-size: 30px; }
+    .home { margin-top: -72px; padding: 0 16px 120px; }
+    .hero { grid-template-columns: 1fr; grid-template-areas: "info" "tiles" "cta"; padding: 22px 20px; }
+    .hero.empty { grid-template-areas: "info" "cta"; }
+    .hero-cta, .hero.empty .hero-cta { align-items: stretch; flex-direction: column; }
+    .hero-hint { text-align: left; max-width: none; }
+    .hero-title { font-size: 26px; }
+    .tile { width: 26px; height: 26px; }
+    .row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "main badge" "mini go"; row-gap: 8px; }
+    .row-main { grid-area: main; }
+    .row .tiles { grid-area: mini; }
+    .row .badge { grid-area: badge; }
+    .row .go { grid-area: go; }
+    .b-main { padding: 16px 12px 80px; }
+    .sheet { padding: 28px 22px; }
+    .notes { padding: 8px 16px 160px; }
+    .notes-inner { padding: 22px 18px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body data-view="home" data-hero="ready">
+
+<!-- ================= 顶栏 ================= -->
+<header class="topbar">
+  <div class="tb-inner">
+    <a class="brand" href="#"><span class="seal" aria-hidden="true">学</span>学习小助手</a>
+    <nav class="nav" aria-label="主导航">
+      <a href="#" aria-current="page">首页</a>
+      <a href="#">自建课</a>
+      <a href="#">公开课</a>
+      <a href="#">错题本</a>
+      <a href="#">智能对话</a>
+      <a href="#">用户管理</a>
+    </nav>
+    <div class="tb-right">
+      <button class="ghost-btn" id="bgBtn" aria-haspopup="dialog" aria-expanded="false" aria-controls="bgPop">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 16l5-5 4 4 3-3 6 6"/><circle cx="16" cy="9" r="1.6"/></svg>
+        背景
+      </button>
+      <span class="who">huxiaodong<span>本月不限量</span></span>
+      <button class="ghost-btn">退出</button>
+      <button class="ghost-btn menu-btn" aria-label="打开菜单">菜单</button>
+    </div>
+
+    <div class="bg-pop" id="bgPop" role="dialog" aria-label="更换背景" hidden>
+      <h3>背景</h3>
+      <div class="bg-grid" id="bgGrid"></div>
+      <p class="bg-note">只改变这台设备上的显示。换图后纸面底色跟着图走。</p>
+    </div>
+  </div>
+</header>
+
+<!-- ================= 首页 ================= -->
+<div class="view-home">
+  <section class="band" aria-labelledby="pageTitle">
+    <div class="band-inner">
+      <div class="band-date" id="bandDate">9 月 24 日，星期四</div>
+      <h1 id="pageTitle">今日功课</h1>
+      <p class="band-sub" id="bandSub"></p>
+    </div>
+  </section>
+
+  <main class="home">
+    <article class="hero" id="hero" aria-label="今天这一讲"></article>
+
+    <div class="cols">
+      <section id="learning" aria-labelledby="learningTitle">
+        <div class="sec-head">
+          <h2 id="learningTitle">其他在学</h2>
+          <a href="#">全部课程</a>
+        </div>
+        <ul class="rows" id="rows"></ul>
+        <p class="start-more">
+          <span>想学点新的：</span>
+          <a href="#">去公开课选一门</a>
+          <a href="#">用一个主题开自建课</a>
+        </p>
+      </section>
+
+      <section class="card" aria-labelledby="reviewTitle" id="reviewCard"></section>
+    </div>
+  </main>
+</div>
+
+<!-- ================= 课程看板（看背景在阅读页的处理） ================= -->
+<div class="view-board">
+  <div class="board">
+    <aside class="b-aside" aria-label="课程大纲与提问">
+      <div class="b-top">
+        <a class="b-back" href="#">← 课程列表</a>
+        <div class="b-title">机器学习入门：7天读懂核心概念</div>
+      </div>
+      <ol class="b-days" id="bDays"></ol>
+      <div class="coach">
+        <label for="coachQ">问这门课</label>
+        <textarea id="coachQ" placeholder="比如：监督学习和无监督学习怎么区分？"></textarea>
+        <button class="btn">提问</button>
+      </div>
+    </aside>
+    <main class="b-main">
+      <article class="sheet">
+        <div class="kicker">Day 1 · 共 7 天</div>
+        <h1>什么是机器学习</h1>
+        <p>机器学习是让程序从数据里总结规律，而不是由人把规则一条条写死。你给它足够多「输入 → 正确答案」的例子，它会自己调整内部参数，直到对没见过的输入也能给出靠谱的答案。</p>
+        <h2>和传统编程的区别</h2>
+        <p>传统编程是「规则 + 数据 → 答案」；机器学习把顺序倒过来：「数据 + 答案 → 规则」。这也是为什么数据质量往往比算法选择更重要。</p>
+        <h2>三类常见任务</h2>
+        <p>分类回答「是哪一种」，回归回答「是多少」，聚类回答「哪些东西长得像」。今天先记住这三个问题的差别，明天从数据与特征讲起。</p>
+        <div class="gate">
+          <span>读完这一讲后可以做小测，答对 2 题解锁 Day 2。</span>
+          <button class="btn secondary" style="height:36px;font-size:13px">做小测</button>
+        </div>
+      </article>
+    </main>
+  </div>
+</div>
+
+<!-- ================= 设计说明 ================= -->
+<section class="notes">
+  <div class="notes-inner">
+    <h2>审查结论与本稿取舍</h2>
+    <p>对照对象：<code>learning-assistant-redesign.html</code>（国风）、<code>learning-assistant-modern.html</code>（现代学院风）。两稿是同一套骨架换皮，所以问题基本共有。</p>
+
+    <h3>两份设计稿的问题</h3>
+    <table>
+      <tr><th>问题</th><th>程度</th><th>说明</th><th>本稿处理</th></tr>
+      <tr><td>连续学习 12 天、今日已学 1.2 小时、本周 14.5 小时</td><td class="sev h">高</td><td>系统不记学习时长；连续天数被 ADR D26 明确否决（<code>study_date</code> 运行期不写，数据源不可靠）</td><td>删除。右栏改为真实的到期复习数</td></tr>
+      <tr><td>待办打勾划线、「已完成 1 项」</td><td class="sev h">高</td><td>D26：待办只跳转，不打卡，没有完成状态</td><td>不出现任何完成态</td></tr>
+      <tr><td>「距 24 联考 90 天」、通知铃铛 3、个人设置</td><td class="sev h">高</td><td>没有考试日期字段、没有通知系统、没有设置页。当前课程是 Java、理财、机器学习、Agent，考公已是旁路</td><td>删除</td></tr>
+      <tr><td>「Day 1 · 共 7 讲 · 已学 3 讲 · 3/7」「预计还需 25 分钟」</td><td class="sev h">高</td><td>把 Day 和「讲」当成两套进度；本系统一天就是一讲。时长无数据</td><td>只用 <code>current_day / total_days / passed_days</code>，画成 Day 格</td></tr>
+      <tr><td>生成状态消失，主按钮永远是「继续学习」</td><td class="sev h">高</td><td>现有待办有可学习 / 待生成 / 生成中 / 生成失败。待生成时写「继续学习」会误导；首页按钮也不能直接触发付费生成（AGENTS.md 第 15 条）</td><td>主按钮文案随状态变，一律只跳转到课程页</td></tr>
+      <tr><td>主任务挑了机器学习</td><td class="sev m">中</td><td>后端按最近活动排序，第一条是 Java。前端另挑会和后端单一出处的排序打架（D25）</td><td>主任务 = 后端第一条继续学习项</td></tr>
+      <tr><td>240px 全局左侧栏</td><td class="sev m">中</td><td>两稿只画了首页。课程看板本身有 300–340px 的大纲 + 教练栏（D17），再叠一条侧栏，1366 宽屏幕的正文只剩约 700px</td><td>保留横向顶栏，看板结构不动</td></tr>
+      <tr><td>首页「AI 学习教练 · 在线」和写死的 JVM 提问</td><td class="sev m">中</td><td>教练提问依赖课程上下文（按课检索），首页没有课程；「在线」没有含义</td><td>教练留在课程看板里。首页不放</td></tr>
+      <tr><td>1×4 模块入口</td><td class="sev m">中</td><td>和导航完全重复</td><td>删除，只在列表末尾留「去公开课选一门 / 用一个主题开自建课」</td></tr>
+      <tr><td>背景图基本被放弃</td><td class="sev m">中</td><td>国风稿只剩角落 SVG，现代稿换成光晕，和「背景图可更换」的诉求相反</td><td>背景图成为首页卷首，并做成可换的预设</td></tr>
+      <tr><td>国风稿用印章红做唯一强调色</td><td class="sev m">中</td><td>红同时表示错题和生成失败，主按钮和报错同色</td><td>强调色用黛蓝；红只留在 Logo 和失败状态</td></tr>
+      <tr><td>现代稿蓝紫渐变 + 深色侧栏 + 玫红 / 琥珀 / 翠绿</td><td class="sev m">中</td><td>五种强调色，违背 <code>globals.css</code> 的色彩纪律（蓝只给主操作，绿红琥珀只给状态）</td><td>一种强调色 + 三种状态色</td></tr>
+      <tr><td>11–11.5px 小字、淡字 <code>#9B978D</code> / <code>#98A1B3</code></td><td class="sev m">中</td><td>白底对比度约 2.9:1 / 2.6:1，低于 WCAG AA 的 4.5:1</td><td>最小 12px；最淡文字 <code>#5F6776</code>（约 5.3:1）</td></tr>
+      <tr><td>1440×900 固定画框、<code>overflow: hidden</code></td><td class="sev m">中</td><td>没有响应式；待办条数会变，内容会被裁掉</td><td>流式布局，1024 / 860 两个断点</td></tr>
+    </table>
+
+    <h3>背景图系统</h3>
+    <p>每张背景图是一个预设，只写 5 个值：图片地址、卷首裁切焦点 <code>--bg-pos</code>、纸面底色 <code>--paper</code>、深一档纸色 <code>--paper-deep</code>、标题区洗白色 <code>--wash</code>。组件不直接引用图片。</p>
+    <ul>
+      <li><b>首页</b>：图片只在顶部卷首完整出现（312px），向下渐隐到纸面色；标题区叠一层椭圆洗白，保证任何图上的文字都可读。</li>
+      <li><b>列表页</b>（错题本、课程列表、对话）：同样的卷首，高度降到约 140px，只放页面标题。</li>
+      <li><b>课程看板</b>：没有卷首。图片压 72% 纸色，只从阅读纸面两侧透出；纸面、侧栏都是实色。</li>
+      <li><b>纯纸面</b>：不用图时卷首降到 220px，整页只剩纸色。</li>
+      <li><b>本地图片</b>：用画布取图片平均色，和白色混出纸面底色，所以任意图片都能配出协调的底色。正式实现需存进 IndexedDB 才能刷新后保留（localStorage 装不下大图）。</li>
+      <li><code>app-bg.png</code> 与 <code>app-bg-v2.png</code> 肉眼几乎相同，只保留 v2。</li>
+    </ul>
+
+    <h3>页面元素的数据来源（全部现有，不改后端）</h3>
+    <table>
+      <tr><th>元素</th><th>来源</th></tr>
+      <tr><td>今天这一讲</td><td><code>GET /api/today</code> 的 <code>todos</code> 中第一条 <code>learn_day</code> / <code>course_lesson</code>；已学天数用 <code>course_id</code> 关联 <code>courses[].passed_days</code>，公开课用 <code>public_courses[].max_unlocked_day - 1</code></td></tr>
+      <tr><td>状态徽标与主按钮文案</td><td>该条的 <code>status</code>（<code>ready</code> / <code>active</code> / <code>not_generated</code> / <code>missing</code> / <code>generating</code> / <code>failed</code> / <code>pending_review</code>）</td></tr>
+      <tr><td>其他在学</td><td>其余继续学习项，保持后端顺序</td></tr>
+      <tr><td>该复习了</td><td><code>review_due</code>、<code>wrong_due</code>、<code>recall_due</code> 的 <code>count</code>、<code>max_overdue_days</code>、<code>weak_count</code></td></tr>
+      <tr><td>错题本共 N 条</td><td>首页已有的 <code>getWrongQuestions({page_size: 1}).total</code></td></tr>
+      <tr><td>日期</td><td><code>as_of</code>（服务端本地日期，不用浏览器时间）</td></tr>
+    </table>
+
+    <h3>落地范围</h3>
+    <ul>
+      <li>纯前端。<code>globals.css</code> 加背景 5 变量与黛蓝强调色；新增 <code>lib/backgrounds.ts</code>（预设表）；<code>layout.tsx</code> 用一段内联脚本在首帧前写入所选预设，避免刷新时闪回默认图。</li>
+      <li><code>AppShell</code> 加卷首插槽（首页 / 列表页 / 看板三种高度）；<code>TopNav</code> 加「背景」按钮。</li>
+      <li><code>HomeDashboard</code> + <code>TodayTodo</code> 重排：主任务、其他在学、该复习了；删四张入口卡。</li>
+      <li>「首页保留四张入口卡」写在 CHANGELOG 2.1 里，删卡属于产品决策变化，落地时需登记一条 CHG。</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ================= 设计稿控制条 ================= -->
+<div class="devbar" role="toolbar" aria-label="设计稿控制">
+  <b>设计稿控制</b>
+  <div class="grp" data-ctl="view">
+    <span>页面</span>
+    <button data-v="home" aria-pressed="true">首页</button>
+    <button data-v="board" aria-pressed="false">课程看板</button>
+  </div>
+  <div class="grp" data-ctl="hero">
+    <span>主任务</span>
+    <button data-v="ready" aria-pressed="true">可学习</button>
+    <button data-v="not_generated" aria-pressed="false">待生成</button>
+    <button data-v="generating" aria-pressed="false">生成中</button>
+    <button data-v="failed" aria-pressed="false">生成失败</button>
+    <button data-v="empty" aria-pressed="false">还没有课</button>
+  </div>
+</div>
+
+<script>
+  /* ---------------- 背景预设 ---------------- */
+  const PRESETS = {
+    ink:   { name: "水墨山水", url: "../../frontend/public/app-bg-v4.jpg", pos: "50% 32%", paper: "#EEEAE2", deep: "#E2DCD0", wash: "rgba(240,236,228,0.92)" },
+    grid:  { name: "书页方格", url: "../../frontend/public/app-bg-v3.png", pos: "50% 92%", paper: "#F0F2F5", deep: "#E2E7EE", wash: "rgba(242,244,247,0.9)" },
+    books: { name: "书卷星图", url: "../../frontend/public/app-bg-v2.png", pos: "50% 42%", paper: "#E9EDF3", deep: "#DCE2EB", wash: "rgba(236,240,246,0.94)" },
+    plain: { name: "纯纸面",   url: "",                                     pos: "50% 50%", paper: "#F1EFEA", deep: "#E6E2DA", wash: "transparent" },
+  };
+  const root = document.documentElement;
+  let customPreset = null;
+
+  function applyPreset(key, preset) {
+    const p = preset || PRESETS[key];
+    root.style.setProperty("--bg-url", p.url ? `url("${p.url}")` : "none");
+    root.style.setProperty("--bg-pos", p.pos);
+    root.style.setProperty("--paper", p.paper);
+    root.style.setProperty("--paper-deep", p.deep);
+    root.style.setProperty("--wash", p.wash);
+    root.dataset.bg = key;
+    if (key !== "custom") {
+      try { localStorage.setItem("la-bg", key); } catch (e) {}
+    }
+    renderBgGrid();
+  }
+
+  function renderBgGrid() {
+    const grid = document.getElementById("bgGrid");
+    const cur = root.dataset.bg;
+    const opts = Object.entries(PRESETS).map(([k, p]) => `
+      <button class="bg-opt" data-key="${k}" aria-pressed="${cur === k}">
+        <span class="bg-thumb" style="${p.url ? `background-image:url('${p.url}')` : `background:${p.paper}`}"></span>
+        ${p.name}
+      </button>`).join("");
+    const custom = customPreset ? `
+      <button class="bg-opt" data-key="custom" aria-pressed="${cur === "custom"}">
+        <span class="bg-thumb" style="background-image:url('${customPreset.url}')"></span>
+        本地图片
+      </button>` : "";
+    grid.innerHTML = opts + custom + `
+      <label class="bg-opt upload">
+        <span class="bg-thumb" aria-hidden="true">+</span>
+        ${customPreset ? "换一张" : "本地图片"}
+        <input type="file" accept="image/*" id="bgFile">
+      </label>`;
+    grid.querySelectorAll("button.bg-opt").forEach((b) => {
+      b.addEventListener("click", () => {
+        const k = b.dataset.key;
+        applyPreset(k, k === "custom" ? customPreset : null);
+      });
+    });
+    document.getElementById("bgFile").addEventListener("change", onFile);
+  }
+
+  /* 取图片平均色，和白色混出纸面底色 */
+  function mixWithWhite([r, g, b], t) {
+    const m = (c) => Math.round(c + (255 - c) * t);
+    return `rgb(${m(r)},${m(g)},${m(b)})`;
+  }
+  function onFile(e) {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement("canvas");
+      c.width = c.height = 24;
+      const ctx = c.getContext("2d");
+      ctx.drawImage(img, 0, 0, 24, 24);
+      const d = ctx.getImageData(0, 0, 24, 24).data;
+      let r = 0, g = 0, b = 0;
+      for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; }
+      const n = d.length / 4;
+      const avg = [r / n, g / n, b / n];
+      customPreset = {
+        name: "本地图片", url, pos: "50% 40%",
+        paper: mixWithWhite(avg, 0.84),
+        deep: mixWithWhite(avg, 0.72),
+        wash: mixWithWhite(avg, 0.88).replace("rgb", "rgba").replace(")", ",0.92)"),
+      };
+      applyPreset("custom", customPreset);
+    };
+    img.src = url;
+  }
+
+  const bgBtn = document.getElementById("bgBtn");
+  const bgPop = document.getElementById("bgPop");
+  function setPop(open) {
+    bgPop.hidden = !open;
+    bgBtn.setAttribute("aria-expanded", String(open));
+  }
+  bgBtn.addEventListener("click", (e) => { e.stopPropagation(); setPop(bgPop.hidden); });
+  bgPop.addEventListener("click", (e) => e.stopPropagation());
+  document.addEventListener("click", () => setPop(false));
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") setPop(false); });
+
+  /* ---------------- 示例数据（与截图一致，顺序即后端排序） ---------------- */
+  const COURSES = [
+    { id: "java",  src: "公开课", title: "Java 基础学习", day: 2, total: 12, passed: 1, status: "ready" },
+    { id: "licai", src: "自建课", title: "程序员小白理财入门：10天建立个人财务系统", day: 3, total: 10, passed: 2, status: "ready" },
+    { id: "ml",    src: "自建课", title: "机器学习入门：7天读懂核心概念", day: 1, total: 7, passed: 0, status: "ready" },
+    { id: "agent", src: "公开课", title: "大模型 Agent 学习", day: 5, total: 25, passed: 4, status: "ready" },
+  ];
+  const STATUS = {
+    ready:         { tone: "ok",     label: "可学习" },
+    not_generated: { tone: "warn",   label: "待生成" },
+    generating:    { tone: "info",   label: "生成中" },
+    failed:        { tone: "danger", label: "生成失败" },
+  };
+
+  function tilesHtml(c, mini) {
+    let s = "";
+    for (let d = 1; d <= c.total; d++) {
+      const cls = d <= c.passed ? "done" : d === c.day ? "now" : "";
+      s += `<span class="tile ${cls}" style="--i:${d}">${mini ? "" : d}</span>`;
+    }
+    const label = `已过 ${c.passed} 天，当前 Day ${c.day}，共 ${c.total} 天`;
+    return `<div class="tiles${mini ? " mini" : ""}" role="img" aria-label="${label}">${s}</div>`;
+  }
+
+  function heroCopy(c) {
+    const next = c.day + 1;
+    const unlock = c.day >= c.total ? "这是最后一天"
+      : c.src === "公开课" ? `小测满分解锁 Day ${next}` : `小测答对 2 题解锁 Day ${next}`;
+    switch (c.status) {
+      case "not_generated": return { cta: `去生成 Day ${c.day}`, primary: true,  hint: "在课程里点「生成」后开始，约用掉 1 讲额度" };
+      case "generating":    return { cta: "查看生成进度",         primary: false, hint: "通常 1–2 分钟，可以先去复习" };
+      case "failed":        return { cta: "进入课程重试",         primary: true,  hint: "上次没有生成完，重试不影响已学进度" };
+      default:              return { cta: `继续学习 Day ${c.day}`, primary: true,  hint: unlock };
+    }
+  }
+
+  function render(heroState) {
+    const hero = document.getElementById("hero");
+    const rows = document.getElementById("rows");
+    const learning = document.getElementById("learning");
+    const sub = document.getElementById("bandSub");
+    const reviewCard = document.getElementById("reviewCard");
+
+    if (heroState === "empty") {
+      hero.className = "hero empty";
+      hero.innerHTML = `
+        <div class="hero-info">
+          <h2 class="hero-title">从一门课开始</h2>
+          <p>公开课打开就能学。也可以写下一个想学的主题，助手按天给你排一门课。</p>
+        </div>
+        <div class="hero-cta">
+          <a class="btn" href="#">去公开课选一门</a>
+          <a class="btn secondary" href="#">用一个主题开自建课</a>
+        </div>`;
+      learning.hidden = true;
+      sub.textContent = "还没有在学的课。选一门，今天就能开始。";
+      reviewCard.innerHTML = `
+        <div class="sec-head"><h2 id="reviewTitle">该复习了</h2></div>
+        <p class="rv-empty">今天没有到期的复习。</p>`;
+      return;
+    }
+
+    const list = COURSES.map((c) => ({ ...c }));
+    let top;
+    if (heroState === "ready") {
+      top = list[0];
+    } else {
+      top = list.find((c) => c.id === "licai");
+      top.status = heroState;
+    }
+    const others = list.filter((c) => c !== top);
+    const st = STATUS[top.status];
+    const copy = heroCopy(top);
+
+    hero.className = "hero";
+    hero.innerHTML = `
+      <div class="hero-info">
+        <div class="hero-kicker">
+          <span class="label">今天这一讲</span>
+          <span class="src">${top.src}</span>
+          <span class="badge ${st.tone}">${st.label}</span>
+        </div>
+        <h2 class="hero-title">${top.title}</h2>
+        <div class="hero-day">Day ${top.day}，共 ${top.total} 天</div>
+      </div>
+      <div class="hero-cta">
+        <a class="btn${copy.primary ? "" : " secondary"}" href="#">${copy.cta}</a>
+        <span class="hero-hint">${copy.hint}</span>
+      </div>
+      ${tilesHtml(top, false)}`;
+
+    learning.hidden = false;
+    rows.innerHTML = others.map((c) => {
+      const s = STATUS[c.status];
+      return `<li><a class="row" href="#">
+        <div class="row-main">
+          <div class="row-title">${c.title}</div>
+          <div class="row-meta"><span class="src">${c.src}</span>Day ${c.day}，共 ${c.total} 天</div>
+        </div>
+        ${tilesHtml(c, true)}
+        <span class="badge ${s.tone}">${s.label}</span>
+        <span class="go">继续</span>
+      </a></li>`;
+    }).join("");
+
+    sub.textContent = `${list.length} 门课在学，24 张知识卡到期。`;
+
+    reviewCard.innerHTML = `
+      <div class="sec-head"><h2 id="reviewTitle">该复习了</h2></div>
+      <a class="rv" href="#">
+        <span class="rv-num">24</span>
+        <span class="rv-body"><b>张知识卡到期</b><small>最长逾期 47 天，其中 6 张是薄弱点</small></span>
+        <span class="go">去复习</span>
+      </a>
+      <div class="rv none">
+        <span class="rv-num">0</span>
+        <span class="rv-body"><b>道错题到期</b><small>小测答错的题第二天回来</small></span>
+      </div>
+      <div class="rv none">
+        <span class="rv-num">0</span>
+        <span class="rv-body"><b>个答对的点到期</b><small>自建课答对的题 7 天后回来复查</small></span>
+      </div>
+      <p class="card-foot"><a href="#">错题本</a>里共 12 条错题</p>`;
+  }
+
+  /* ---------------- 课程看板侧栏 ---------------- */
+  const DAYS = ["什么是机器学习", "数据与特征", "监督学习", "模型怎么评估", "无监督学习", "神经网络的直觉", "综合复盘"];
+  document.getElementById("bDays").innerHTML = DAYS.map((t, i) => {
+    const d = i + 1;
+    const cls = d === 1 ? "current" : "locked";
+    const tile = d === 1 ? "now" : "";
+    return `<li class="b-day ${cls}"${d === 1 ? ' aria-current="step"' : ""}><span class="tile ${tile}">${d}</span>${t}</li>`;
+  }).join("");
+
+  /* ---------------- 设计稿控制条 ---------------- */
+  document.querySelectorAll(".devbar .grp").forEach((grp) => {
+    grp.addEventListener("click", (e) => {
+      const btn = e.target.closest("button");
+      if (!btn) return;
+      grp.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
+      const v = btn.dataset.v;
+      if (grp.dataset.ctl === "view") {
+        document.body.dataset.view = v;
+        const activeNav = v === "board" ? "自建课" : "首页";
+        document.querySelectorAll(".nav a").forEach((a) => {
+          if (a.textContent === activeNav) a.setAttribute("aria-current", "page");
+          else a.removeAttribute("aria-current");
+        });
+        window.scrollTo(0, 0);
+      } else {
+        document.body.dataset.hero = v;
+        render(v);
+      }
+    });
+  });
+
+  /* ---------------- 初始化 ---------------- */
+  let saved = "ink";
+  try { saved = localStorage.getItem("la-bg") || "ink"; } catch (e) {}
+  applyPreset(PRESETS[saved] ? saved : "ink");
+  render("ready");
+</script>
+</body>
+</html>

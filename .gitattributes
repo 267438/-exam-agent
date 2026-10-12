@@ -1,0 +1,10 @@
+# 批处理脚本必须使用 CRLF 换行。
+# cmd 的批处理解析器按字节定位；纯 LF 会让含 goto :label / call :label /
+# !延迟展开! 的脚本整体错位，表现为满屏「'xxx' 不是内部或外部命令」，
+# 脚本直接失败（start.bat 头部注释与 CHANGELOG 的 CHG-016 / CHG-022 有完整记录）。
+#
+# text eol=crlf：索引中仍按 LF 规范化存储，checkout 到工作区时写回 CRLF，
+# 从机制上防止换行符再被改回 LF。
+
+*.bat text eol=crlf
+*.cmd text eol=crlf

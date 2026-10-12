@@ -1,54 +1,59 @@
-"""用户档案仓储层：真实读写 SQLite。"""
-
-from __future__ import annotations
-
-import json
+"""
+用户画像仓储层：封装用户画像数据的数据库操作
+"""
 
 from sqlalchemy.orm import Session
 
-from app.models.learning import UserProfileModel
-
-# 可由调用方覆盖的标量字段（结构性字段 user_id / weak_modules_json 单独处理）
-_SCALAR_FIELDS = (
-    "name",
-    "target_exam",
-    "target_region",
-    "current_stage",
-    "daily_study_hours",
-    "exam_countdown_days",
-)
+from app.models.user_profile import UserProfile
 
 
 class ProfileRepository:
-    """用户档案数据访问。"""
+    """用户画像数据访问。"""
 
-    def __init__(self, db: Session | None = None):
+    def __init__(self, db: Session):
+        """初始化仓储，注入数据库会话。"""
         self.db = db
 
-    def get_by_user_id(self, user_id: str) -> UserProfileModel | None:
-        """根据用户 ID 获取档案；不存在返回 ``None``。"""
-        if self.db is None:
-            return None
-        return self.db.get(UserProfileModel, user_id)
+    def get_by_user_id(self, user_id: str) -> UserProfile | None:
+        """
+        根据用户 ID 获取画像记录。
 
-    def save(self, user_id: str, profile_data: dict) -> UserProfileModel:
-        """按 ``user_id`` 幂等写入档案（存在则更新，不存在则插入）。"""
-        if self.db is None:
-            raise RuntimeError("ProfileRepository 需要传入 db 会话")
+        Args:
+            user_id: 用户标识
 
-        row = self.get_by_user_id(user_id)
-        if row is None:
-            row = UserProfileModel(user_id=user_id)
-            self.db.add(row)
+        Returns:
+            UserProfile 记录，不存在则返回 None
+        """
+        return (
+            self.db.query(UserProfile)
+            .filter(UserProfile.user_id == user_id)
+            .first()
+        )
 
-        for field in _SCALAR_FIELDS:
-            if field in profile_data and profile_data[field] is not None:
-                setattr(row, field, profile_data[field])
+    def save(self, user_id: str, profile_data: dict) -> UserProfile:
+        """
+        保存或更新用户画像（upsert 语义）。
+        若用户已有画像则更新字段，否则新建。
 
-        if "weak_modules" in profile_data:
-            weak = profile_data["weak_modules"] or []
-            row.weak_modules_json = json.dumps([str(i) for i in weak], ensure_ascii=False)
+        Args:
+            user_id: 用户标识
+            profile_data: 要保存的画像字段字典（仅写入非 None 字段）
+
+        Returns:
+            保存后的 UserProfile 记录
+        """
+        record = self.get_by_user_id(user_id)
+
+        if record is None:
+            # 新建画像
+            record = UserProfile(user_id=user_id, **profile_data)
+            self.db.add(record)
+        else:
+            # 更新已有画像（只覆盖非 None 字段）
+            for key, value in profile_data.items():
+                if value is not None and hasattr(record, key):
+                    setattr(record, key, value)
 
         self.db.commit()
-        self.db.refresh(row)
-        return row
+        self.db.refresh(record)
+        return record

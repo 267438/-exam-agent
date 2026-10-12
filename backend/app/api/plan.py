@@ -1,21 +1,25 @@
 """
-学习计划 API：生成（接真实 LLM 并落库）与查询
+学习计划 API：提供学习计划生成和查询接口
 """
 
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.database import get_db
+from app.core.deps import get_current_user
+from app.core.usage_context import QuotaExceededError, UsageAccountingError, usage_scope
+from app.models.user import User
 from app.schemas.plan_schema import (
     PlanGenerateRequest,
     PlanGenerateResponse,
-    StudyPlanListResponse,
     StudyPlanResponse,
+    StudyPlanListResponse,
 )
-from app.services.llm_service import LLMError
 from app.services.plan_service import plan_service
+from app.services.string_field_validation import StringFieldValidationError
 
 logger = logging.getLogger(__name__)
 
@@ -25,32 +29,86 @@ router = APIRouter(prefix="/api/plan", tags=["plan"])
 @router.post("/generate", response_model=PlanGenerateResponse)
 async def generate_plan(
     request: PlanGenerateRequest,
+    user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> PlanGenerateResponse:
-    """生成学习计划并落库。
+    """
+    生成学习计划：接收用户请求和上下文数据，调用 LLM 生成完整计划，
+    同时更新用户画像并持久化计划记录。
 
-    信息不全时，模型会按 Prompt 规则只问一个最关键的问题 —— 这次输出**仍然保存**，
-    第一期用 ``plan_text`` 原文即可，不强制加 status 字段。
+    计划的归属由**已认证会话**决定（`user.id`），请求体不接受 user_id。
     """
     try:
-        result = plan_service.generate_plan(db, request.user_id, request)
-    except LLMError as exc:
-        logger.error("生成计划失败（%s）：%s", exc.status_code, exc.detail or exc.public_message)
-        raise HTTPException(status_code=exc.status_code, detail=exc.public_message) from exc
+        # 将 wrong_questions 转为字典列表
+        wrong_questions = [wq.model_dump() for wq in request.wrong_questions]
+
+        with usage_scope(user.id, "plan"):
+            llm_result = plan_service.generate_plan(
+                db=db,
+                user_id=user.id,
+                user_request=request.user_request,
+                exam_goal=request.exam_goal,
+                recent_performance=request.recent_performance,
+                wrong_questions=wrong_questions,
+                current_date=request.current_date,
+            )
+
+        if "error" in llm_result:
+            raise HTTPException(status_code=502, detail=llm_result["error"])
+
+        return PlanGenerateResponse(
+            profile_update=llm_result.get("profile_update", {}),
+            assumptions=llm_result.get("assumptions", []),
+            study_plan=llm_result.get("study_plan", {}),
+            wrong_question_review=llm_result.get("wrong_question_review", {}),
+            daily_execution=llm_result.get("daily_execution", {}),
+            memory_updates=llm_result.get("memory_updates", {}),
+            follow_up_question=llm_result.get("follow_up_question", ""),
+        )
+
+    except HTTPException:
+        raise
+    except QuotaExceededError as e:
+        raise HTTPException(status_code=429, detail=str(e)) from e
+    except UsageAccountingError as e:
+        raise HTTPException(status_code=503, detail=str(e)) from None
+    except StringFieldValidationError as e:
+        raise HTTPException(status_code=502, detail="生成内容校验失败：" + str(e)) from e
+    except SQLAlchemyError:
+        db.rollback()
+        logger.error("学习计划数据库写入失败")
+        raise HTTPException(status_code=503, detail="数据库暂时不可用，请稍后重试") from None
     except Exception as e:
         logger.exception("生成学习计划失败: %s", e)
-        raise HTTPException(status_code=500, detail="生成计划失败，请查看后端日志。")
-
-    return PlanGenerateResponse(**result)
+        raise HTTPException(status_code=500, detail="生成计划失败，请稍后重试")
 
 
 @router.get("/list", response_model=StudyPlanListResponse)
 async def list_plans(
-    user_id: str = Query(default="default", description="用户标识"),
-    limit: int = Query(default=20, ge=1, le=100, description="最多返回条数"),
+    user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> StudyPlanListResponse:
-    """按用户列出学习计划（最新的在前）。"""
-    rows = plan_service.get_recent_plans(db, user_id, limit=limit)
-    items = [StudyPlanResponse(**row) for row in rows]
-    return StudyPlanListResponse(items=items, total=len(items))
+    """
+    获取**当前用户**的学习计划列表。
+
+    ★ 已移除 `?user_id=` 查询参数（CHG-010 / 方案 L4）：
+    该参数允许任意调用方指定他人 user_id 读取数据，属水平越权。
+    用户身份只能来自已认证会话。
+    """
+    plans = plan_service.get_plans(db, user.id)
+    return StudyPlanListResponse(
+        items=[StudyPlanResponse.model_validate(p) for p in plans],
+        total=len(plans),
+    )
+
+
+@router.get("/latest", response_model=StudyPlanResponse | None)
+async def get_latest_plan(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> StudyPlanResponse | None:
+    """获取**当前用户**最新的学习计划。"""
+    plan = plan_service.get_latest_plan(db, user.id)
+    if plan is None:
+        return None
+    return StudyPlanResponse.model_validate(plan)

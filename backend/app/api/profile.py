@@ -1,43 +1,55 @@
 """
-用户档案 API：读写持久化的学习者档案。
+用户画像 API：提供画像的查询和手动更新接口
 
-- ``PUT  /api/profile``  写入/更新档案（幂等）
-- ``GET  /api/profile``  读取档案，未建档返回 ``null``
-
-档案会在聊天时被注入 system prompt（见 ``services/prompt_service.py``）。
+★ CHG-010（方案 L4）：已移除 `user_id` 查询参数。
+该参数允许任意调用方读取/覆盖他人画像（水平越权），
+用户身份现在只能来自已认证会话。
 """
 
 import logging
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.schemas.profile_schema import UserProfile, UserProfileUpdate
+from app.core.deps import get_current_user
+from app.models.user import User
+from app.schemas.profile_schema import ProfileUpdate, ProfileResponse
 from app.services.profile_service import profile_service
+from app.services.string_field_validation import StringFieldValidationError
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/profile", tags=["profile"])
 
 
-@router.put("", response_model=UserProfile)
-async def upsert_profile(
-    payload: UserProfileUpdate,
-    user_id: str | None = Query(default=None, description="用户标识，缺省用请求体里的 user_id"),
-    db: Session = Depends(get_db),
-) -> UserProfile:
-    """写入或更新用户档案。"""
-    uid = user_id or payload.user_id or "default"
-    profile = profile_service.save_profile(db, uid, payload)
-    logger.info("已保存用户档案：user_id=%s", uid)
-    return profile
-
-
-@router.get("", response_model=UserProfile | None)
+@router.get("/", response_model=ProfileResponse | None)
 async def get_profile(
-    user_id: str = Query(default="default", description="用户标识"),
+    user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
-) -> UserProfile | None:
-    """读取用户档案；未建档时返回 ``null``（而不是编一份默认档案）。"""
-    return profile_service.get_profile(db, user_id)
+) -> ProfileResponse | None:
+    """获取**当前用户**的画像。"""
+    record = profile_service.get_profile(db, user.id)
+    if record is None:
+        return None
+    return ProfileResponse.model_validate(record)
+
+
+@router.put("/", response_model=ProfileResponse)
+async def update_profile(
+    data: ProfileUpdate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> ProfileResponse:
+    """
+    手动更新**当前用户**的画像（非 LLM 驱动，前端可直接传入字段更新）。
+    """
+    try:
+        update_data = {k: v for k, v in data.model_dump().items() if v is not None}
+        record = profile_service.save_profile(db, user.id, update_data)
+        return ProfileResponse.model_validate(record)
+    except StringFieldValidationError as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
+    except Exception as e:  # noqa: BLE001
+        logger.exception("更新画像失败: %s", e)
+        raise HTTPException(status_code=500, detail="更新画像失败，请稍后重试")

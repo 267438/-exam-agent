@@ -1,50 +1,81 @@
-"""学习计划仓储层：真实读写 SQLite。"""
+"""
+学习计划仓储层：封装学习计划数据的数据库操作
+"""
 
-from __future__ import annotations
-
-import json
-
-from sqlalchemy import select
 from sqlalchemy.orm import Session
+from sqlalchemy import desc
 
-from app.models.learning import StudyPlanModel
+from app.models.study_plan import StudyPlan
 
 
 class StudyPlanRepository:
     """学习计划数据访问。"""
 
-    def __init__(self, db: Session | None = None):
+    def __init__(self, db: Session):
+        """初始化仓储，注入数据库会话。"""
         self.db = db
 
-    def get_by_user_id(self, user_id: str, limit: int | None = None) -> list[StudyPlanModel]:
-        """按用户取计划，**最新的在前**。"""
-        if self.db is None:
-            return []
-        stmt = (
-            select(StudyPlanModel)
-            .where(StudyPlanModel.user_id == user_id)
-            .order_by(StudyPlanModel.id.desc())
-        )
-        if limit is not None:
-            stmt = stmt.limit(limit)
-        return list(self.db.scalars(stmt))
+    def get_by_user_id(self, user_id: str, limit: int = 10) -> list[StudyPlan]:
+        """
+        获取用户的学习计划列表（按创建时间倒序）。
 
-    def save(self, user_id: str, plan_data: dict) -> StudyPlanModel:
-        """新增一条计划记录。"""
-        if self.db is None:
-            raise RuntimeError("StudyPlanRepository 需要传入 db 会话")
+        Args:
+            user_id: 用户标识
+            limit: 最多返回数量
 
-        row = StudyPlanModel(
-            user_id=user_id,
-            plan_text=plan_data.get("plan_text", ""),
-            target_exam=plan_data.get("target_exam", ""),
-            current_stage=plan_data.get("current_stage", ""),
-            daily_study_hours=float(plan_data.get("daily_study_hours") or 0),
-            weak_modules_json=json.dumps(
-                [str(i) for i in (plan_data.get("weak_modules") or [])], ensure_ascii=False
-            ),
+        Returns:
+            StudyPlan 列表
+        """
+        return (
+            self.db.query(StudyPlan)
+            .filter(StudyPlan.user_id == user_id)
+            .order_by(desc(StudyPlan.created_at))
+            .limit(limit)
+            .all()
         )
-        self.db.add(row)
+
+    def get_latest(self, user_id: str) -> StudyPlan | None:
+        """
+        获取用户最新一份学习计划。
+
+        Args:
+            user_id: 用户标识
+
+        Returns:
+            最新的 StudyPlan 记录，不存在则返回 None
+        """
+        return (
+            self.db.query(StudyPlan)
+            .filter(StudyPlan.user_id == user_id)
+            .order_by(desc(StudyPlan.created_at))
+            .first()
+        )
+
+    def get_by_id(self, plan_id: int) -> StudyPlan | None:
+        """
+        根据 ID 获取单条学习计划。
+
+        Args:
+            plan_id: 计划 ID
+
+        Returns:
+            StudyPlan 记录，不存在则返回 None
+        """
+        return self.db.query(StudyPlan).filter(StudyPlan.id == plan_id).first()
+
+    def save(self, user_id: str, plan_data: dict) -> StudyPlan:
+        """
+        保存学习计划（每次都新建一条记录，保留历史版本）。
+
+        Args:
+            user_id: 用户标识
+            plan_data: 计划数据字典
+
+        Returns:
+            保存后的 StudyPlan 记录
+        """
+        record = StudyPlan(user_id=user_id, **plan_data)
+        self.db.add(record)
         self.db.commit()
-        self.db.refresh(row)
-        return row
+        self.db.refresh(record)
+        return record

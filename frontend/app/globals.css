@@ -1,0 +1,545 @@
+@import "tailwindcss";
+
+/* ============================================================================
+ * 设计 token —— 视觉统一的唯一来源
+ * 见 docs/specs/2026-09-16-frontend-design-system-design.md
+ *
+ * 约定：
+ * - 组件代码中**不再出现裸色号**（text-gray-500 等），一律使用下列语义类；
+ * - 青绿（primary）只给主 CTA 与选中态；绿/红/琥珀只给判分与状态反馈；
+ *   提示类横幅一律中性灰（neutral）。
+ * - ★ `--color-primary` 与 `--color-ink`（正文主字色）必须分开：
+ *   Tailwind v4 中 `text-primary` 只能解析到 `--color-primary`，
+ *   正文主字色因此命名为 `text-ink`（详见该文档第四节与 CHG-032 记录）。
+ * ========================================================================== */
+@theme {
+  /* 字体：系统栈，避免生产构建依赖 Google Fonts。
+     楷体只用于卷首和课程名，正文仍是无衬线。 */
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang SC",
+    "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  --font-kai: "Kaiti SC", "STKaiti", "KaiTi", "楷体", serif;
+  --font-mono: ui-monospace, "Cascadia Code", "SFMono-Regular", Consolas, Menlo,
+    monospace;
+
+  /* 雾青纸面主题：主行动、选中与进度共用青绿，反馈色保持独立。 */
+  --color-primary: #2b7472;
+  --color-primary-hover: #225c5a;
+  --color-primary-subtle: #e5efeb;
+  --color-primary-border: #b9ceca;
+  --color-seal: #b23a2b;
+
+  /* 文字层级。最淡一档仍要在白底上达到约 5:1。 */
+  --color-ink: #293f3b;
+  --color-secondary: #4c605b;
+  --color-muted: #596d66;
+
+  /* 背景三层：页面 / 卡片 / 轻量底（另有 hover 态底色） */
+  --color-page: #f5f4ec;
+  --color-surface: #fffdfa;
+  --color-subtle: #f2f4ef;
+  --color-hover: #eaf0eb;
+
+  /* 描边 */
+  --color-line: #dce2d9;
+  --color-line-strong: #b5c7c0;
+  --color-tape: #ded8bc;
+  --color-book-sand: #b59d73;
+
+  /* 语义反馈：仅用于判分与状态，不做装饰 */
+  --color-success: #16a34a; /* green-600 */
+  --color-success-strong: #15803d; /* green-700 */
+  --color-success-subtle: #f0fdf4; /* green-50 */
+  --color-success-border: #bbf7d0; /* green-200 */
+
+  --color-warning: #f59e0b; /* amber-500 */
+  --color-warning-strong: #b45309; /* amber-700 */
+  --color-warning-subtle: #fffbeb; /* amber-50 */
+  --color-warning-border: #fde68a; /* amber-200 */
+
+  --color-danger: #dc2626; /* red-600 */
+  --color-danger-strong: #b91c1c; /* red-700 */
+  --color-danger-subtle: #fef2f2; /* red-50 */
+  --color-danger-border: #fecaca; /* red-200 */
+
+  /* /showcase 大屏（docs/specs/2026-09-23-showcase-design.md §4.1）。
+     沿用背景图的灰蓝纸面；强调色复用 primary，书页金只在「揭晓讲解」那条竖线出现一次。 */
+  --color-showcase-paper: #f4f7fb;
+  --color-showcase-ink: #1c2736;
+  --color-showcase-slate: #5b6b80;
+  --color-showcase-mist: #d8e1ec;
+  --color-showcase-page-edge: #e6d3a3;
+}
+
+/* 本期为纯浅色：原先的 `prefers-color-scheme: dark` 只改背景不改组件，
+ * 系统暗色用户会看到黑底混浅色组件。删除该媒体查询，从机制上消除这个陷阱；
+ * 将来做暗色模式时再系统化补齐双套 token。 */
+/* 默认雾青山水；首屏脚本仍尊重本机已有的背景选择。 */
+:root {
+  --bg-url: url("/app-bg-mist.webp");
+  --bg-pos: 50% 55%;
+  --paper: #f5f4ec;
+  --paper-deep: #e5e9df;
+  --wash: rgba(245, 244, 236, 0.94);
+}
+
+body {
+  background-color: var(--paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  transition: background-color 240ms ease;
+}
+
+/* 卷首：图在上层，向下化进纸面；标题区加一层洗白，换哪张图都能读 */
+.bg-scene {
+  position: relative;
+  background-color: var(--paper-deep);
+  background-image: var(--bg-url);
+  background-position: var(--bg-pos);
+  background-size: cover;
+  background-repeat: no-repeat;
+}
+
+.bg-scene::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(180deg, transparent 40%, var(--paper) 100%),
+    radial-gradient(ellipse 760px 240px at 28% 36%, var(--wash) 0%, transparent 72%);
+}
+
+.band-tall {
+  min-height: 170px;
+}
+
+html[data-bg="plain"] .band-tall {
+  min-height: 156px;
+}
+
+.home-pull {
+  padding-top: 24px;
+}
+
+html[data-bg="plain"] .home-pull {
+  padding-top: 24px;
+}
+
+/* 登录 / 注册：整幅背景，卡片自己盖一层半透白 */
+.bg-scene-full {
+  background-color: var(--paper);
+  background-image: var(--bg-url);
+  background-position: var(--bg-pos);
+  background-size: cover;
+  background-repeat: no-repeat;
+  background-attachment: fixed;
+}
+
+/* 课程看板：图压在纸色下，只从白色正文块两侧透出 */
+.bg-board {
+  background-color: var(--paper);
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--paper) 72%, transparent), color-mix(in srgb, var(--paper) 72%, transparent)),
+    var(--bg-url);
+  background-position: center, var(--bg-pos);
+  background-size: cover;
+  background-repeat: no-repeat;
+}
+
+.day-tiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.day-tile {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  border-radius: 5px;
+  background: var(--paper);
+  color: var(--color-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.day-tile.is-done {
+  background: var(--color-primary);
+  color: #fff;
+}
+
+.day-tile.is-now {
+  background: var(--color-surface);
+  color: var(--color-primary);
+  font-weight: 700;
+  box-shadow: inset 0 0 0 2px var(--color-primary);
+}
+
+.day-tiles.is-hero .day-tile.is-done,
+.day-tiles.is-hero .day-tile.is-now {
+  animation: day-tile-in 360ms ease both;
+  animation-delay: calc(var(--i) * 40ms);
+}
+
+.day-tiles.is-mini {
+  flex-wrap: nowrap;
+  gap: 3px;
+}
+
+.day-tiles.is-mini .day-tile {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  background: var(--paper-deep);
+  font-size: 0;
+}
+
+.day-tiles.is-mini .day-tile.is-done {
+  background: var(--color-primary);
+}
+
+.day-tiles.is-mini .day-tile.is-now {
+  background: var(--color-surface);
+  box-shadow: inset 0 0 0 1.5px var(--color-primary);
+}
+
+@keyframes day-tile-in {
+  from {
+    opacity: 0.2;
+  }
+}
+
+@media (max-width: 640px) {
+  .band-tall {
+    min-height: 156px;
+  }
+
+  html[data-bg="plain"] .band-tall {
+    min-height: 144px;
+  }
+
+  .home-pull {
+    padding-top: 20px;
+  }
+
+  html[data-bg="plain"] .home-pull {
+    padding-top: 20px;
+  }
+
+  .day-tile {
+    width: 26px;
+    height: 26px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body {
+    transition: none;
+  }
+
+  .day-tiles.is-hero .day-tile.is-done,
+  .day-tiles.is-hero .day-tile.is-now {
+    animation: none;
+  }
+}
+
+/* 首页雾青纸面：插画只在卷首和封面，操作区保持稳定的浅底。 */
+.home-paper {
+  position: relative;
+  border: 1px solid var(--color-primary-border);
+  border-radius: 12px;
+  background: var(--color-surface);
+}
+.home-lesson {
+  padding: 28px;
+}
+.home-lesson::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: 18px;
+  width: 17px;
+  height: 30px;
+  background: var(--color-primary);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 76%, 0 100%);
+}
+.home-primary-action {
+  width: fit-content;
+  min-width: 190px;
+  max-width: 100%;
+  padding: 11px 24px;
+  font-size: 15px;
+}
+.home-study-cover {
+  position: relative;
+  flex: 0 0 180px;
+  margin: 4px 0;
+  padding: 9px 9px 0;
+  border: 1px solid var(--color-line);
+  border-radius: 4px;
+  background: var(--color-page);
+  box-shadow: 0 4px 9px rgb(41 63 59 / 7%);
+  transform: rotate(1deg);
+}
+.home-study-cover::before {
+  content: "";
+  position: absolute;
+  z-index: 2;
+  right: 18px;
+  top: -9px;
+  width: 50px;
+  height: 18px;
+  background: color-mix(in srgb, var(--color-tape) 85%, transparent);
+  transform: rotate(11deg);
+}
+.home-study-cover-art {
+  position: relative;
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+}
+.home-study-cover-art img {
+  object-fit: cover;
+}
+.home-cover-bookmark {
+  position: absolute;
+  right: 9px;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 12px 6px 18px;
+  background: var(--color-page);
+  color: var(--color-ink);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 94%, 0 100%);
+}
+.home-cover-bookmark > span { font: 11px/1.4 Georgia, serif; letter-spacing: 1px; }
+.home-cover-bookmark strong { font: 400 36px/1.1 Georgia, var(--font-kai); }
+.home-study-cover figcaption { padding: 10px 0; text-align: center; color: var(--color-secondary); font: 13px/1.4 var(--font-kai); letter-spacing: 2px; }
+.home-learning-route summary { list-style: none; }
+.home-learning-route summary::-webkit-details-marker { display: none; }
+.home-learning-route summary::after { content: " ›"; }
+.home-learning-route[open] summary::after { content: " ⌄"; }
+.home-review {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 24px;
+  isolation: isolate;
+}
+.home-review::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: auto 0 0;
+  height: 95px;
+  border-radius: 0 0 12px 12px;
+  opacity: 0.12;
+  background: var(--bg-url) right bottom / cover no-repeat;
+  pointer-events: none;
+}
+.home-review-row { min-height: 93px; padding: 18px 0; }
+.home-review-count { text-align: center; font: 400 44px/1 Georgia, serif; font-variant-numeric: tabular-nums; }
+.home-review-empty { padding: 40px 0; }
+.home-other-learning { padding: 0 8px; }
+.home-book-icon {
+  position: relative;
+  flex-shrink: 0;
+  width: 20px;
+  height: 27px;
+  border: 1px solid var(--color-primary-border);
+  border-radius: 2px 4px 4px 2px;
+  background: color-mix(in srgb, var(--color-primary) 72%, var(--color-surface));
+  box-shadow: inset 3px 0 0 rgb(255 255 255 / 15%);
+}
+.home-book-icon::after {
+  content: "";
+  position: absolute;
+  inset: auto 2px 2px 3px;
+  height: 2px;
+  background: var(--color-page);
+}
+.home-book-icon.is-custom { background: var(--color-book-sand); border-color: var(--color-tape); }
+.home-exam { overflow: hidden; }
+.home-exam::before {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 40%;
+  height: 100%;
+  opacity: 0.1;
+  background: var(--bg-url) right center / cover no-repeat;
+  pointer-events: none;
+}
+.home-exam > * { position: relative; }
+.home-exam-icon { display: grid; flex-shrink: 0; width: 48px; height: 48px; place-items: center; border-radius: 7px; background: var(--color-primary-subtle); color: var(--color-primary); }
+.home-discover { padding-top: 2px; }
+@media (min-width: 1024px) {
+  .home-review { min-height: 100%; }
+}
+@media (min-width: 640px) and (max-width: 1199px) {
+  .home-study-cover { flex-basis: 145px; }
+}
+@media (max-width: 639px) {
+  .home-lesson { padding: 26px 20px 20px; }
+  .home-study-cover { display: none; }
+  .home-review { padding: 20px; }
+  .home-review-row { min-height: 82px; }
+  .home-review-count { font-size: 38px; }
+  .home-course-row > :last-child { margin-left: 32px; }
+  .home-other-learning { padding: 0 4px; }
+  .home-exam-icon { width: 36px; height: 44px; }
+}
+
+/* 学习工作台：卷首行动版与阅读页，共用既有语义 token。 */
+.course-progress {
+  height: 5px;
+  margin: 10px 0;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--paper-deep);
+}
+.course-progress > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-primary);
+}
+.study-tabs { margin-bottom: 24px; border-bottom: 1px solid var(--color-line); }
+.study-tabs > div { flex-wrap: wrap; }
+.study-tab {
+  padding: 12px 0;
+  border-bottom: 2px solid transparent;
+  color: var(--color-secondary);
+  font-size: 14px;
+  white-space: nowrap;
+}
+.study-tab[aria-selected="true"] { border-color: var(--color-primary); color: var(--color-primary); font-weight: 600; }
+.reader-panel { border: 0; border-radius: 0; padding: 0; background: transparent; }
+.reader-panel > div:first-child:has(h2) > h2 { font-size: 20px; }
+.reader-section { border-bottom: 1px solid var(--color-line); }
+.course-menu { position: relative; }
+.course-menu > summary { list-style: none; cursor: pointer; padding: 2px 8px; color: var(--color-muted); font-size: 20px; }
+.course-menu > summary::-webkit-details-marker { display: none; }
+.course-menu[open] > div {
+  position: absolute;
+  z-index: 10;
+  top: 100%;
+  right: 0;
+  min-width: 130px;
+  padding: 6px;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  background: var(--color-surface);
+  box-shadow: 0 4px 12px rgb(30 39 51 / 10%);
+}
+@media (max-width: 640px) {
+  .study-tab { font-size: 13px; }
+}
+
+/* 登录页书桌小物。静止角度在外层，晃动在内层：
+   命中区不跟着转，指针不会在动画中途滑出元素。 */
+.login-ornament__rest {
+  transform: rotate(var(--tilt));
+  filter: drop-shadow(0 10px 12px rgba(90, 116, 140, 0.16));
+  transition: filter 180ms ease;
+}
+
+.login-ornament:hover .login-ornament__rest {
+  filter: drop-shadow(0 14px 16px rgba(90, 116, 140, 0.24));
+}
+
+/* 图形本身偏扁，命中区向外扩一圈，方便鼠标碰到 */
+.login-ornament::before {
+  content: "";
+  position: absolute;
+  inset: -0.75rem;
+}
+
+.login-ornament__body {
+  transform-origin: center center;
+}
+
+.login-ornament:hover .login-ornament__body {
+  animation: login-ornament-wobble var(--wobble-duration, 0.7s) ease-in-out;
+}
+
+.login-ornament:hover .login-ornament__rest.is-lively .login-ornament__body {
+  animation-name: login-ornament-wobble-lively;
+}
+
+/* 只转角，不叠加 translate：构建压缩会把两个变换函数粘成非法声明。 */
+@keyframes login-ornament-wobble {
+  0% {
+    rotate: 0deg;
+  }
+  18% {
+    rotate: -7deg;
+  }
+  36% {
+    rotate: 6deg;
+  }
+  54% {
+    rotate: -3.5deg;
+  }
+  72% {
+    rotate: 2deg;
+  }
+  100% {
+    rotate: 0deg;
+  }
+}
+
+@keyframes login-ornament-wobble-lively {
+  0% {
+    rotate: 0deg;
+  }
+  16% {
+    rotate: -12deg;
+  }
+  34% {
+    rotate: 10deg;
+  }
+  52% {
+    rotate: -6deg;
+  }
+  70% {
+    rotate: 3deg;
+  }
+  100% {
+    rotate: 0deg;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .login-ornament:hover .login-ornament__body,
+  .login-ornament:hover .login-ornament__rest.is-lively .login-ornament__body {
+    animation: none;
+  }
+}
+
+/* 以内缘对齐卡片外侧，宽屏留出空隙，不盖住表单 */
+.login-ornament--pencil {
+  right: calc(50% + 15rem);
+  top: max(1.25rem, calc(50% - 16rem));
+  width: clamp(6.5rem, 12vw, 11rem);
+}
+
+.login-ornament--clip {
+  right: calc(50% + 18.5rem);
+  top: calc(50% + 0.25rem);
+  width: clamp(2rem, 2.6vw, 2.75rem);
+}
+
+.login-ornament--note {
+  left: calc(50% + 15rem);
+  top: max(1.25rem, calc(50% - 14.5rem));
+  width: clamp(5.25rem, 8vw, 7rem);
+}
+
+.login-ornament--tile {
+  left: calc(50% + 18rem);
+  top: calc(50% + 2.75rem);
+  width: clamp(3.25rem, 4.6vw, 4.75rem);
+}

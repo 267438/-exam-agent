@@ -1,207 +1,148 @@
-"""LLM 服务模块：封装大模型 API 调用。
+"""
+LLM 服务模块：封装大模型 API 调用
 
-两项修复（对应学习日 Day 5）：
-
-1. **按任务类型路由采样温度**（``TASK_TEMPERATURE``）。修复前全局 ``0.7``，
-   行测解析这类"要稳定"的任务被随机性污染。
-2. **最小错误分类**：认证失败 → 401、限流/超时/上游 5xx → 503、其它 → 500。
-   API 层据此返回可预期的 HTTP 状态码，不再把 SDK 内部异常原样拼进 ``detail``。
+CHG-033：有 ``usage_scope`` 时，调用前检查额度、调用后按上游 ``usage`` 记账。
+本模块仍然不持有数据库会话——记账走 usage_service 的短会话。
 """
 
-from __future__ import annotations
-
 import logging
+from typing import Generator
+from uuid import uuid4
 
-import openai
+from openai import NOT_GIVEN, OpenAI
 from httpx import Timeout
-from openai import OpenAI
 
 from app.core.config import settings
+from app.core.usage_context import get_usage_scope
 
 logger = logging.getLogger(__name__)
 
 # 请求超时设置（单位：秒）
 REQUEST_TIMEOUT = Timeout(connect=10.0, read=120.0, write=10.0, pool=10.0)
 
-# 按任务类型路由的默认温度：
-# 解析/分析类要可复现，压到 0.1~0.3；只有开放对话才允许发散。
-TASK_TEMPERATURE: dict[str, float] = {
-    "通用": 0.4,
-    "行测": 0.2,
-    "申论": 0.3,
-    "学习计划": 0.2,
-    "错题复盘": 0.2,
-    "资料总结": 0.1,
-    "自定义课程": 0.2,
-}
-
-# 模块未登记时的兜底温度
-DEFAULT_TEMPERATURE = 0.4
-
-
-class LLMError(Exception):
-    """LLM 调用失败（可预期），由 API 层转成对应 HTTP 状态码。"""
-
-    status_code = 500
-
-    def __init__(self, message: str, *, detail: str = "") -> None:
-        super().__init__(message)
-        self.public_message = message  # 可以返回给调用方
-        self.detail = detail  # 只进日志，不外泄
-
-
-class LLMAuthError(LLMError):
-    """认证失败（key 缺失或无效）。"""
-
-    status_code = 401
-
-    def __init__(self, detail: str = "") -> None:
-        super().__init__("模型认证失败，请检查后端 LLM_API_KEY 配置。", detail=detail)
-
-
-class LLMUnavailableError(LLMError):
-    """限流 / 超时 / 上游 5xx —— 稍后重试可能成功。"""
-
-    status_code = 503
-
-    def __init__(self, detail: str = "") -> None:
-        super().__init__(
-            "模型服务暂时不可用（限流/超时/上游故障），请稍后重试。", detail=detail
-        )
-
-
-def resolve_temperature(module: str | None, temperature: float | None = None) -> float:
-    """决定本次调用的温度：显式传入 > 按模块查表 > 兜底。"""
-    if temperature is not None:
-        return float(temperature)
-    if module and module in TASK_TEMPERATURE:
-        return TASK_TEMPERATURE[module]
-    return DEFAULT_TEMPERATURE
-
 
 class LLMService:
     """大模型调用服务。"""
 
-    def __init__(self) -> None:
-        self._client = OpenAI(
-            api_key=settings.llm_api_key,
-            base_url=settings.llm_base_url,
-            timeout=REQUEST_TIMEOUT,
-        )
-        self._model = settings.llm_model_name
-
-    def _invoke(
+    def __init__(
         self,
-        messages: list[dict],
         *,
-        temperature: float,
-        tools: list[dict] | None = None,
-    ):
-        """调用上游 chat.completions，把 SDK 异常收成 LLMError。"""
-        kwargs: dict = {
-            "model": self._model,
-            "messages": messages,
-            "stream": False,
-            "temperature": temperature,
+        api_key: str | None = None,
+        base_url: str | None = None,
+        model_name: str | None = None,
+        timeout: Timeout | None = None,
+        max_retries: int | None = 0,
+    ) -> None:
+        """
+        构造 LLM 客户端；各参数均可选，缺省时回落全局配置。
+
+        ★ 判断**必须**用 ``is None`` 而不是 ``or``：空字符串是 falsy，
+        用 ``or`` 会把「显式传入的空串」静默替换成主模型配置——
+        而审查服务正是靠「显式传入独立厂商配置」来避免主模型自评，
+        回落一旦发生，用户会以为在做异源交叉验证，实际是自评。
+        同理 ``timeout`` 也用 ``is None``，允许显式传入 0 之类"非默认"值。
+
+        Args:
+            api_key: 覆盖 API 密钥；None 时用 ``settings.llm_api_key``。
+            base_url: 覆盖接口基地址；None 时用 ``settings.llm_base_url``。
+            model_name: 覆盖模型名；None 时用 ``settings.llm_model_name``。
+            timeout: 覆盖 httpx 超时；None 时用模块级 ``REQUEST_TIMEOUT``。
+            max_retries: SDK 自动重试次数，缺省/None 为 0；
+                显式传 0 可关掉「超时/5xx 后静默重发整次请求」的行为，
+                让重试策略完全由调用方掌控（审查链路就是这么做）。
+        """
+        client_kwargs: dict = {
+            "api_key": settings.llm_api_key if api_key is None else api_key,
+            "base_url": settings.llm_base_url if base_url is None else base_url,
+            "timeout": REQUEST_TIMEOUT if timeout is None else timeout,
         }
-        if tools:
-            kwargs["tools"] = tools
-            kwargs["tool_choice"] = "auto"
-        try:
-            return self._client.chat.completions.create(**kwargs)
-        except openai.AuthenticationError as exc:
-            logger.error("LLM 认证失败：%s", exc)
-            raise LLMAuthError(str(exc)) from exc
-        except (
-            openai.RateLimitError,
-            openai.APITimeoutError,
-            openai.APIConnectionError,
-            openai.InternalServerError,
-        ) as exc:
-            logger.warning("LLM 暂时不可用（%s）：%s", type(exc).__name__, exc)
-            raise LLMUnavailableError(str(exc)) from exc
-        except openai.APIStatusError as exc:
-            status = getattr(exc, "status_code", 0)
-            if status in (401, 403):
-                logger.error("LLM 认证失败（HTTP %s）：%s", status, exc)
-                raise LLMAuthError(str(exc)) from exc
-            if status == 429 or status >= 500:
-                logger.warning("LLM 暂时不可用（HTTP %s）：%s", status, exc)
-                raise LLMUnavailableError(str(exc)) from exc
-            logger.exception("LLM 调用失败（HTTP %s）", status)
-            raise LLMError("模型调用失败，请查看后端日志。", detail=str(exc)) from exc
-        except Exception as exc:  # noqa: BLE001 - 兜底，避免裸异常外泄
-            logger.exception("LLM 调用出现未预期错误")
-            raise LLMError(
-                "模型调用失败，请查看后端日志。",
-                detail=f"{type(exc).__name__}: {exc}",
-            ) from exc
+        client_kwargs["max_retries"] = 0 if max_retries is None else max_retries
+        self._client = OpenAI(**client_kwargs)
+        self._model = settings.llm_model_name if model_name is None else model_name
 
     def chat_completion(
         self,
         messages: list[dict],
         stream: bool = False,
-        temperature: float | None = None,
-        module: str | None = None,
+        temperature: float = 0.7,
+        max_tokens: int | None = None,
+        json_mode: bool = False,
     ) -> str:
-        """执行对话补全请求（非流式）。
+        """
+        执行对话补全请求（非流式）。
 
         Args:
             messages: 包含系统提示词、用户消息、助手消息的完整消息列表
-            stream: 是否使用流式输出（预留，当前仅支持非流式）
-            temperature: 显式采样温度；为 ``None`` 时按 ``module`` 取值
-            module: 模块名称，用于查询 ``TASK_TEMPERATURE``
+            stream: 是否使用流式输出（预留，第一阶段仅支持非流式）
+            temperature: 采样温度。⚠️ deepseek-flash 默认开启思考模式，
+                该模式下 `temperature` 会被上游静默忽略（不报错也不生效）
+            max_tokens: 输出 token 上限。为 None 时**不透传**该参数，
+                由上游默认值决定——内容较长时会被中途截断（JSON 截断后无法解析）。
+                需要长结构化输出（如整天的课程 JSON）时必须显式给足
+            json_mode: 是否启用上游 JSON Output（`response_format=json_object`）。
+                启用后由上游保证返回合法 JSON（无需自行转义），
+                但要求 prompt 中出现 "json" 字样并给出格式示例，否则行为未定义
 
         Returns:
             助手回复文本
-
-        Raises:
-            LLMAuthError: 认证失败（对应 HTTP 401）
-            LLMUnavailableError: 限流/超时/上游故障（对应 HTTP 503）
-            LLMError: 其它调用失败（对应 HTTP 500）
         """
-        resolved = resolve_temperature(module, temperature)
-        response = self._invoke(messages, temperature=resolved)
-        if stream:  # 预留：流式未实现时明确说明，避免静默返回半截结果
-            logger.warning("chat_completion 收到 stream=True，但流式输出尚未实现，已按非流式返回")
+        self._assert_quota()
+        # 两个新参数默认 NOT_GIVEN：不传时请求体与本方法改造前**完全一致**，
+        # 从而保证其余既有调用点（对话/行测/申论/判分等）行为零变化。
+        call_id = str(uuid4())
+        response = self._client.chat.completions.create(
+            model=self._model,
+            messages=messages,
+            stream=False,
+            temperature=temperature,
+            max_tokens=max_tokens if max_tokens is not None else NOT_GIVEN,
+            response_format={"type": "json_object"} if json_mode else NOT_GIVEN,
+        )
+        self._record_usage(getattr(response, "usage", None), call_id)
         return response.choices[0].message.content or ""
 
-    def chat_turn(
+    def chat_completion_stream(
         self,
         messages: list[dict],
-        *,
-        temperature: float | None = None,
-        module: str | None = None,
-        tools: list[dict] | None = None,
-    ) -> dict:
-        """一轮对话，可选带 tools。返回可再塞进 messages 的 assistant dict。"""
-        resolved = resolve_temperature(module, temperature)
-        response = self._invoke(messages, temperature=resolved, tools=tools)
-        msg = response.choices[0].message
-        payload: dict = {"role": "assistant", "content": msg.content}
-        tool_calls = getattr(msg, "tool_calls", None) or []
-        if tool_calls:
-            if not payload.get("content"):
-                payload["content"] = None
-            payload["tool_calls"] = [
-                {
-                    "id": tc.id,
-                    "type": "function",
-                    "function": {
-                        "name": tc.function.name,
-                        "arguments": tc.function.arguments or "{}",
-                    },
-                }
-                for tc in tool_calls
-            ]
-        return payload
+        temperature: float = 0.7,
+    ) -> Generator[str, None, None]:
+        """
+        执行对话补全请求（流式），逐块返回文本片段。
+
+        Args:
+            messages: 包含系统提示词、用户消息、助手消息的完整消息列表
+            temperature: 采样温度
+
+        Yields:
+            文本片段字符串
+        """
+        self._assert_quota()
+        call_id = str(uuid4())
+        stream = self._client.chat.completions.create(
+            model=self._model,
+            messages=messages,
+            stream=True,
+            stream_options={"include_usage": True},
+            temperature=temperature,
+        )
+        for chunk in stream:
+            usage = getattr(chunk, "usage", None)
+            if usage is not None:
+                self._record_usage(usage, call_id)
+            choices = getattr(chunk, "choices", None) or []
+            if not choices:
+                continue
+            delta = choices[0].delta.content
+            if delta:
+                yield delta
 
     def build_messages(
         self,
         system_prompt: str,
         chat_history: list[dict],
     ) -> list[dict]:
-        """构建发送给 LLM 的完整消息列表。
+        """
+        构建发送给 LLM 的完整消息列表。
 
         Args:
             system_prompt: 系统提示词
@@ -215,6 +156,53 @@ class LLMService:
             if msg.get("role") != "system":
                 messages.append({"role": msg["role"], "content": msg["content"]})
         return messages
+
+    def _assert_quota(self) -> None:
+        """有用量上下文才检查额度。"""
+        scope = get_usage_scope()
+        if scope is None:
+            return
+        from app.services.usage_service import usage_service
+
+        usage_service.assert_quota(scope.user_id)
+
+    def _record_usage(self, usage: object | None, call_id: str | None = None) -> None:
+        """把上游 usage 记到当前用户。无上下文或无 usage 则跳过。"""
+        scope = get_usage_scope()
+        if scope is None:
+            return
+        prompt, completion, total = _parse_usage(usage)
+        if total <= 0:
+            logger.warning(
+                "LLM 未返回 usage，本次不扣额度 user=%s purpose=%s",
+                scope.user_id,
+                scope.purpose,
+            )
+            return
+        from app.services.usage_service import usage_service
+
+        usage_service.record(
+            user_id=scope.user_id,
+            purpose=scope.purpose,
+            model=self._model,
+            prompt_tokens=prompt,
+            completion_tokens=completion,
+            total_tokens=total,
+            call_id=call_id,
+        )
+
+
+def _parse_usage(usage: object | None) -> tuple[int, int, int]:
+    """从 OpenAI-compatible usage 对象取出三类 token 数。"""
+    if usage is None:
+        return 0, 0, 0
+    prompt = int(getattr(usage, "prompt_tokens", 0) or 0)
+    completion = int(getattr(usage, "completion_tokens", 0) or 0)
+    total = getattr(usage, "total_tokens", None)
+    if total is None:
+        total = prompt + completion
+    return prompt, completion, int(total or 0)
+
 
 
 # 全局 LLM 服务单例

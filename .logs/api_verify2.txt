@@ -1,0 +1,177 @@
+﻿python : D:\pythonO\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlet
+te.testclient` is deprecated; install `httpx2` instead.
+At line:1 char:159
++ ... am-agent\backend; python tests/verify_ai_learning_api.py 2>&1 | Out-F ...
++                       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (D:\pythonO\Lib\...ttpx2` instead.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+  from starlette.testclient import TestClient as TestClient  # noqa
+======================================================================
+0. 鉴权 — 注册测试账号 apiverify01
+======================================================================
+HTTP 201
+  用户: {'id': 'apiverify01', 'display_name': '接口验证账号', 'is_platform_admin': False}
+  未带令牌访问 /progress → HTTP 401（期望 401）
+
+======================================================================
+P1 /api/ai-learning/ask — 什么是 HNSW？和 IVF 什么区别
+======================================================================
+HTTP 200
+  answer: ## HNSW 是什么
+
+**定位**：ANN（近似最近邻）索引的主流结构之一，解决"500 万向量里找最相近 K 个，暴力算太慢"的问题。
+
+**结构**：把向量组织成**多层图**——
+- 上层稀疏 → 类比高速公路，跳得远
+- 下层稠密 → 类比城市道路，走得细
+- 查询从顶层入口**贪心下降**，每层找"更近的邻居"，到底层输出结果
+
+**Java 类比**：跳表（Skip List）的空间版。你熟悉的 `ConcurrentSkipListMap` 就是这个思想——底层有序链表 + 多层索引。查询 O(log N)。
+
+**代价**：内存开销大，每个向量都要存图连接。
+
+**关键参数**：`ef_search`（搜索时候选队列长度）——越大越准越慢。查询时的调节滑杆。
+
+---
+
+## IVF 是什么
+
+**结构**：先聚类（比如 K-Means 分 1024 个簇），查询时**只扫描最近的几个簇**，不碰其他簇。
+
+**Java 类比**：分区表（Partition Table）——查询只扫相关分区，不扫全表。
+
+**代价**：内存小，但精度依赖聚类质量（簇切得不好就漏）。
+
+**关键参数**：`nprobe`（扫描几个簇）——越大越准越慢。
+
+---
+
+## 两者对比
+
+| 维度 | HNSW | IVF |
+|------|------|-----|
+| 核心结构 
+  sources: [4 items] [{"chunk_id": 31, "day": 4, "title": "知识点 2：向量检索的\"数据库原理\" — 相似度、Top-K 与 ANN 索引", "section_type": "knowledge", "sub_types": ["concept", "scenario", "interview"], "score": 14.3772, "is_weak": false, "truncated": true, "citation": "Day 4 · 知识点 2：向量检索的\"数据库原理\" — 相似度、Top-K 与 ANN 索引"}, {"chunk_id": 30, "day": 4, "title": "知识点 1：Embedding — 文本的\"语义指纹\"", "section_type": "knowledge", "sub_types": ["concept", "scenario", "interview"], "score": 14.3635, "is_weak": false, "truncated": true, "citation": "Day 4 · 知识点 1：Embedding — 文本的\"语义指纹\""}, {"chunk_id": 3, "day": 1, "title": "知识点 2：什么是 AI Agent", "s
+  knowledge_chars: 8337
+  retrieval_empty: False
+
+======================================================================
+P1 检索为空 — 完全无关的问题
+======================================================================
+HTTP 200
+  answer: 红烧肉不在 25 天路线的教学范围内，这个我不接——我们约定的对话范围是大模型 Agent 开发。
+
+回到正题。当前你的学习档案是空的（已完成：暂无记录 / 薄弱点：暂无记录），我无法判断该从哪里开始教，所以先问一个最关键的问题：
+
+**你现在是从零启动、走 Day 1 开始？还是已经自学过前面某几天、想让我从某一天接手？**
+
+两种情况的处理方式不同：
+
+| 你的情况 | 我的处理 |
+|---|---|
+| 零启动 | 按 Day 1 → Day 25 顺序推进，先讲 Day 1 · 知识点 3「Prompt Engineering 基础」，讲完配小测验证 |
+| 已自学某几天 | 你把学到第几天告诉我，我从那一天对齐，**不会提前讲后续天数** |
+
+补充一句：如果你只是想确认「Day 1 是否包含 Prompt Engineering」这类进度问题，直接问，我按笔记答。
+
+📖 来源：无（笔记未覆盖）
+  retrieval_empty: False
+
+======================================================================
+P2 /api/ai-learning/progress（新用户应为全新进度）
+======================================================================
+HTTP 200
+{
+  "current_day": 0,
+  "max_unlocked_day": 0,
+  "total_days": 25,
+  "last_study_date": "",
+  "days_since_last": null,
+  "learned_count": 0,
+  "weak_points": [],
+  "progress_notes": [],
+  "review_due": 0,
+  "review_total": 3,
+  "days": [
+    {
+      "day": 1,
+      "stage": "基础概念",
+      "topic": "LLM 基础 + Agent 核心概念 + Prompt Engineering",
+      "difficulty": "★☆☆",
+      "status": "unlocked",
+      "study_date": "",
+      "quiz_score": null,
+      "quiz_total": null,
+      "learned_count": 0
+    },
+    {
+      "day": 2,
+      "stage": "",
+      "topic": "",
+      "difficulty": "",
+      "stat
+  days 前 6 条状态: [(1, 'unlocked'), (2, 'locked'), (3, 'locked'), (4, 'locked'), (5, 'locked'), (6, 'locked')]
+  max_unlocked_day = 0 （新用户期望 0 或 1）
+  learned_count = 0 （新用户期望 0）
+
+======================================================================
+P2 /api/ai-learning/outline
+======================================================================
+HTTP 200
+  total_days: 25
+  max_unlocked_day: 0
+
+======================================================================
+P2 /api/ai-learning/review/due（验证新用户复习已播种）
+======================================================================
+HTTP 200
+  as_of: 2026-09-11
+  count: 0
+  max_overdue_days: 0
+  复习项数量 = 0（新用户已播种则 > 0，方案 L12）
+
+======================================================================
+P2 /api/ai-learning/quiz（缺省天，新用户应为 Day 1）
+======================================================================
+HTTP 200
+  day: 1
+  answer_exposed: False
+  note: 笔记原文不含标准答案，提交后由 LLM 对照对应 Day 的知识点判分。
+  题目数: 3
+    题1 options=4 一个 Java 方法接收用户输入并调用 LLM。你发现同样的输入，每次调用返回的结果都不同。以下哪个
+    题2 options=4 你的 Agent 需要从用户邮件中抽取订单信息（客户名、订单号、金额、日期）。以下哪种 Prompt
+    题3 options=0 以下 Java 代码是 Agent 核心循环的简化版。其中有一个**关键的工程缺陷**，在生产环境中
+
+======================================================================
+P2 /api/ai-learning/quiz/submit?day=1（全选 A）
+======================================================================
+HTTP 200
+  day: 1
+  score: 0.0
+  total: 3
+  judged: 3
+  next_action: **答对 1 题或更少**：需要复习，明天会从不同角度重新讲解今天的内容，并安排针对性练习
+  persisted: 3
+    题1: 错误 / 概念混淆
+    题2: 错误 / 遗漏要点
+    题3: 错误 / 知识点不熟
+  persisted=3（错题落库条数）
+
+======================================================================
+P2 错题本校验（应只含本人错题）
+======================================================================
+HTTP 200
+  total = 3
+    [4] 一个 Java 方法接收用户输入并调用 LLM。你发现同样的输入，每次调用返回的... 知识点=题目 1
+    [5] 你的 Agent 需要从用户邮件中抽取订单信息（客户名、订单号、金额、日期）。以... 知识点=题目 2
+    [6] 以下 Java 代码是 Agent 核心循环的简化版。其中有一个**关键的工程缺... 知识点=题目 3
+
+======================================================================
+P2 私有资料：新增 → 列表 → 检索可见
+======================================================================
+  新增 HTTP 201 38
+  列表 HTTP 200 count = 1
+  检索命中来源: [(32, '知识点 3：向量数据库选型与 Java 工程集成'), (30, '知识点 1：Embedding — 文本的"语义'), (38, '私有验证资料卡'), (3, '知识点 2：什么是 AI Agent')]
+
+[CLEANUP] 已清理测试账号 apiverify01 及其数据

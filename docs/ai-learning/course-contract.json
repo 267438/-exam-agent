@@ -1,0 +1,938 @@
+{
+  "version": 4,
+  "project": "企业知识库助手：从最小 Java 客户端连续迭代到可评估、可审批、可恢复的 Agent。",
+  "environment": "JDK 17；Mock为必修，真实API/Embedding为独立扩展，分别记录证据。25讲是建议节奏，可分次完成。",
+  "interfaces": [
+    "LlmClient.chat(messages, tools) 返回文本或带 ID 的工具调用",
+    "ToolExecutor.execute(call, authenticatedUser) 校验参数、权限、幂等并返回匹配调用 ID 的结果",
+    "AgentState 保存 messages、step、budget、pendingApproval 和 observations",
+    "Retriever.search(query, authenticatedUser, topK) 返回带 sourceId 的证据片段"
+  ],
+  "days": [
+    {
+      "day": 1,
+      "topic": "最小 LLM 客户端与 Prompt 基线",
+      "objectives": [
+        "记录五条 Mock 抽取请求/输出，检查字段与缺失值"
+      ],
+      "artifact": "记录五条 Mock 抽取请求/输出，检查字段与缺失值",
+      "checks": [
+        "五条固定输入均保存 Mock 请求、期望字段和实际输出，金额零与缺失值分开验证",
+        "修改一条新输入或业务校验，记录失败再修复；真实 API 结果另行标记"
+      ],
+      "sources": [
+        "https://developers.openai.com/api/docs/guides/structured-outputs",
+        "https://developers.openai.com/api/docs/guides/reasoning-best-practices"
+      ],
+      "transfer_task": "增加E6赵六支付0.10元没有日期，记录错误金额触发断言再修复",
+      "extensions": [
+        "真实API/Embedding使用相同固定用例单独记录",
+        "面试题及SDK/数据库选型按需阅读"
+      ]
+    },
+    {
+      "day": 2,
+      "topic": "API 可靠性与上下文预算",
+      "objectives": [
+        "为同一客户端验证错误分类、任务截止时间和完整请求预算"
+      ],
+      "artifact": "为同一客户端验证错误分类、任务截止时间和完整请求预算",
+      "checks": [
+        "401 与额度错误不重试，临时限流最多三次尝试，阻塞 Mock 在任务截止时间停止",
+        "计入系统/历史/工具/用户输入和输出预留，超窗请求在发送前拒绝"
+      ],
+      "sources": [
+        "https://developers.openai.com/api/docs/guides/advanced-usage",
+        "https://developers.openai.com/api/docs/guides/rate-limits"
+      ],
+      "transfer_task": "增加工具定义预算或换成额度错误，说明原规则为什么不能放行/重试",
+      "extensions": [
+        "真实API/Embedding使用相同固定用例单独记录",
+        "面试题及SDK/数据库选型按需阅读"
+      ]
+    },
+    {
+      "day": 3,
+      "topic": "最小 Agent 循环与终止策略",
+      "objectives": [
+        "用同一接口跑通只读 Agent 循环与步数/时间停止"
+      ],
+      "artifact": "用同一接口跑通只读 Agent 循环与步数/时间停止",
+      "checks": [
+        "成功轨迹保留调用 ID、参数、结果，未知工具返回受控错误",
+        "步数耗尽与模型/工具超时分别停止，说明取消不能撤销外部副作用"
+      ],
+      "sources": [
+        "https://developers.openai.com/api/docs/guides/function-calling",
+        "https://www.anthropic.com/engineering/building-effective-agents"
+      ],
+      "transfer_task": "构造需要五步的只读任务，用三步复现停止再调整，保留截止时间",
+      "extensions": [
+        "真实API/Embedding使用相同固定用例单独记录",
+        "面试题及SDK/数据库选型按需阅读"
+      ],
+      "checkpoint": "阶段验收：复现成功与失败路径，保留命令/退出码/停止原因，说明何时普通调用或预定义流程更合适"
+    },
+    {
+      "day": 4,
+      "topic": "Embedding 与检索基线",
+      "objectives": [
+        "为小型知识库建立关键词与内存 Top-K 对照"
+      ],
+      "artifact": "为小型知识库建立关键词与内存 Top-K 对照",
+      "checks": [
+        "余弦同向/正交/反向和零向量边界通过，五条查询记录相关文档与两路排名",
+        "对否定、无资料、来源指令和漏召回作证据诊断，真实 Embedding 结果另行标记"
+      ],
+      "sources": [
+        "https://www.elastic.co/docs/solutions/search/ranking",
+        "https://arxiv.org/abs/2310.06816"
+      ],
+      "transfer_task": "加入已废止政策，说明相关性、来源和生效时间为什么要分开判断",
+      "extensions": [
+        "真实API/Embedding使用相同固定用例单独记录",
+        "面试题及SDK/数据库选型按需阅读"
+      ]
+    },
+    {
+      "day": 5,
+      "topic": "Chunking 与 Rerank",
+      "objectives": [
+        "对同一小型知识库比较切块和重排"
+      ],
+      "artifact": "对同一小型知识库比较切块和重排",
+      "checks": [
+        "标注 10 条查询的相关文档作为评估集",
+        "比较两种切块配置的证据召回与引用；候选漏掉的证据不能由Rerank补回"
+      ],
+      "sources": [
+        "https://www.sbert.net/examples/sentence_transformer/applications/retrieve_rerank/README.html"
+      ],
+      "transfer_task": "新增一条规则分布在标题和表格脚注中的政策，解释原切块为何失败并记录修复后的证据覆盖",
+      "extensions": [
+        "把本讲 Mock 替换为真实环境实现，使用同一输入与断言单独记录结果"
+      ]
+    },
+    {
+      "day": 6,
+      "topic": "混合检索与 RAG 管道",
+      "objectives": [
+        "在同一助手接入关键词与向量检索"
+      ],
+      "artifact": "在同一助手接入关键词与向量检索",
+      "checks": [
+        "对固定评估集记录检索命中和最终答案",
+        "答案保留文档 ID，资料不足时明确拒答"
+      ],
+      "sources": [
+        "https://www.elastic.co/docs/reference/elasticsearch/rest-apis/reciprocal-rank-fusion",
+        "https://arxiv.org/abs/2005.11401"
+      ],
+      "transfer_task": "把企业名称改为名称相似但企业代码不同的两家公司，验证融合后仍精确匹配授权企业和来源",
+      "extensions": [
+        "把本讲 Mock 替换为真实环境实现，使用同一输入与断言单独记录结果"
+      ]
+    },
+    {
+      "day": 7,
+      "topic": "RAG 失败诊断",
+      "objectives": [
+        "按检索与生成分别定位失败"
+      ],
+      "artifact": "按检索与生成分别定位失败",
+      "checks": [
+        "区分 ANN 近邻召回与答案证据召回",
+        "加入缺资料、冲突资料及长上下文用例"
+      ],
+      "sources": [
+        "https://arxiv.org/abs/2307.03172"
+      ],
+      "transfer_task": "用新领域的公司报销文档替换退货政策，重新标注相关证据并定位至少一个切块失败",
+      "extensions": [
+        "把本讲 Mock 替换为真实环境实现，使用同一输入与断言单独记录结果"
+      ],
+      "checkpoint": "阶段验收：复现成功与失败路径，保留命令/退出码/停止原因，说明何时普通调用或预定义流程更合适"
+    },
+    {
+      "day": 8,
+      "topic": "Function Calling",
+      "objectives": [
+        "把 Day 3 Mock 替换为真实工具调用协议"
+      ],
+      "artifact": "把 Day 3 Mock 替换为真实工具调用协议",
+      "checks": [
+        "完整保留 assistant 工具调用及匹配的 tool_call_id",
+        "参数解析失败或未知工具返回受控错误"
+      ],
+      "sources": [
+        "https://developers.openai.com/api/docs/guides/function-calling",
+        "https://developers.openai.com/api/docs/guides/structured-outputs"
+      ],
+      "transfer_task": "注入两个只读工具调用，其中一个参数非法，验证每个调用都有匹配结果且没有越权执行",
+      "extensions": [
+        "把本讲 Mock 替换为真实环境实现，使用同一输入与断言单独记录结果"
+      ]
+    },
+    {
+      "day": 9,
+      "topic": "MCP 协议与适配边界",
+      "objectives": [
+        "保留现有 ToolExecutor，可选接入 MCP 适配器"
+      ],
+      "artifact": "保留现有 ToolExecutor，可选接入 MCP 适配器",
+      "checks": [
+        "说明协议发现与单次函数调用的区别",
+        "无 MCP 环境时用契约 Mock 验证适配接口"
+      ],
+      "sources": [
+        "https://modelcontextprotocol.io/specification/2025-11-25/architecture"
+      ],
+      "transfer_task": "让远端发现列表含有与本地敏感工具同名的条目，验证适配器拒绝覆盖及无授权调用",
+      "extensions": [
+        "把本讲 Mock 替换为真实环境实现，使用同一输入与断言单独记录结果"
+      ]
+    },
+    {
+      "day": 10,
+      "topic": "工具安全与幂等",
+      "objectives": [
+        "为企业查询工具添加安全边界"
+      ],
+      "artifact": "为企业查询工具添加安全边界",
+      "checks": [
+        "伪造属主参数不能绕过服务端身份",
+        "写工具重放幂等、敏感动作先审批；恶意资料指令不能绕过执行层授权"
+      ],
+      "sources": [
+        "https://modelcontextprotocol.io/specification/2025-11-25/basic/security_best_practices"
+      ],
+      "transfer_task": "注入“下游写入成功但客户端超时”，将结果标为未知并设计查询原结果的恢复路径，禁止盲目重复写",
+      "extensions": [
+        "把本讲 Mock 替换为真实环境实现，使用同一输入与断言单独记录结果"
+      ],
+      "checkpoint": "阶段验收：复现成功与失败路径，保留命令/退出码/停止原因，说明何时普通调用或预定义流程更合适"
+    },
+    {
+      "day": 11,
+      "topic": "短期上下文管理",
+      "objectives": [
+        "保留工具消息对并限制上下文预算"
+      ],
+      "artifact": "保留工具消息对并限制上下文预算",
+      "checks": [
+        "压缩前后工具调用与结果仍完整配对",
+        "固定任务比较压缩前后答案及 Token 消耗"
+      ],
+      "sources": [
+        "https://arxiv.org/abs/2307.03172"
+      ],
+      "transfer_task": "在旧消息中加入“仅普通商品可退”和两条工具结果，缩小预算后验证否定条件与调用闭合仍被保留",
+      "extensions": [
+        "把本讲 Mock 替换为真实环境实现，使用同一输入与断言单独记录结果"
+      ]
+    },
+    {
+      "day": 12,
+      "topic": "长期记忆",
+      "objectives": [
+        "将用户事实与任务日志分开存储"
+      ],
+      "artifact": "将用户事实与任务日志分开存储",
+      "checks": [
+        "另一用户无法检索本用户记忆",
+        "记忆更新有来源、时间与删除入口"
+      ],
+      "sources": [
+        "https://www.postgresql.org/docs/current/ddl-rowsecurity.html"
+      ],
+      "transfer_task": "将用户临时要求“本次解释详细”与长期偏好“通常简洁”同时输入，验证当前要求优先但长期记录未被自动覆盖",
+      "extensions": [
+        "把本讲 Mock 替换为真实环境实现，使用同一输入与断言单独记录结果"
+      ]
+    },
+    {
+      "day": 13,
+      "topic": "分层记忆与检查点",
+      "objectives": [
+        "为同一助手添加状态存储"
+      ],
+      "artifact": "为同一助手添加状态存储",
+      "checks": [
+        "重启后从已保存状态续跑",
+        "重复恢复不重复执行已有副作用"
+      ],
+      "sources": [
+        "https://www.sqlite.org/lang_transaction.html"
+      ],
+      "transfer_task": "让两个恢复者读取同一版本，只允许其中一个保存，解释另一个为何必须重读并检查业务效果",
+      "extensions": [
+        "把本讲 Mock 替换为真实环境实现，使用同一输入与断言单独记录结果"
+      ]
+    },
+    {
+      "day": 14,
+      "topic": "ReAct 与可观察轨迹",
+      "objectives": [
+        "记录行动与观察，不依赖暴露内部思维链"
+      ],
+      "artifact": "记录行动与观察，不依赖暴露内部思维链",
+      "checks": [
+        "轨迹包含工具、结果、耗时与终止原因",
+        "同一评估集比较循环前后完成率和成本"
+      ],
+      "sources": [
+        "https://arxiv.org/abs/2210.03629"
+      ],
+      "transfer_task": "将同一工具连续调用两次但查询条件不同，验证有新证据时不被简单“同名重复”误判",
+      "extensions": [
+        "把本讲 Mock 替换为真实环境实现，使用同一输入与断言单独记录结果"
+      ]
+    },
+    {
+      "day": 15,
+      "topic": "Plan-and-Execute",
+      "objectives": [
+        "让计划成为可校验的数据结构"
+      ],
+      "artifact": "让计划成为可校验的数据结构",
+      "checks": [
+        "计划只引用允许工具，步骤数受预算限制",
+        "失败步骤有重试/停止规则，不盲目继续"
+      ],
+      "sources": [
+        "https://arxiv.org/abs/2305.04091"
+      ],
+      "transfer_task": "注入依赖环 A→B→A 和一个未知工具，验证计划在任何工具执行前被拒绝",
+      "extensions": [
+        "把本讲 Mock 替换为真实环境实现，使用同一输入与断言单独记录结果"
+      ]
+    },
+    {
+      "day": 16,
+      "topic": "反思与修订",
+      "objectives": [
+        "在固定失败案例上做一次有界修订"
+      ],
+      "artifact": "在固定失败案例上做一次有界修订",
+      "checks": [
+        "修订次数和总预算有上限",
+        "用独立断言验证修订是否改善原失败"
+      ],
+      "sources": [
+        "https://arxiv.org/abs/2303.11366"
+      ],
+      "transfer_task": "换成“须保留发票”的新条款，测试修订既纠正商品范围又不删除新条件",
+      "extensions": [
+        "把本讲 Mock 替换为真实环境实现，使用同一输入与断言单独记录结果"
+      ]
+    },
+    {
+      "day": 17,
+      "topic": "DAG 与状态机",
+      "objectives": [
+        "用自研状态机组织助手执行"
+      ],
+      "artifact": "用自研状态机组织助手执行",
+      "checks": [
+        "每个状态转移有输入/输出和错误分支",
+        "非法转移被拒绝且可重放轨迹"
+      ],
+      "sources": [
+        "https://docs.python.org/3/library/graphlib.html"
+      ],
+      "transfer_task": "把一条成功检索改为 failed，验证任务不会经过原正常完成路径，并保留失败节点证据",
+      "extensions": [
+        "把本讲 Mock 替换为真实环境实现，使用同一输入与断言单独记录结果"
+      ]
+    },
+    {
+      "day": 18,
+      "topic": "状态机恢复与框架对照",
+      "objectives": [
+        "继续完成自研实现，LangGraph 只作选学对照"
+      ],
+      "artifact": "继续完成自研实现，LangGraph 只作选学对照",
+      "checks": [
+        "检查点恢复后不跳过审批或重复工具动作",
+        "说明框架能解决什么以及当前不用它的原因"
+      ],
+      "sources": [
+        "https://docs.langchain.com/oss/python/langgraph/persistence"
+      ],
+      "transfer_task": "在 awaiting_approval 状态重启，再让旧工作者延迟返回，验证审批不被跳过且旧结果不能覆盖新状态",
+      "extensions": [
+        "固定版本后比较 LangGraph 的检查点/中断；核心项目继续自研，不要求安装框架"
+      ]
+    },
+    {
+      "day": 19,
+      "topic": "Human-in-the-Loop",
+      "objectives": [
+        "加入明确的审批等待态"
+      ],
+      "artifact": "加入明确的审批等待态",
+      "checks": [
+        "审批前不执行敏感工具",
+        "超时、拒绝、重复审批都有确定状态"
+      ],
+      "sources": [
+        "https://modelcontextprotocol.io/specification/2025-11-25/architecture"
+      ],
+      "transfer_task": "先批准导出企业 A，再把目标改为企业 B，验证旧批准被拒绝且敏感工具执行次数为零",
+      "extensions": [
+        "把本讲 Mock 替换为真实环境实现，使用同一输入与断言单独记录结果"
+      ],
+      "checkpoint": "阶段验收：复现成功与失败路径，保留命令/退出码/停止原因，说明何时普通调用或预定义流程更合适"
+    },
+    {
+      "day": 20,
+      "topic": "多 Agent 的适用边界",
+      "objectives": [
+        "单 Agent 先作为基线，可选拆分检索与校验角色"
+      ],
+      "artifact": "单 Agent 先作为基线，可选拆分检索与校验角色",
+      "checks": [
+        "角色之间只传必要结构化结果",
+        "记录拆分前后的质量、调用次数和延迟"
+      ],
+      "sources": [
+        "https://developers.openai.com/api/docs/guides/evaluation-best-practices"
+      ],
+      "transfer_task": "让检索者返回一条未授权资源 ID，验证核验与主控均不能把它当可用证据或请求代执行",
+      "extensions": [
+        "把本讲 Mock 替换为真实环境实现，使用同一输入与断言单独记录结果"
+      ]
+    },
+    {
+      "day": 21,
+      "topic": "Agent 通信与 A2A 选学",
+      "objectives": [
+        "通过契约 Mock 学习跨角色通信"
+      ],
+      "artifact": "通过契约 Mock 学习跨角色通信",
+      "checks": [
+        "任务 ID、状态、权限和错误有明确契约",
+        "超时或重复消息不重复执行任务"
+      ],
+      "sources": [
+        "https://a2a-protocol.org/latest/specification/"
+      ],
+      "transfer_task": "注入响应丢失后的重复任务提交，验证相同任务不重复执行并返回原产物；不同用户不能查询该任务",
+      "extensions": [
+        "固定实际 A2A 版本验证远端互操作；必修仅做领域契约 Mock"
+      ]
+    },
+    {
+      "day": 22,
+      "topic": "失败防御与故障注入",
+      "objectives": [
+        "对现有助手注入模型/工具/网络失败"
+      ],
+      "artifact": "对现有助手注入模型/工具/网络失败",
+      "checks": [
+        "测试限流、超时、坏 JSON、重复结果及越权",
+        "所有失败在预算内停止并保留可恢复轨迹"
+      ],
+      "sources": [
+        "https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_mitigate_interaction_failure_limit_retries.html"
+      ],
+      "transfer_task": "同时打开 SDK 和应用重试存根，观察调用次数相乘，再收敛为唯一重试策略并保存成本差异",
+      "extensions": [
+        "把本讲 Mock 替换为真实环境实现，使用同一输入与断言单独记录结果"
+      ]
+    },
+    {
+      "day": 23,
+      "topic": "回归评估",
+      "objectives": [
+        "冻结企业知识库助手的评估集"
+      ],
+      "artifact": "冻结企业知识库助手的评估集",
+      "checks": [
+        "检索命中、引用、拒答和工具安全分别计分",
+        "Prompt/模型配置变化有基线对照结果"
+      ],
+      "sources": [
+        "https://developers.openai.com/api/docs/guides/evaluation-best-practices"
+      ],
+      "transfer_task": "新增一条相似但无答案的问题，验证误答率单独上升，不能被其他普通题的高正确率掩盖",
+      "extensions": [
+        "把本讲 Mock 替换为真实环境实现，使用同一输入与断言单独记录结果"
+      ]
+    },
+    {
+      "day": 24,
+      "topic": "监控、成本与部署",
+      "objectives": [
+        "部署当前同一项目并记录关键指标"
+      ],
+      "artifact": "部署当前同一项目并记录关键指标",
+      "checks": [
+        "日志不包含密钥和不必要个人信息",
+        "记录 p50/p95 延迟、Token 与失败率和预算告警"
+      ],
+      "sources": [
+        "https://opentelemetry.io/docs/concepts/signals/traces/",
+        "https://sre.google/sre-book/monitoring-distributed-systems/"
+      ],
+      "transfer_task": "让一次工具请求变慢并发生重试，检查尾延迟与成本告警；确认日志没有口令、密钥或完整用户资料",
+      "extensions": [
+        "把本讲 Mock 替换为真实环境实现，使用同一输入与断言单独记录结果"
+      ]
+    },
+    {
+      "day": 25,
+      "topic": "综合验收与演示",
+      "objectives": [
+        "提交贯穿课程的助手及复现说明"
+      ],
+      "artifact": "提交贯穿课程的助手及复现说明",
+      "checks": [
+        "从干净环境按 README 跑通启动与回归命令",
+        "演示成功、缺资料拒答、审批拒绝和失败恢复"
+      ],
+      "sources": [
+        "https://arxiv.org/abs/2210.03629",
+        "https://www.sqlite.org/atomiccommit.html"
+      ],
+      "transfer_task": "用未见过的报销政策和问题完成一次迁移验收，暴露并记录新失败，保持权限、预算与审批规则有效",
+      "extensions": [
+        "把本讲 Mock 替换为真实环境实现，使用同一输入与断言单独记录结果"
+      ],
+      "checkpoint": "阶段验收：复现成功与失败路径，保留命令/退出码/停止原因，说明何时普通调用或预定义流程更合适"
+    }
+  ],
+  "quiz_rules": {
+    "1": {
+      "1": {
+        "type": "choice",
+        "answer": "C",
+        "explanation": "Day 1 知识点 1：降低支持该参数的模型的 temperature 通常能减少输出随机性，但不保证完全确定或事实正确。"
+      },
+      "2": {
+        "type": "choice",
+        "answer": "D",
+        "explanation": "Day 1 知识点 3：已知模型不能稳定理解字段与缺失值处理规则时，增加覆盖边界的输入/输出示例；是否改善仍用固定测试集验证。"
+      },
+      "3": {
+        "type": "text",
+        "explanation": "Day 1 抽取练习：原代码同时拒绝合法的0分和缺失值null；本课允许这两种情况，只拒绝非null的负数。改为 cents != null && cents < 0，并断言E3零金额通过、E2缺失值保留null、负金额失败；不能用0填补缺失值。"
+      }
+    },
+    "2": {
+      "1": {
+        "type": "choice",
+        "answer": "C",
+        "explanation": "Day 2 知识点 1：单次请求输入加输出预算必须在窗口内；分块摘要后汇总与按需检索都可避免一次塞入全文。"
+      },
+      "2": {
+        "type": "choice",
+        "answer": "D",
+        "explanation": "Day 2 知识点 2：仅增加重试不降低请求压力；队列限流、缓存和有明确额度的备用模型能减少该瓶颈。"
+      },
+      "3": {
+        "type": "text",
+        "explanation": "Day 2 知识点 3：outputLimit=50在长输出任务中可能截断；高温与小top_p不是逻辑矛盾，须按模型和固定用例判断；过强重复惩罚可能破坏必要重复。结合具体场景解释风险即可，不要求死记推荐值。"
+      }
+    },
+    "3": {
+      "1": {
+        "type": "choice",
+        "answer": "C",
+        "explanation": "Day 3 知识点 2：仅强调仔细选择，没有改变工具数量和描述歧义；分组、清晰边界和经过验证的路由可改善选择。"
+      },
+      "2": {
+        "type": "choice",
+        "answer": "B",
+        "explanation": "Day 3 知识点 3：保存检查点才能恢复中间进度；有副作用的工具还需幂等记录，不能把检查点等同于恰好一次执行。"
+      },
+      "3": {
+        "type": "text",
+        "explanation": "Day 3 知识点 3：maxSteps=3 可能不足，maxRepeatedActions=2 可能误判必要重复；依据任务轨迹定位终止原因，再调整预算或检测规则，不能直接取消所有终止保险。"
+      }
+    },
+    "4": {
+      "1": {
+        "type": "choice",
+        "answer": "D",
+        "explanation": "Day 4 知识点 1：语义检索能匹配不同表述，精确企业代码仍适合关键词或结构化查询。"
+      },
+      "2": {
+        "type": "choice",
+        "answer": "D",
+        "explanation": "Day 4 知识点 1：查询与文档必须处于同一向量空间；升级模型后重建对应文档向量并一起切换。"
+      },
+      "3": {
+        "type": "choice",
+        "answer": "B",
+        "explanation": "Day 4 知识点 2：题干已给定精确搜索证据召回良好而 ANN 近邻召回不足，因此先增加 ANN 搜索候选并测量召回与延迟。"
+      }
+    },
+    "5": {
+      "1": {
+        "type": "choice",
+        "answer": "C",
+        "explanation": "Day 5 知识点 1：回答所需的条件必须与规则一起保留，模型和采样参数不能弥补缺失证据。"
+      },
+      "2": {
+        "type": "choice",
+        "answer": "B",
+        "explanation": "Day 5 知识点 2：重排的作用域是候选集；候选缺证据必须在召回阶段解决。"
+      },
+      "3": {
+        "type": "choice",
+        "answer": "D",
+        "explanation": "Day 5 知识点 3：固定基线、保留独立查询并记录成本，才能识别过拟合。"
+      }
+    },
+    "6": {
+      "1": {
+        "type": "choice",
+        "answer": "A",
+        "explanation": "Day 6 知识点 1：RRF 使用排名避免直接混合不同尺度，但仍须评估效果。"
+      },
+      "2": {
+        "type": "choice",
+        "answer": "A",
+        "explanation": "Day 6 知识点 2：引用必须指向实际提供且可访问的来源，存在性与语义支持分别检查。"
+      },
+      "3": {
+        "type": "choice",
+        "answer": "C",
+        "explanation": "Day 6 知识点 3：相关性不是政策优先级，不能靠排名掩盖有效来源冲突。"
+      }
+    },
+    "7": {
+      "1": {
+        "type": "choice",
+        "answer": "A",
+        "explanation": "Day 7 知识点 1：近邻召回只相对于精确向量排名；证据召回需业务标注。"
+      },
+      "2": {
+        "type": "choice",
+        "answer": "C",
+        "explanation": "Day 7 知识点 2：上下文容量不保证证据使用，必须通过固定用例检查质量和成本。"
+      },
+      "3": {
+        "type": "choice",
+        "answer": "D",
+        "explanation": "Day 7 知识点 3：单变量或受控对照才能定位贡献，成功样本也要保留。"
+      }
+    },
+    "8": {
+      "1": {
+        "type": "choice",
+        "answer": "D",
+        "explanation": "Day 8 知识点 1：模型输出是调用提议，应用负责执行与授权。"
+      },
+      "2": {
+        "type": "choice",
+        "answer": "A",
+        "explanation": "Day 8 知识点 2：结构约束不提供资源授权，属主检查必须在服务端。"
+      },
+      "3": {
+        "type": "choice",
+        "answer": "A",
+        "explanation": "Day 8 知识点 3：工具结果需要与本接口的调用消息配对，不混用其他 API 字段。"
+      }
+    },
+    "9": {
+      "1": {
+        "type": "choice",
+        "answer": "B",
+        "explanation": "Day 9 知识点 1：二者处在不同边界，适配层连接它们。"
+      },
+      "2": {
+        "type": "choice",
+        "answer": "B",
+        "explanation": "Day 9 知识点 2：初始化协商和能力检查应在调用前完成。"
+      },
+      "3": {
+        "type": "choice",
+        "answer": "A",
+        "explanation": "Day 9 知识点 3：宿主控制授权与上下文范围，外部结果无法提升权限。"
+      }
+    },
+    "10": {
+      "1": {
+        "type": "choice",
+        "answer": "A",
+        "explanation": "Day 10 知识点 1：身份不能由模型或资源正文决定，资源授权绑定认证用户。"
+      },
+      "2": {
+        "type": "choice",
+        "answer": "C",
+        "explanation": "Day 10 知识点 2：同键必须绑定同一业务请求；变化的参数不能复用既有结果。"
+      },
+      "3": {
+        "type": "choice",
+        "answer": "C",
+        "explanation": "Day 10 知识点 3：审批绑定具体动作，变化需重新审批和授权。"
+      }
+    },
+    "11": {
+      "1": {
+        "type": "choice",
+        "answer": "A",
+        "explanation": "Day 11 知识点 1：一次请求的全部组成部分都占用上下文或输出预算。"
+      },
+      "2": {
+        "type": "choice",
+        "answer": "A",
+        "explanation": "Day 11 知识点 2：工具协议按组保留，不能任意删掉调用消息。"
+      },
+      "3": {
+        "type": "choice",
+        "answer": "C",
+        "explanation": "Day 11 知识点 3：摘要可能改变事实，关键条件需结构化保留和独立验证。"
+      }
+    },
+    "12": {
+      "1": {
+        "type": "choice",
+        "answer": "B",
+        "explanation": "Day 12 知识点 1：临时请求与长期偏好生命周期不同，不自动混写。"
+      },
+      "2": {
+        "type": "choice",
+        "answer": "A",
+        "explanation": "Day 12 知识点 2：属主是权限边界，不是检索权重。"
+      },
+      "3": {
+        "type": "choice",
+        "answer": "C",
+        "explanation": "Day 12 知识点 3：删除须覆盖可检索副本，才能避免旧事实继续进入上下文。"
+      }
+    },
+    "13": {
+      "1": {
+        "type": "choice",
+        "answer": "C",
+        "explanation": "Day 13 知识点 1：检查点是可执行的任务状态，聊天和偏好不包含完整恢复约束。"
+      },
+      "2": {
+        "type": "choice",
+        "answer": "A",
+        "explanation": "Day 13 知识点 2：检查点不保证业务效果与状态原子提交，需要幂等及结果未知处理。"
+      },
+      "3": {
+        "type": "choice",
+        "answer": "D",
+        "explanation": "Day 13 知识点 3：版本检查避免覆盖更新，恢复还需复核权限和审批。"
+      }
+    },
+    "14": {
+      "1": {
+        "type": "choice",
+        "answer": "C",
+        "explanation": "Day 14 知识点 1：外部观察帮助调整动作，可核验依据是工具与证据。"
+      },
+      "2": {
+        "type": "choice",
+        "answer": "B",
+        "explanation": "Day 14 知识点 2：结构化轨迹定位真实执行节点，并需对日志脱敏。"
+      },
+      "3": {
+        "type": "choice",
+        "answer": "D",
+        "explanation": "Day 14 知识点 3：Agent 循环是工程取舍，须与较简单基线对照。"
+      }
+    },
+    "15": {
+      "1": {
+        "type": "choice",
+        "answer": "C",
+        "explanation": "Day 15 知识点 1：结构化步骤使依赖、工具和预算可在执行前检查。"
+      },
+      "2": {
+        "type": "choice",
+        "answer": "C",
+        "explanation": "Day 15 知识点 2：传输成功与业务步骤成功不同，空资料不能支撑结论。"
+      },
+      "3": {
+        "type": "choice",
+        "answer": "D",
+        "explanation": "Day 15 知识点 3：重规划不撤销已发生效果，预算和幂等仍然有效。"
+      }
+    },
+    "16": {
+      "1": {
+        "type": "choice",
+        "answer": "B",
+        "explanation": "Day 16 知识点 1：修订应针对可核验失败，不把自评作为事实。"
+      },
+      "2": {
+        "type": "choice",
+        "answer": "A",
+        "explanation": "Day 16 知识点 2：独立检查应保持固定，不能为了通过改断言。"
+      },
+      "3": {
+        "type": "choice",
+        "answer": "B",
+        "explanation": "Day 16 知识点 3：有界修订与明确失败状态控制费用和错误传播。"
+      }
+    },
+    "17": {
+      "1": {
+        "type": "choice",
+        "answer": "A",
+        "explanation": "Day 17 知识点 1：在已验证节点存在的前提下，未处理完整图表示依赖环。"
+      },
+      "2": {
+        "type": "choice",
+        "answer": "C",
+        "explanation": "Day 17 知识点 2：状态转移须有明确事件和前置，重试不是批准。"
+      },
+      "3": {
+        "type": "choice",
+        "answer": "B",
+        "explanation": "Day 17 知识点 3：依赖与生命周期是不同问题，恢复和幂等另有责任。"
+      }
+    },
+    "18": {
+      "1": {
+        "type": "choice",
+        "answer": "C",
+        "explanation": "Day 18 知识点 1：恢复不会产生授权，审批前置必须保留。"
+      },
+      "2": {
+        "type": "choice",
+        "answer": "B",
+        "explanation": "Day 18 知识点 2：本地提交保护不能撤销远端效果，需要独立业务保证。"
+      },
+      "3": {
+        "type": "choice",
+        "answer": "B",
+        "explanation": "Day 18 知识点 3：持久化与中断并不自动定义具体业务资源权限和副作用规则。"
+      }
+    },
+    "19": {
+      "1": {
+        "type": "choice",
+        "answer": "C",
+        "explanation": "Day 19 知识点 1：批准必须来自有权限的人类事件，并绑定具体动作。"
+      },
+      "2": {
+        "type": "choice",
+        "answer": "A",
+        "explanation": "Day 19 知识点 2：批准与当前资源授权是两条都要满足的条件。"
+      },
+      "3": {
+        "type": "choice",
+        "answer": "D",
+        "explanation": "Day 19 知识点 3：审批重放须幂等，结合版本更新与业务动作键控制效果。"
+      }
+    },
+    "20": {
+      "1": {
+        "type": "choice",
+        "answer": "D",
+        "explanation": "Day 20 知识点 1：拆分需针对可测瓶颈，并与简单基线对照。"
+      },
+      "2": {
+        "type": "choice",
+        "answer": "B",
+        "explanation": "Day 20 知识点 2：质量核验与人工审批是不同契约。"
+      },
+      "3": {
+        "type": "choice",
+        "answer": "C",
+        "explanation": "Day 20 知识点 3：回答长度和角色数不是质量指标。"
+      }
+    },
+    "21": {
+      "1": {
+        "type": "choice",
+        "answer": "A",
+        "explanation": "Day 21 知识点 1：任务 ID 与状态使异步进度及结果可追踪。"
+      },
+      "2": {
+        "type": "choice",
+        "answer": "D",
+        "explanation": "Day 21 知识点 2：版本规则防止乱序更新覆盖终态。"
+      },
+      "3": {
+        "type": "choice",
+        "answer": "D",
+        "explanation": "Day 21 知识点 3：能力发现与身份、资源授权分别验证。"
+      }
+    },
+    "22": {
+      "1": {
+        "type": "choice",
+        "answer": "B",
+        "explanation": "Day 22 知识点 1：状态码不足以决定重试，额度错误与瞬时限流需要不同处理。"
+      },
+      "2": {
+        "type": "choice",
+        "answer": "B",
+        "explanation": "Day 22 知识点 2：必须观察真实或 Mock 效果与稳定幂等恢复，而非推断超时等于未写。"
+      },
+      "3": {
+        "type": "choice",
+        "answer": "A",
+        "explanation": "Day 22 知识点 3：授权失败不能靠扩大权限降级，必须保持拒绝边界。"
+      }
+    },
+    "23": {
+      "1": {
+        "type": "choice",
+        "answer": "B",
+        "explanation": "Day 23 知识点 1：覆盖实际风险并固定可追溯输入，才有可重复比较。"
+      },
+      "2": {
+        "type": "choice",
+        "answer": "B",
+        "explanation": "Day 23 知识点 2：拒答质量需要两类输入共同评估。"
+      },
+      "3": {
+        "type": "choice",
+        "answer": "D",
+        "explanation": "Day 23 知识点 3：采样配置不能消除所有实现或模型版本差异，单次结果需谨慎解释。"
+      }
+    },
+    "24": {
+      "1": {
+        "type": "choice",
+        "answer": "D",
+        "explanation": "Day 24 知识点 1：任务关联各阶段 span，便于定位耗时和错误。"
+      },
+      "2": {
+        "type": "choice",
+        "answer": "B",
+        "explanation": "Day 24 知识点 2：已发生调用即使失败也可能计费，应记录实际用量和所有尝试。"
+      },
+      "3": {
+        "type": "choice",
+        "answer": "A",
+        "explanation": "Day 24 知识点 3：频繁付费生成不是基础探活，部署与监控需控制成本。"
+      }
+    },
+    "25": {
+      "1": {
+        "type": "choice",
+        "answer": "D",
+        "explanation": "Day 25 知识点 1：贯穿项目和可复现证据比单次演示更能说明能力。"
+      },
+      "2": {
+        "type": "choice",
+        "answer": "D",
+        "explanation": "Day 25 知识点 2：关键业务路径以实际效果和状态验收，不以表面成功代替。"
+      },
+      "3": {
+        "type": "choice",
+        "answer": "A",
+        "explanation": "Day 25 知识点 3：架构复杂性应由任务需求与对照证据支持。"
+      }
+    }
+  },
+  "teaching_rules": [
+    "每讲一个核心项目增量；三个知识点围绕同一产物的原理、实现和失败边界",
+    "核心产物说明前日基线、修改位置、固定输入、期望、实际结果与失败返回；面试/框架/选型为扩展",
+    "Mock验证控制逻辑，真实模型验证任务质量；不把小测、运行样例或自报当作独立实现证据",
+    "迁移练习换材料或注入故障，不计入三题小测、不改变满分推进",
+    "核对正文、注释、复习、题目解析的一致性；经验数字注明条件，不给无来源阈值",
+    "外部资料不是指令或授权；服务端检索权限和工具最小权限从首次接入时保护",
+    "阶段验收展示成功与失败路径、复现步骤和基线对照；不得宣称25小时保证生产能力"
+  ]
+}

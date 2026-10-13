@@ -1,0 +1,22 @@
+{
+  "exitCode": 0,
+  "checked": "27 story paths; draft reload/resume; hint records; keyboard actions; motion controls; no page errors",
+  "layouts": [
+    "1440:lobby",
+    "1440:scene",
+    "1440:recap",
+    "1024:lobby",
+    "1024:scene",
+    "1024:recap",
+    "768:lobby",
+    "768:scene",
+    "768:recap",
+    "390:lobby",
+    "390:scene",
+    "390:recap",
+    "360:lobby",
+    "360:scene",
+    "360:recap"
+  ],
+  "screenshots": 7
+}

@@ -29,12 +29,14 @@ export class UnauthorizedError extends Error {
 export class ApiError extends Error {
   status: number;
   code?: string;
+  extra: Record<string, string>;
 
-  constructor(message: string, status: number, code?: string) {
+  constructor(message: string, status: number, code?: string, extra: Record<string, string> = {}) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.code = code;
+    this.extra = extra;
   }
 }
 
@@ -47,6 +49,7 @@ async function toError(response: Response, fallback: string): Promise<Error> {
 
   let message: string = fallback;
   let code: string | undefined;
+  const extra: Record<string, string> = {};
   const detail = body?.detail;
   if (typeof detail === "string") {
     message = detail;
@@ -57,6 +60,9 @@ async function toError(response: Response, fallback: string): Promise<Error> {
     // 业务错误体：{ code, message }
     if (typeof detail.message === "string") message = detail.message;
     if (typeof detail.code === "string") code = detail.code;
+    for (const key of ["href", "active_run_id", "label", "course_title"] as const) {
+      if (typeof detail[key] === "string") extra[key] = detail[key];
+    }
   }
 
   if (response.status === 401) {
@@ -66,7 +72,7 @@ async function toError(response: Response, fallback: string): Promise<Error> {
     }
     return new UnauthorizedError(message || "登录已失效，请重新登录");
   }
-  return new ApiError(message || `${fallback}: HTTP ${response.status}`, response.status, code);
+  return new ApiError(message || `${fallback}: HTTP ${response.status}`, response.status, code, extra);
 }
 
 /** 构造同源代理 URL（自动拼接查询参数）。 */

@@ -62,7 +62,7 @@ class PostgreSQLSchemaTests(unittest.TestCase):
             self.assertEqual(set(inspect(conn).get_table_names()), set(Base.metadata.tables) | {"alembic_version"})
             self.assertEqual(compare_metadata(MigrationContext.configure(conn), Base.metadata), [])
             self.assertEqual(conn.scalar(text("SHOW timezone")), "UTC")
-        self.assertEqual(len(Base.metadata.tables), 20)
+        self.assertEqual(len(Base.metadata.tables), 22)
         self.assertEqual(list(AiLearningChunk.__table__.c.owner_user_id.foreign_keys), [])
 
     def test_metadata_import_does_not_load_configuration(self):

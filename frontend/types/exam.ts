@@ -68,6 +68,21 @@ export interface ExamAdjustment {
   week?: ExamPreview; kept?: ExamTaskSummary[]; postponed?: ExamTaskSummary[];
   replacement_tasks?: { kind: string; title: string; estimated_minutes: number }[];
 }
+export interface ExamGuideFact {
+  id: string; text: string; source_label: string; source_url: string; published_on: string;
+}
+export interface ExamGuideStep {
+  title: string; text: string; fact_ids: string[];
+}
+export interface ExamGuideSection {
+  id: string; title: string; paragraphs: string[]; bullets: string[];
+  steps: ExamGuideStep[]; fact_ids: string[];
+}
+export interface ExamGuideDocument {
+  exam: string; edition: string; title: string; official_home: string; disclaimer: string;
+  available: boolean; notice: string; cycle_status: "current" | "past"; cycle_note: string;
+  sections: ExamGuideSection[]; facts: ExamGuideFact[];
+}
 export interface ExamAttemptInput {
   submission_id: string; question_id: string; answer: string | null; skipped: boolean; reasoning: string;
   confidence: string | null; elapsed_seconds: number | null; timing_valid: boolean; error_reason: string;

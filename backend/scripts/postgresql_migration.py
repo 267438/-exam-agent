@@ -28,7 +28,7 @@ from sqlalchemy import (BigInteger, Boolean, DateTime, Float, Integer, JSON,
 from app.core.model_base import Base
 import app.models  # noqa: F401: pure metadata registration only
 
-HEAD = "20261011_0002"
+HEAD = "20261012_0001"
 TABLES = tuple(Base.metadata.sorted_tables)
 MISSING_DEFAULTS = {
     **{(table, field): value
@@ -242,6 +242,8 @@ def _index_applies(index, row):
         return row["owner_user_id"] != "__public__"
     if index.name == "uq_exam_active_plan":
         return row["status"] == "active"
+    if index.name == "uq_theater_active_case":
+        return row["status"] == "active"
     if index.dialect_options["postgresql"].get("where") is not None:
         raise MigrationError("UNKNOWN_PARTIAL_INDEX", index.table.name)
     return True
@@ -289,7 +291,8 @@ def _validate_relations(rows):
                 if chunk["owner_user_id"] not in ("__public__", row["user_id"]):
                     raise MigrationError("CHUNK_OWNER", table.name, "chunk_id")
             links = {"exam_task": (("plan_id", "exam_plan"),),
-                     "exam_attempt": (("task_id", "exam_task"), ("wrong_question_id", "wrong_questions"))}
+                     "exam_attempt": (("task_id", "exam_task"), ("wrong_question_id", "wrong_questions")),
+                     "theater_event": (("run_id", "theater_run"),)}
             for field, target in links.get(table.name, ()):
                 if row[field] is not None:
                     related = next((item for item in rows[target] if item["id"] == row[field]), None)

@@ -1,7 +1,6 @@
-import ChatWindow from "@/components/chat/ChatWindow";
-import { verifySession } from "@/app/lib/dal";
+import { redirect } from "next/navigation";
 
-export default async function ChatPage() {
-  await verifySession();
-  return <ChatWindow />;
+/** 旧入口只做只读跳转。聊天 API 仍保留，课程内单轮教练不经过这里。 */
+export default function ChatPage() {
+  redirect("/theater");
 }

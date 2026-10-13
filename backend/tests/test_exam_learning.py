@@ -23,6 +23,7 @@ from app.models.exam_learning import ExamAttempt, ExamPlan, ExamTask
 from app.models.wrong_question import WrongQuestion
 from app.main import create_app
 from app.services.exam_content import CONTENT_DIR, ExamContent, digest, validate_package
+from app.services.exam_guide import GUIDE_DIR, digest as guide_digest, exam_guide
 from app.services.exam_learning_service import exam_learning_service as service
 from app.services.security import issue_token
 from app.schemas.exam_schema import Target
@@ -101,18 +102,102 @@ class ExamTest(unittest.TestCase):
         self.assertEqual(self.post("plans/preview", {**TARGET, "weekly_minutes": [10] * 7}).status_code, 422)
 
     def test_readonly_and_not_started(self):
+        self._use_guide_copy(published=False)
         with SessionLocal() as db:
             before = [tuple(row) for row in db.execute(text("SELECT * FROM users ORDER BY id"))]
         for _ in range(3):
             self.assertEqual(self.get("today").json()["status"], "not_started")
             self.get("progress")
             self.get("catalog")
+            guide = self.get("guide")
+            self.assertEqual(guide.status_code, 200, guide.text)
+            self.assertFalse(guide.json()["available"])
+            self.assertEqual(guide.json()["sections"], [])
+            self.assertEqual(guide.json()["facts"], [])
             self.client.get("/api/today", headers=self.headers)
         with SessionLocal() as db:
             self.assertEqual(before, [tuple(row) for row in db.execute(text("SELECT * FROM users ORDER BY id"))])
             self.assertEqual(len(list(db.scalars(select(ExamTask)))), 0)
             self.assertEqual(len(list(db.scalars(select(ExamPlan)))), 0)
         self.assertFalse(any(t["kind"] == "exam_session" for t in self.client.get("/api/today", headers=self.headers).json()["todos"]))
+
+    def _snapshot(self):
+        with SessionLocal() as db:
+            return {
+                name: [tuple(row) for row in db.execute(text(f"SELECT * FROM {name} ORDER BY id"))]
+                for name in ("users", "exam_plan", "exam_task", "exam_attempt")
+            }
+
+    def _use_guide_copy(self, published=False, raw=None):
+        directory = Path(TEMP.name) / "exam-guide-http"
+        if directory.exists():
+            for child in directory.iterdir():
+                child.unlink()
+        else:
+            directory.mkdir()
+        guide_raw = raw if raw is not None else (GUIDE_DIR / "guide.json").read_text(encoding="utf-8")
+        (directory / "guide.json").write_text(guide_raw, encoding="utf-8")
+        if published:
+            package = json.loads(guide_raw)
+            (directory / "release.json").write_text(json.dumps({
+                "sha256": guide_digest(package), "reviewer": "synthetic-test-fixture",
+                "human_reviewed": True, "reviewed_at": "2026-10-12T12:00:00+08:00",
+            }), encoding="utf-8")
+        previous = exam_guide.directory
+        exam_guide.directory = directory
+        self.addCleanup(lambda: setattr(exam_guide, "directory", previous))
+        return directory
+
+    def test_guide_is_readonly_for_both_plan_states(self):
+        self.assertEqual(self.client.get("/api/exam/guide").status_code, 401)
+        self._use_guide_copy(published=False)
+        before = self._snapshot()
+        hidden = self.get("guide")
+        self.assertEqual(hidden.status_code, 200, hidden.text)
+        self.assertFalse(hidden.json()["available"])
+        self.assertEqual(hidden.json()["sections"], [])
+        self.assertEqual(hidden.json()["facts"], [])
+        self.assertEqual(before, self._snapshot())
+        self.assertFalse(any(item["kind"] == "exam_session" for item in self.client.get("/api/today", headers=self.headers).json()["todos"]))
+
+        self._use_guide_copy(published=True)
+        question_release = TEST_CONTENT / "release.json"
+        question_raw = question_release.read_text(encoding="utf-8")
+        question_release.unlink()
+        try:
+            self.assertEqual(self.get("catalog").json()["available_questions"], 0)
+            published = self.get("guide")
+        finally:
+            question_release.write_text(question_raw, encoding="utf-8")
+        self.assertEqual(published.status_code, 200, published.text)
+        self.assertTrue(published.json()["available"])
+        self.assertEqual(len(published.json()["sections"]), 5)
+        self.assertEqual(before, self._snapshot())
+
+        directory = self._use_guide_copy(raw="{")
+        broken = self.get("guide")
+        self.assertEqual(broken.status_code, 503, broken.text)
+        self.assertEqual(broken.json()["detail"], "须知内容暂不可用")
+        self.assertNotIn("guide.json", broken.text)
+        self.assertNotIn(str(directory), broken.text)
+        self.assertEqual(self.get("catalog").status_code, 200)
+        self.assertEqual(self.get("today").status_code, 200)
+        self.assertEqual(self.get("progress").status_code, 200)
+        self.assertEqual(before, self._snapshot())
+
+        self.enroll()
+        task = self.task_of("practice")
+        question = self.post(f"tasks/{task['id']}/start").json()["questions"][0]
+        self.answer(task["id"], question)
+        self._use_guide_copy(published=True)
+        started = self._snapshot()
+        home = self.client.get("/api/today", headers=self.headers).json()
+        self.assertTrue(any(item["kind"] == "exam_session" for item in home["todos"]))
+        again = self.get("guide")
+        self.assertEqual(again.status_code, 200, again.text)
+        self.assertTrue(again.json()["available"])
+        self.assertEqual(started, self._snapshot())
+        self.assertEqual(home["todos"], self.client.get("/api/today", headers=self.headers).json()["todos"])
 
     def test_preview_no_answers_and_confirmation_idempotency(self):
         plan, body = self.enroll()

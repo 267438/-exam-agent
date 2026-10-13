@@ -199,6 +199,9 @@ class PostgreSQLMigrationTests(unittest.TestCase):
                     row["chunk_id"] = 34
                 if table.name == "exam_attempt":
                     row["task_id"] = 10
+                if table.name == "theater_event":
+                    row["client_request_id"] = "normal-insert"
+                    row["seq"] = 11
                 inserted = connection.scalar(table.insert().values(**row).returning(table.c.id))
                 previous = max((item["id"] for item in rows[table.name]), default=0)
                 self.assertEqual(inserted, max(1, previous + 1))

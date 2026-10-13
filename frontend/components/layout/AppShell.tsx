@@ -56,7 +56,7 @@ function ShellFrame({ children }: { children: React.ReactNode }) {
       <main
         className={cn(
           "relative z-[1] mx-auto w-full flex-1 px-4 pb-12 sm:px-8",
-          pathname === "/" ? "max-w-[1280px]" : "max-w-[1120px]",
+          pathname === "/" ? "max-w-[1280px]" : pathname.startsWith("/theater") ? "max-w-[1200px]" : "max-w-[1120px]",
           band?.tall ? "home-pull" : "pt-8",
         )}
       >

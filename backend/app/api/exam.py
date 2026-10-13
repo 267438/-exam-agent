@@ -7,6 +7,7 @@ from app.core.deps import get_current_user
 from app.core.usage_context import QuotaExceededError, UsageAccountingError, usage_scope
 from app.models.user import User
 from app.schemas.exam_schema import (ActionInput, AdjustInput, AttemptInput, CoachInput, DiagnosticInput, HintInput, PlanConfirm, ReflectionInput, Target)
+from app.services.exam_guide import GuideUnavailable, exam_guide
 from app.services.exam_learning_service import exam_learning_service as service
 
 logger = logging.getLogger(__name__)
@@ -25,6 +26,16 @@ def public(value):
 @router.get("/catalog")
 def catalog(user: User = Depends(get_current_user)):
     return service.content.catalog()
+
+
+@router.get("/guide")
+def guide(user: User = Depends(get_current_user)):
+    """只读须知。认证仍只读查询用户；须知服务不接收会话或 ORM。"""
+    try:
+        return exam_guide.public_guide()
+    except GuideUnavailable as exc:
+        logger.error("须知内容暂不可用: %s", exc)
+        raise HTTPException(status_code=503, detail="须知内容暂不可用") from None
 
 
 @router.post("/diagnostics")

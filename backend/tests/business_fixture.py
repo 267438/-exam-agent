@@ -102,7 +102,7 @@ def prepare_database(engine):
         if _admin is None or engine.url.database != _admin.url.database:
             raise RuntimeError("Not this invocation's isolated database")
         with engine.connect() as connection:
-            assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "20261011_0002"
+            assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "20261012_0001"
     elif engine.dialect.name != "sqlite" or os.environ.get("TEST_DATABASE_MODE") != "sqlite-legacy":
         raise RuntimeError("Unexpected regression database")
 

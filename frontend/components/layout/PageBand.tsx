@@ -20,6 +20,7 @@ export type PageBandContent = {
 
 const KNOWN: Record<string, PageBandContent> = {
   "/exam": { title: "考公专项", subtitle: "河南省考 · 资料分析专项（试用）" },
+  "/exam/guide": { title: "小白须知", subtitle: "河南省考流程与选岗方法" },
   "/": {
     title: "今日功课",
     subtitle: "从上次停下的地方，接着学。",
@@ -41,9 +42,14 @@ const KNOWN: Record<string, PageBandContent> = {
     title: "错题本",
     subtitle: "错题归档 · LLM 复盘分析 · 掌握度追踪",
   },
-  "/chat": {
-    title: "智能对话",
-    subtitle: "行测、申论、错题复盘，按模块切换。",
+  "/theater": {
+    eyebrow: "PRACTICE THEATER / 实战剧场",
+    title: "把学过的，放进真实情境",
+    subtitle: "接手一个任务，做几次选择，带走一份自己的判断。",
+  },
+  "/theater/history": {
+    title: "我的复盘",
+    subtitle: "完成的调查会留在这里。",
   },
   "/admin/users": {
     title: "用户管理",
@@ -111,9 +117,11 @@ export function useRegisterBand(next: PageBandContent | null): void {
 }
 
 export function PageBandView({ band }: { band: PageBandContent }) {
+  const pathname = usePathname();
+  const width = band.tall ? "max-w-[1280px]" : pathname.startsWith("/theater") ? "max-w-[1200px]" : "max-w-[1120px]";
   return (
     <section className={band.tall ? "bg-scene band-tall" : "bg-scene min-h-[140px]"} aria-label={band.title}>
-      <div className={`relative z-[1] mx-auto w-full px-4 pt-7 pb-6 sm:px-8 sm:pt-9 ${band.tall ? "max-w-[1280px]" : "max-w-[1120px]"}`}>
+      <div className={`relative z-[1] mx-auto w-full px-4 pt-7 pb-6 sm:px-8 sm:pt-9 ${width}`}>
         {band.eyebrow && !band.tall && <p className="text-[13px] text-secondary">{band.eyebrow}</p>}
         <h1
           className={

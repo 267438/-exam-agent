@@ -1,0 +1,265 @@
+{
+  "exam": "河南省考",
+  "edition": "2026",
+  "title": "考公小白须知",
+  "official_home": "http://www.hnrsks.com",
+  "reference_after": "2026-03-15",
+  "disclaimer": "本页说明河南省考的流程和读表方法，不是报名依据。资格以招录机关审核和当年官方公告为准。",
+  "sections": [
+    {
+      "id": "which-exam",
+      "title": "先分清要考哪一种",
+      "paragraphs": [
+        "这一页只讲河南省公务员考试，也就是全省统一录用一级主任科员及以下和其他相当职级层次公务员。",
+        "它不是国家公务员考试，也不是事业单位招聘或选调。报名系统、职位表和考试时间都不相同。",
+        "全省统一的公告和事项，以河南省人事考试中心网站发布的为准。"
+      ],
+      "bullets": [],
+      "steps": [],
+      "fact_ids": []
+    },
+    {
+      "id": "flow",
+      "title": "一年怎么走",
+      "paragraphs": [
+        "下面按一次报考会遇到的顺序排列。带日期的句子来自对应公告，只说明 2026 年度已经公布的安排。"
+      ],
+      "bullets": [],
+      "steps": [
+        {
+          "title": "看公告和职位表",
+          "text": "先读当年公告，再打开职位表。职位表列出招录单位、职位条件和计划人数，是后面所有选择的原文。",
+          "fact_ids": ["recruit-plan"]
+        },
+        {
+          "title": "网上报名",
+          "text": "在考试中心网站进入报名系统，用本人身份证完成身份认证后再提交。每人只能报一个职位。系统初审通过，不等于已经符合职位条件；此后在普通报名环节不能改报。",
+          "fact_ids": ["register-window", "one-position", "prelim-not-qualification"]
+        },
+        {
+          "title": "确认缴费",
+          "text": "初审通过后还要在规定时间内确认报名并缴费，逾期按放弃处理。缴费前可以自行选择一个考点城市。",
+          "fact_ids": ["pay-window", "exam-fee"]
+        },
+        {
+          "title": "核减与重新选报",
+          "text": "缴费人数达不到开考比例时，职位会被核减直至取消。只有职位被取消时，才按公告在截止时间前改报其他职位，不能再报已经取消的职位。",
+          "fact_ids": ["open-ratio", "reselect-window"]
+        },
+        {
+          "title": "打印准考证",
+          "text": "完成确认和缴费后，在规定时间内自行下载打印准考证，并按准考证上的时间、地点参加考试。",
+          "fact_ids": ["ticket-window"]
+        },
+        {
+          "title": "参加笔试",
+          "text": "公共科目是行政职业能力测验和申论。市级以上与县级以下职位分别命题。报考公安机关人民警察职位的，还要参加公安专业科目。",
+          "fact_ids": ["written-schedule", "written-score", "police-score"]
+        },
+        {
+          "title": "查询成绩",
+          "text": "笔试成绩公布后，查询本人成绩和报考职位名次。任意一科缺考、作弊、成绩为零，或未达到合格分数线，都不能进入面试。",
+          "fact_ids": ["score-window"]
+        },
+        {
+          "title": "面试",
+          "text": "面试人选一般按笔试成绩从高到低确定。具体时间、地点和方式以面试通知或招录机关公告为准。",
+          "fact_ids": ["interview-ratio", "interview-window"]
+        },
+        {
+          "title": "体检、考察与公示",
+          "text": "考试总成绩决定谁进入体检。人民警察职位另有体能测评。考察和公示通过后，还要接受最低服务年限。公示期间的问题以招录机关公布的结果为准。",
+          "fact_ids": ["total-score", "police-fitness", "service-years"]
+        }
+      ],
+      "fact_ids": []
+    },
+    {
+      "id": "eligibility",
+      "title": "报名先对照硬条件",
+      "paragraphs": [
+        "硬条件有一条对不上，这个职位就不能报。一般条件下面还有职位自己的要求。"
+      ],
+      "bullets": [
+        "具有中华人民共和国国籍，并符合公告中的年龄和学历学位要求。",
+        "专业条件按公告列出的职业教育、本科和研究生专业目录理解。目录里没有直接对应时，以公告和职位表原文为准。",
+        "职位如果要求基层工作经历或服务基层项目，计算口径以公告原文为准。",
+        "定向岗位、法律职业资格、法官助理和检察官助理，以及任职回避，都以公告和职位表原文为准。",
+        "这里只帮助对照，是否符合条件由招录机关按当年公告和职位表判断。"
+      ],
+      "steps": [],
+      "fact_ids": ["age", "education", "one-position"]
+    },
+    {
+      "id": "choose-position",
+      "title": "选岗怎么读表",
+      "paragraphs": [
+        "先划掉硬条件不符合的职位。每人只能报一个职位，普通报名环节通过初审后不能再改。",
+        "一般职位的缴费人数与计划录用人数不低于 5:1；部分重点县的乡镇职位（不含城关镇）可以放宽到 3:1。低于开考比例可能被核减或取消，人数少不等于更好报。",
+        "报名人数和招录人数的比只说明热度，不能代替进面分数。本页不提供职位检索，也不预测能否进面。",
+        "选之前单独确认能不能接受工作地点、警察职位的体能测评，以及录用后的最低服务年限。"
+      ],
+      "bullets": [
+        "先看专业、学历、经历、身份这些硬条件，再看地区和职位层级。",
+        "开考比例是职位会不会被核减的门槛，不是推荐排序。",
+        "热度高的职位不一定分数更高，限制更具体的职位对手也可能更对口。",
+        "乡镇职位、人民警察体能测评和最低服务年限，是生活约束，要单独决定能不能接受。"
+      ],
+      "steps": [],
+      "fact_ids": ["open-ratio", "police-fitness", "service-years"]
+    },
+    {
+      "id": "after-choice",
+      "title": "选完之后练什么",
+      "paragraphs": [
+        "公共科目是行政职业能力测验和申论。行测里包含资料分析。现在的考公专项只练资料分析这一块，不覆盖言语、判断、数量或申论。",
+        "读完可以回到考公专项，按自己的时间开始或继续训练。阅读本页不记入训练完成，也不会出现在今日待办里。"
+      ],
+      "bullets": [],
+      "steps": [],
+      "fact_ids": ["written-score"]
+    }
+  ],
+  "facts": [
+    {
+      "id": "recruit-plan",
+      "text": "2026年度全省计划录用10429人，职位表为公告附件1。",
+      "source_label": "河南省2026年度统一考试录用公务员公告",
+      "source_url": "http://www.hnrsks.com/sitesources/hnsrskszx/page_pc/hnstykslygwyzl/dnzkgg/article197f077a15884b4dbfa18ee21e68319f.html",
+      "published_on": "2026-01-05"
+    },
+    {
+      "id": "age",
+      "text": "年龄一般为18周岁以上、38周岁以下；除对年龄有特殊要求的职位外，2026年应届硕士、博士研究生放宽到43周岁以下。具体出生年月以公告原文为准，本页不计算能否报考。",
+      "source_label": "河南省2026年度统一考试录用公务员公告",
+      "source_url": "http://www.hnrsks.com/sitesources/hnsrskszx/page_pc/hnstykslygwyzl/dnzkgg/article197f077a15884b4dbfa18ee21e68319f.html",
+      "published_on": "2026-01-05"
+    },
+    {
+      "id": "education",
+      "text": "学历一般为大学专科及以上，仍须符合职位的学历学位要求。普通高等学校2026年应届毕业生应于2026-07-31前取得毕业证（学位证），并以即将获得的最高学历报考；其他报考者一般应在报名前取得相应学历（学位）。特殊情形以公告原文为准。",
+      "source_label": "河南省2026年度统一考试录用公务员公告",
+      "source_url": "http://www.hnrsks.com/sitesources/hnsrskszx/page_pc/hnstykslygwyzl/dnzkgg/article197f077a15884b4dbfa18ee21e68319f.html",
+      "published_on": "2026-01-05"
+    },
+    {
+      "id": "one-position",
+      "text": "每名报考者限报一个职位。",
+      "source_label": "河南省2026年度统一考试录用公务员公告",
+      "source_url": "http://www.hnrsks.com/sitesources/hnsrskszx/page_pc/hnstykslygwyzl/dnzkgg/article197f077a15884b4dbfa18ee21e68319f.html",
+      "published_on": "2026-01-05"
+    },
+    {
+      "id": "register-window",
+      "text": "报名时间为2026-01-06 09:00至2026-01-14 17:00，须经河南政务服务网身份认证。截止时间以2026-01-12顺延通知为准。",
+      "source_label": "河南省2026年度统一考试录用公务员报名时间顺延通知",
+      "source_url": "https://www.hnrsks.com/sitesources/hnsrskszx/page_pc/hnstykslygwyzl/dnzkgg/article55bae2437584443fa42859ae3fc6a828.html",
+      "published_on": "2026-01-12"
+    },
+    {
+      "id": "prelim-not-qualification",
+      "text": "资格初审通过不等于符合职位条件。初审通过后，在普通报名环节不能改报；职位取消后的重新选报按后续公告办理。",
+      "source_label": "河南省2026年度统一考试录用公务员公告",
+      "source_url": "http://www.hnrsks.com/sitesources/hnsrskszx/page_pc/hnstykslygwyzl/dnzkgg/article197f077a15884b4dbfa18ee21e68319f.html",
+      "published_on": "2026-01-05"
+    },
+    {
+      "id": "pay-window",
+      "text": "确认缴费时间为2026-01-18 09:00至2026-01-22 17:00，依据2026-01-12通知在首发公告窗口上顺延48小时。",
+      "source_label": "河南省2026年度统一考试录用公务员报名时间顺延通知",
+      "source_url": "https://www.hnrsks.com/sitesources/hnsrskszx/page_pc/hnstykslygwyzl/dnzkgg/article55bae2437584443fa42859ae3fc6a828.html",
+      "published_on": "2026-01-12"
+    },
+    {
+      "id": "exam-fee",
+      "text": "笔试考务费为每科30元。减免等特殊情形按首发公告原文办理。",
+      "source_label": "河南省2026年度统一考试录用公务员公告",
+      "source_url": "http://www.hnrsks.com/sitesources/hnsrskszx/page_pc/hnstykslygwyzl/dnzkgg/article197f077a15884b4dbfa18ee21e68319f.html",
+      "published_on": "2026-01-05"
+    },
+    {
+      "id": "open-ratio",
+      "text": "一般职位的报名缴费人数与计划录用人数不低于5:1。原国家连片特困地区重点县、国家扶贫开发重点县和省定扶贫开发工作重点县的乡镇职位（不含城关镇）可放宽到3:1。达不到比例的，核减计划直至取消该职位。",
+      "source_label": "河南省2026年度统一考试录用公务员公告",
+      "source_url": "http://www.hnrsks.com/sitesources/hnsrskszx/page_pc/hnstykslygwyzl/dnzkgg/article197f077a15884b4dbfa18ee21e68319f.html",
+      "published_on": "2026-01-05"
+    },
+    {
+      "id": "reselect-window",
+      "text": "职位被取消的，可在取消职位公告发布后至2026-01-28 17:00重新选报其他职位，不得报考已公布的取消职位。截止时间以2026-01-26公告为准。",
+      "source_label": "河南省2026年度统一考试录用公务员核减取消职位公告",
+      "source_url": "https://www.hnrsks.com/sitesources/hnsrskszx/page_pc/hnstykslygwyzl/dnzkgg/article3a0319169f7948da8f85917e5baec4a3.html",
+      "published_on": "2026-01-26"
+    },
+    {
+      "id": "ticket-window",
+      "text": "准考证打印时间为2026-03-09 09:00至2026-03-15 09:30。",
+      "source_label": "河南省2026年度统一考试录用公务员公告",
+      "source_url": "http://www.hnrsks.com/sitesources/hnsrskszx/page_pc/hnstykslygwyzl/dnzkgg/article197f077a15884b4dbfa18ee21e68319f.html",
+      "published_on": "2026-01-05"
+    },
+    {
+      "id": "written-schedule",
+      "text": "行测为2026-03-14 09:00–11:00，申论为当日14:00–16:30，公安专业科目为2026-03-15 09:00–11:00。",
+      "source_label": "河南省2026年度统一考试录用公务员公告",
+      "source_url": "http://www.hnrsks.com/sitesources/hnsrskszx/page_pc/hnstykslygwyzl/dnzkgg/article197f077a15884b4dbfa18ee21e68319f.html",
+      "published_on": "2026-01-05"
+    },
+    {
+      "id": "written-score",
+      "text": "行测、申论各100分。笔试成绩为行测50%加申论50%。市级以上与县级以下职位分别命题。",
+      "source_label": "河南省2026年度统一考试录用公务员公告",
+      "source_url": "http://www.hnrsks.com/sitesources/hnsrskszx/page_pc/hnstykslygwyzl/dnzkgg/article197f077a15884b4dbfa18ee21e68319f.html",
+      "published_on": "2026-01-05"
+    },
+    {
+      "id": "police-score",
+      "text": "公安机关人民警察职位另考公安专业科目。笔试成绩为行测40%、申论30%、专业科目30%。",
+      "source_label": "河南省2026年度统一考试录用公务员公告",
+      "source_url": "http://www.hnrsks.com/sitesources/hnsrskszx/page_pc/hnstykslygwyzl/dnzkgg/article197f077a15884b4dbfa18ee21e68319f.html",
+      "published_on": "2026-01-05"
+    },
+    {
+      "id": "score-window",
+      "text": "2026年4月上旬可以查询本人笔试成绩和报考职位名次。",
+      "source_label": "河南省2026年度统一考试录用公务员公告",
+      "source_url": "http://www.hnrsks.com/sitesources/hnsrskszx/page_pc/hnstykslygwyzl/dnzkgg/article197f077a15884b4dbfa18ee21e68319f.html",
+      "published_on": "2026-01-05"
+    },
+    {
+      "id": "interview-ratio",
+      "text": "一般按参加面试人数与拟录用人数3:1的比例，由笔试成绩从高分到低分确定面试人选。",
+      "source_label": "河南省2026年度统一考试录用公务员公告",
+      "source_url": "http://www.hnrsks.com/sitesources/hnsrskszx/page_pc/hnstykslygwyzl/dnzkgg/article197f077a15884b4dbfa18ee21e68319f.html",
+      "published_on": "2026-01-05"
+    },
+    {
+      "id": "interview-window",
+      "text": "首发公告拟将面试安排在2026年4月下旬，具体安排以面试通知或招录机关公告为准。面试资格确认环节的递补只进行一次，不能理解成体检、考察和公示出现空缺后仍会递补。",
+      "source_label": "河南省2026年度统一考试录用公务员公告",
+      "source_url": "http://www.hnrsks.com/sitesources/hnsrskszx/page_pc/hnstykslygwyzl/dnzkgg/article197f077a15884b4dbfa18ee21e68319f.html",
+      "published_on": "2026-01-05"
+    },
+    {
+      "id": "total-score",
+      "text": "考试总成绩等于笔试成绩加面试成绩。",
+      "source_label": "河南省2026年度统一考试录用公务员公告",
+      "source_url": "http://www.hnrsks.com/sitesources/hnsrskszx/page_pc/hnstykslygwyzl/dnzkgg/article197f077a15884b4dbfa18ee21e68319f.html",
+      "published_on": "2026-01-05"
+    },
+    {
+      "id": "police-fitness",
+      "text": "人民警察职位须进行体能测评。监狱系统安排在面试前，其他警察职位安排在面试后、体检前。",
+      "source_label": "河南省2026年度统一考试录用公务员公告",
+      "source_url": "http://www.hnrsks.com/sitesources/hnsrskszx/page_pc/hnstykslygwyzl/dnzkgg/article197f077a15884b4dbfa18ee21e68319f.html",
+      "published_on": "2026-01-05"
+    },
+    {
+      "id": "service-years",
+      "text": "新录用公务员最低服务年限为5年（含试用期）。",
+      "source_label": "河南省2026年度统一考试录用公务员公告",
+      "source_url": "http://www.hnrsks.com/sitesources/hnsrskszx/page_pc/hnstykslygwyzl/dnzkgg/article197f077a15884b4dbfa18ee21e68319f.html",
+      "published_on": "2026-01-05"
+    }
+  ]
+}

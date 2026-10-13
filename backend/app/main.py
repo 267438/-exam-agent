@@ -14,6 +14,7 @@ from app.api.auth import router as auth_router
 from app.api.admin_users import router as admin_users_router
 from app.api.today import router as today_router
 from app.api.exam import router as exam_router
+from app.api.theater import router as theater_router
 from app.core.config import settings, validate_config
 from app.core.database import engine, Base, SessionLocal
 import app.models  # noqa: F401 导入所有模型以确保建表
@@ -59,6 +60,7 @@ def create_app() -> FastAPI:
     app.include_router(custom_courses_router)
     app.include_router(today_router)
     app.include_router(exam_router)
+    app.include_router(theater_router)
 
     from app.core.usage_context import QuotaExceededError, UsageAccountingError
 

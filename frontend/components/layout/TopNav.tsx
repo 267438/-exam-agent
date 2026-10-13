@@ -18,6 +18,7 @@ import { formatQuotaLine } from "@/lib/quota";
 import { useAuth } from "./AuthContext";
 import BackgroundMenu from "./BackgroundMenu";
 import { clearExamDrafts } from "@/lib/examDrafts";
+import { clearTheaterDrafts } from "@/lib/theaterDrafts";
 
 type NavItem = {
   href: string;
@@ -32,7 +33,7 @@ const NAV_ITEMS: NavItem[] = [
   { href: "/public-courses", label: "公开课", isActive: (p) => p.startsWith("/public-courses") || p.startsWith("/ai-learning") },
   { href: "/exam", label: "考公专项", isActive: (p) => p === "/exam" || p.startsWith("/exam/") },
   { href: "/review", label: "错题本", isActive: (p) => p.startsWith("/review") },
-  { href: "/chat", label: "智能对话", isActive: (p) => p.startsWith("/chat") },
+  { href: "/theater", label: "实战剧场", isActive: (p) => p.startsWith("/theater") },
   {
     href: "/admin/users",
     label: "用户管理",
@@ -94,6 +95,7 @@ export default function TopNav() {
   const handleLogout = async () => {
     setLoggingOut(true);
     clearExamDrafts();
+    clearTheaterDrafts();
     try {
       await fetch("/api/auth/logout", { method: "POST" });
       window.location.href = "/login";

@@ -1,0 +1,177 @@
+{
+  "slug": "citation-mismatch",
+  "version": "1",
+  "title": "有引用，为什么还答错？",
+  "kicker": "Agent 应用 · 故障调查",
+  "summary": "演示前，客户发现知识库答错了。资料、提示词，还是检索出了问题？你来找证据。",
+  "role": "接手项目的工程师",
+  "minutes": 10,
+  "colleague": "林舟",
+  "story_time": "周五 16:40",
+  "timer_note": "这是故事时间，不是倒计时，不自动扣分或提交。",
+  "task": "查明错误来源，提出修复，再留下可核验的交接。",
+  "disclaimer": "全部人物、文档和运行结果都是本案模拟，不表示执行过真实系统。",
+  "prerequisite": {
+    "course_slug": "agent-learning",
+    "min_passed_day": 4,
+    "label": "了解检索与引用"
+  },
+  "scenes": [
+    {
+      "id": "s1",
+      "name": "找到矛盾",
+      "title": "有引用，就代表有依据吗？",
+      "message": "客户说免费版导不出 PDF，但助手回答“可以”，还附了引用。演示快开始了，你先帮我看看哪里出了问题。",
+      "question": "如果先做一件事，你会查哪里？",
+      "hint": "先比较问题中的限定条件与引用文档的适用范围。",
+      "reason_label": "为什么先查这里？",
+      "reason_placeholder": "写一句你的判断依据（选填）",
+      "choices": [
+        {
+          "id": "recall",
+          "label": "查实际召回的资料片段",
+          "detail": "核对这条引用适用于谁、哪个版本。",
+          "consequence": "你发现了错位：召回的是旧版专业版说明，客户问的却是当前免费版。引用存在，但适用对象不一致。"
+        },
+        {
+          "id": "prompt",
+          "label": "先加强提示词约束",
+          "detail": "要求助手“必须严格依据资料回答”。",
+          "consequence": "你补上了“严格依据资料”，回答仍然是“可以”。模型依旧读到了旧版专业版说明；问题没有随着语气变严消失。"
+        },
+        {
+          "id": "link",
+          "label": "先检查引用链接",
+          "detail": "确认链接能打开，文档确实存在。",
+          "consequence": "链接可以正常打开，但正文标注的是旧版专业版。链接有效，不足以证明它支持当前免费版的回答。"
+        }
+      ]
+    },
+    {
+      "id": "s2",
+      "name": "做出修复",
+      "title": "让正确的资料，进入回答现场。",
+      "message": "找到线索了：检索只用了问题文本，没有传套餐和版本。新版免费版只支持 CSV。你准备怎么修？",
+      "question": "选择这次要验证的处理方案",
+      "hint": "需要同时解决“资料适用范围”和“没有足够依据时怎么办”。",
+      "reason_label": "这次修复最重要的边界是什么？",
+      "reason_placeholder": "例如：套餐、版本、证据不足时的处理（选填）",
+      "choices": [
+        {
+          "id": "filter",
+          "label": "按套餐与版本过滤检索",
+          "detail": "证据不足时明确说明，避免用其他套餐补答案。",
+          "consequence": "模拟配置已加入 plan=free、version=current。当前问题命中了免费版说明；证据不足时返回“暂无充分依据”。下一步要确认没有误伤其他套餐。"
+        },
+        {
+          "id": "topk",
+          "label": "把召回数量调大",
+          "detail": "让模型读更多文档，再自行挑选。",
+          "consequence": "模拟召回数量从 3 增至 8，混入了更多套餐的说明。资料变多，适用范围问题依然存在，需要补上过滤边界。"
+        },
+        {
+          "id": "hardcode",
+          "label": "把这道问题固定回答为“不能”",
+          "detail": "先保证演示里的这个问题答对。",
+          "consequence": "当前免费版问题回答正确，但专业版的同类问题也被回答“不能”。单题补丁误伤了另一个本来正确的场景。"
+        }
+      ]
+    },
+    {
+      "id": "s3",
+      "name": "验证交接",
+      "title": "答对一次，还需要验证什么？",
+      "message": "准备交接了。请挑一组回归范围，再给下一位同事留一句话，说明查到了什么、做了什么，以及还有什么要留意。",
+      "question": "你会用哪组问题验证？",
+      "hint": "回归要同时检查原来的错误、原本正常的行为，以及缺少资料的情况。",
+      "reason_label": "留给下一位同事的交接说明",
+      "reason_placeholder": "问题原因 → 处理方式 → 需要继续观察的边界（选填）",
+      "choices": [
+        {
+          "id": "boundaries",
+          "label": "免费版、专业版、证据不足三类",
+          "detail": "既检查当前问题，也检查正常场景和回退边界。",
+          "consequence": "你覆盖了已知的三类边界。固定回归记录与本次方案一起归档；这些结果只适用于本案提供的样例。"
+        },
+        {
+          "id": "original",
+          "label": "只重问刚才的免费版问题",
+          "detail": "确认原问题现在能回答正确。",
+          "consequence": "原题结果已记录，但专业版与证据不足场景尚未核验。交接时应明确这两项待补，不能据此断言修复完整。"
+        },
+        {
+          "id": "link-only",
+          "label": "只检查输出有没有可打开的引用",
+          "detail": "确认答案形式完整、链接没有失效。",
+          "consequence": "引用格式可用，但仍未核验引用是否支持结论。交接时需要补上套餐与证据不足的功能回归。"
+        }
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "id": "E01",
+      "name": "客户问题与回答",
+      "text": "客户：当前免费版可以导出 PDF 吗？\n助手：可以，在导出菜单选择 PDF。",
+      "code": "引用：产品导出能力说明 v1\n标识：DOC-EXPORT-014",
+      "foot": "证据 E01 · 仅有一条引用，尚未核对适用范围。",
+      "reveal": {"scene_id": "s1", "when": "enter"}
+    },
+    {
+      "id": "E02",
+      "name": "召回日志",
+      "text": "排名第一的片段来自旧版专业版说明。检索输入未携带套餐与版本条件。",
+      "code": "query: 免费版可以导出 PDF 吗\ntop_k: 3\nfilters: {}\nresult.plan: pro\nresult.version: legacy",
+      "foot": "证据 E02 · 虚构训练日志",
+      "reveal": {"scene_id": "s1", "when": "decided"}
+    },
+    {
+      "id": "E03",
+      "name": "当前功能说明",
+      "text": "当前免费版：支持导出 CSV。\n当前专业版：支持导出 CSV 与 PDF。\n未找到适用资料时：说明证据不足。",
+      "code": "文档：导出能力说明 v2\n状态：当前有效\n适用范围：按套餐区分",
+      "foot": "证据 E03 · 本案固定事实",
+      "reveal": {"scene_id": "s1", "when": "decided"}
+    },
+    {
+      "id": "E04",
+      "name": "模拟配置结果",
+      "text": "模拟只记录你这一幕选择的处理方式，用来和后面的回归样例对照。",
+      "code": "验证对象：当前免费版\n关联：套餐、版本、回退行为",
+      "foot": "证据 E04 · 未执行真实系统",
+      "reveal": {"scene_id": "s2", "when": "decided"}
+    },
+    {
+      "id": "E05",
+      "name": "回归样例",
+      "text": "① 当前免费版 → 仅 CSV\n② 当前专业版 → CSV / PDF\n③ 缺少适用资料 → 明确证据不足",
+      "code": "断言重点：结论与证据相符\n链接有效不能替代功能验证",
+      "foot": "证据 E05 · 固定预期结果",
+      "reveal": {"scene_id": "s3", "when": "enter"}
+    }
+  ],
+  "endings": {
+    "boundaries_covered": {
+      "when": {"s2": "filter", "s3": "boundaries"},
+      "headline": "这次，你让答案有据可依。",
+      "summary": "关键边界已覆盖",
+      "next_step": "你留下了处理路径和固定样例的验证记录。"
+    },
+    "needs_regression": {
+      "headline": "线索找到了，验证还可以更完整。",
+      "summary": "还需要补一次回归",
+      "next_step": "本次选择已保留。下一次，试着把适用范围与回归边界一起检查。"
+    }
+  },
+  "reference": [
+    {"scene_id": "s1", "choice_id": "recall", "note": "先核对引用适用于谁、哪个版本。"},
+    {"scene_id": "s2", "choice_id": "filter", "note": "按套餐和版本过滤，证据不足时直接说明。"},
+    {"scene_id": "s3", "choice_id": "boundaries", "note": "用免费版、专业版和证据不足三类样例核对结论是否被引用支持。"}
+  ],
+  "regression": [
+    {"id": "free", "input": "当前免费版可以导出 PDF 吗？", "expect": "仅 CSV"},
+    {"id": "pro", "input": "当前专业版可以导出 PDF 吗？", "expect": "CSV / PDF"},
+    {"id": "missing", "input": "没有适用资料的导出问题", "expect": "明确证据不足"}
+  ],
+  "regression_evidence": "E05"
+}

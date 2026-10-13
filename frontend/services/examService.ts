@@ -1,8 +1,9 @@
 import { requestJson } from "./http";
-import type { ExamAdjustment, ExamAttemptInput, ExamCatalog, ExamFeedback, ExamPlan, ExamPreview, ExamProgress, ExamTarget, ExamTask, ExamToday } from "@/types/exam";
+import type { ExamAdjustment, ExamAttemptInput, ExamCatalog, ExamFeedback, ExamGuideDocument, ExamPlan, ExamPreview, ExamProgress, ExamTarget, ExamTask, ExamToday } from "@/types/exam";
 
 export { examKey } from "@/lib/examKey";
 export const getExamCatalog = () => requestJson<ExamCatalog>("exam/catalog");
+export const getExamGuide = () => requestJson<ExamGuideDocument>("exam/guide");
 export const getExamToday = () => requestJson<ExamToday>("exam/today");
 export const getExamProgress = () => requestJson<ExamProgress>("exam/progress");
 export const previewExamPlan = (target: ExamTarget) => requestJson<ExamPreview>("exam/plans/preview", { method: "POST", body: target });

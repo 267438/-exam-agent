@@ -8,7 +8,7 @@
 | 容器 / 数据卷 | `exam-agent-postgres` / `exam-agent-postgres17-data` |
 | 应用账号 | `exam_agent_app`：业务表 DML、序列使用、版本表只读；无建库、建角色和 schema CREATE 权限 |
 | 迁移管理员 | `exam_agent_migrator`，仅用于 Alembic 和数据库运维 |
-| Schema HEAD | `20261011_0002` |
+| Schema HEAD | `20261012_0001`（含 `theater_run` / `theater_event`；已有库执行 `python -m alembic upgrade head`） |
 | 应用 | 前端 `http://127.0.0.1:3000`，后端 `127.0.0.1:8000`，单 API / 单 worker |
 
 ## 配置与启动

@@ -21,9 +21,11 @@ from app.models.custom_course import (
 from app.models.custom_course_recall import CustomCourseRecall
 from app.models.llm_usage_event import LlmUsageEvent
 from app.models.exam_learning import ExamPlan, ExamTask, ExamAttempt
+from app.models.theater import TheaterEvent, TheaterRun
 
 __all__ = [
     "ExamPlan", "ExamTask", "ExamAttempt",
+    "TheaterRun", "TheaterEvent",
     "WrongQuestion",
     "UserProfile",
     "StudyPlan",

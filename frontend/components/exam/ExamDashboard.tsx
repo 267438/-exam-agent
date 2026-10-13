@@ -43,6 +43,7 @@ export default function ExamDashboard() {
   const plan = today.plan;
   const first = today.tasks.find(t => t.status !== "completed" && t.status !== "cancelled");
   return <div className="space-y-6">
+    <p className="text-sm"><Link className="text-primary underline" href="/exam/guide">报考流程与选岗方法</Link></p>
     <StudyTabs label="专项页面" value={tab} onChange={setTab} items={["今日训练", "本周安排", "能力地图", "学习记录"].map(value => ({ value, label: value, panelId: `exam-${value}` }))} />
     {error && <Banner tone="danger">{error}<Button variant="secondary" onClick={() => void load()}>重新读取</Button></Banner>}
     {today.suggest_retest && <Banner>距离上次学习已至少7天，可以先做3题起点检查，再确认轻量恢复安排。<Button variant="secondary" onClick={() => adjust("recover")}>查看恢复选项</Button></Banner>}

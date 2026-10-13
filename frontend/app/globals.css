@@ -543,3 +543,85 @@ html[data-bg="plain"] .home-pull {
   top: calc(50% + 2.75rem);
   width: clamp(3.25rem, 4.6vw, 4.75rem);
 }
+
+@keyframes theater-rise {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes theater-float {
+  from { transform: translateY(0); }
+  to { transform: translateY(-4px); }
+}
+
+@keyframes theater-enter {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes theater-expand {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes theater-evidence {
+  from { background-color: #e5efeb; }
+  to { background-color: transparent; }
+}
+
+.theater-float {
+  animation: theater-rise 420ms ease, theater-float 6s ease-in-out 420ms infinite alternate;
+}
+
+.theater-enter {
+  animation: theater-enter 240ms ease;
+}
+
+.theater-expand {
+  animation: theater-expand 300ms ease;
+}
+
+.theater-evidence {
+  animation: theater-evidence 360ms ease 2;
+}
+
+.theater-evidence-drawer > summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.theater-evidence-drawer > summary::-webkit-details-marker {
+  display: none;
+}
+
+.theater-evidence-drawer > summary::after {
+  content: "收起";
+  float: right;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--color-muted);
+}
+
+.theater-evidence-drawer:not([open]) > summary::after {
+  content: "展开";
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .theater-float,
+  .theater-enter,
+  .theater-expand,
+  .theater-evidence {
+    animation: none;
+  }
+}
+
+html[data-theater-motion="off"] .theater-float,
+html[data-theater-motion="off"] .theater-enter,
+html[data-theater-motion="off"] .theater-expand,
+html[data-theater-motion="off"] .theater-evidence {
+  animation: none;
+}
+
+html[data-theater-hidden="1"] .theater-float {
+  animation-play-state: paused;
+}

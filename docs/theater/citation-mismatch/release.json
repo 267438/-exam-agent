@@ -1,0 +1,9 @@
+{
+  "slug": "citation-mismatch",
+  "version": "1",
+  "sha256": "dc4576f3245efd2bc1637dc67da1622dc13bfa58a13ff085aa5e19ce039874d3",
+  "reviewer": "design-2026-10-12",
+  "human_reviewed": true,
+  "reviewed_at": "2026-10-12",
+  "force_stop": false
+}

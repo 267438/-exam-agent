@@ -363,22 +363,22 @@
   },
   "lessons": {
     "reading": {
-      "sha256": "eb599384d9e0835796e76a4db69ecb7e7eea0b19d5740979fdd50ca21d849a24",
-      "reviewer": "用户确认的人工审核（未提供审核者姓名）",
+      "sha256": "a8bdcb68ad3ee33915def2c452265417a85a5a15646c8285b6daff9f821b7aca",
+      "reviewer": "fdd",
       "human_reviewed": true,
-      "reviewed_at": "2026-10-10T09:48:32.207991+08:00"
+      "reviewed_at": "2026-10-15T11:00:26.418998+08:00"
     },
     "growth": {
-      "sha256": "a77365bd734c8e6fdfb3b1f6dde758ffb9f1d48e89aa737ea14a05adf7fff983",
-      "reviewer": "用户确认的人工审核（未提供审核者姓名）",
+      "sha256": "b39b82c09a6d1f28d437109d5b3e79771c579330fd6df21b4fa203a263295d58",
+      "reviewer": "fdd",
       "human_reviewed": true,
-      "reviewed_at": "2026-10-10T09:48:32.207991+08:00"
+      "reviewed_at": "2026-10-15T11:00:26.418998+08:00"
     },
     "base": {
-      "sha256": "4cce67cf126f62a5f29f56a85b57c2e334bcb46e68c6b7bba1d67037b82cabf7",
-      "reviewer": "用户确认的人工审核（未提供审核者姓名）",
+      "sha256": "0918f8e59b870c12862a1a2ac70880695724ee8e47f4d4aacfba120da0571c66",
+      "reviewer": "fdd",
       "human_reviewed": true,
-      "reviewed_at": "2026-10-10T09:48:32.207991+08:00"
+      "reviewed_at": "2026-10-15T11:00:26.418998+08:00"
     }
   }
 }

@@ -26,7 +26,7 @@ export default function ExamEnrollment({ catalog, progress, onConfirmed }: { cat
   };
   const available = catalog.skills.some(s => s.available);
   return <div className="space-y-6">
-    <p className="text-sm text-secondary">确认目标 → 短诊断 → 预览一周 → 确认开始。<Link className="ml-2 text-primary underline" href="/exam/guide">先看小白须知</Link></p>
+    <p className="text-sm text-secondary">确认目标 → 短诊断 → 预览一周 → 确认开始。<Link className="ml-2 text-primary underline" href="/exam/guide">先看小白须知</Link><Link className="ml-4 text-primary underline" href="/exam/resources">花生十三资料导航</Link></p>
     {!available && <Banner>三节微课与原创题仍待人工核验。发布后可以开始诊断和训练；本页不会自动生成题目。</Banner>}
     {error && <Banner tone="danger">{error}</Banner>}
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1.7fr)_minmax(280px,1fr)]">

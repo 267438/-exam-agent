@@ -121,6 +121,7 @@ export default function AskPanel({
       <div className="shrink-0 px-3 pb-2">
         <div className="flex gap-1.5">
           <Input
+            aria-label="向本课教练提问"
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
             onKeyDown={(e) => {

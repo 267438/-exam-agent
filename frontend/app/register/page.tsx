@@ -18,6 +18,7 @@ import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
 import FieldError from "@/components/ui/FieldError";
 import Input from "@/components/ui/Input";
+import PasswordInput from "@/components/ui/PasswordInput";
 
 const USERNAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{2,31}$/;
 
@@ -73,15 +74,24 @@ export default function RegisterPage() {
   }
 
   return (
-    <main className="bg-scene-full relative flex min-h-screen items-center justify-center px-4">
-      <div className="absolute inset-0 bg-white/40" aria-hidden="true" />
-      <Card className="relative z-10 w-full max-w-sm">
-        <h1 className="text-2xl font-semibold text-ink">注册</h1>
-        <p className="mt-1 text-sm text-secondary">
-          按天学完一门课。公开课打开就能学，也可以用主题再开一门。
-        </p>
+    <main className="bg-scene-full relative flex min-h-screen min-h-dvh items-center justify-center overflow-x-hidden px-4 py-8 sm:px-6 sm:py-12">
+      <div className="absolute inset-0 bg-white/45" aria-hidden="true" />
+      <div className="relative z-10 w-full max-w-[26rem]">
+        <div className="flex items-center justify-center gap-3" aria-label="学习小助手">
+          <span aria-hidden="true" className="auth-brand-mark font-kai grid h-11 w-11 place-items-center rounded-lg bg-primary text-2xl text-white">
+            学
+          </span>
+          <div>
+            <p className="font-kai text-xl font-semibold tracking-wide text-ink">学习小助手</p>
+            <p className="mt-0.5 text-xs text-secondary">把一门课，学成每天的进步</p>
+          </div>
+        </div>
+        <Card className="auth-card mt-6">
+          <p className="text-xs font-medium tracking-widest text-primary">开始一段学习</p>
+          <h1 className="mt-2 text-2xl font-semibold tracking-tight text-ink">创建你的账号</h1>
+          <p className="mt-2 text-sm leading-relaxed text-secondary">公开课打开就能学，也可以用一个主题再开一门。</p>
 
-        <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+        <form onSubmit={handleSubmit} className="mt-6 space-y-5">
           <div>
             <label htmlFor="username" className={LABEL_CLASS}>
               用户名
@@ -90,10 +100,15 @@ export default function RegisterPage() {
               id="username"
               name="username"
               autoComplete="username"
+              autoCapitalize="none"
+              spellCheck={false}
               value={username}
               onChange={(e) => setUsername(e.target.value)}
+              disabled={submitting}
+              aria-invalid={Boolean(error) && !USERNAME_PATTERN.test(username)}
+              aria-describedby={error ? "register-error" : undefined}
               required
-              className="mt-1"
+              className="mt-1.5"
               placeholder="字母/数字/下划线/连字符"
             />
           </div>
@@ -105,9 +120,11 @@ export default function RegisterPage() {
             <Input
               id="displayName"
               name="displayName"
+              autoComplete="nickname"
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
-              className="mt-1"
+              disabled={submitting}
+              className="mt-1.5"
               placeholder="例如：准备省考的小李"
             />
           </div>
@@ -116,49 +133,58 @@ export default function RegisterPage() {
             <label htmlFor="password" className={LABEL_CLASS}>
               密码
             </label>
-            <Input
-              id="password"
-              name="password"
-              type="password"
-              autoComplete="new-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              className="mt-1"
-              placeholder="至少 8 位，含字母与数字"
-            />
+            <div className="mt-1.5">
+              <PasswordInput
+                id="password"
+                name="password"
+                autoComplete="new-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                disabled={submitting}
+                aria-invalid={Boolean(error) && (password.length < 8 || !/[A-Za-z]/.test(password) || !/\d/.test(password))}
+                aria-describedby={error ? "register-error" : undefined}
+                required
+                placeholder="至少 8 位，含字母与数字"
+              />
+            </div>
           </div>
 
           <div>
             <label htmlFor="confirm" className={LABEL_CLASS}>
               确认密码
             </label>
-            <Input
-              id="confirm"
-              name="confirm"
-              type="password"
-              autoComplete="new-password"
-              value={confirm}
-              onChange={(e) => setConfirm(e.target.value)}
-              required
-              className="mt-1"
-            />
+            <div className="mt-1.5">
+              <PasswordInput
+                id="confirm"
+                name="confirm"
+                autoComplete="new-password"
+                value={confirm}
+                onChange={(e) => setConfirm(e.target.value)}
+                disabled={submitting}
+                aria-invalid={Boolean(error) && password !== confirm}
+                aria-describedby={error ? "register-error" : undefined}
+                required
+                placeholder="再次输入密码"
+              />
+            </div>
           </div>
 
-          <FieldError>{error}</FieldError>
+          <FieldError id="register-error">{error}</FieldError>
 
           <Button type="submit" className="w-full" loading={submitting}>
             {submitting ? "注册中…" : "注册并登录"}
           </Button>
         </form>
 
-        <p className="mt-6 text-center text-sm text-secondary">
+        <p className="mt-4 text-center text-sm text-secondary">
           已有账号？
-          <Link href="/login" className="ml-1 font-medium text-primary underline">
+          <Link href="/login" className="ml-1 inline-flex min-h-11 items-center font-medium text-primary underline underline-offset-4">
             去登录
           </Link>
         </p>
-      </Card>
+        </Card>
+        <p className="mt-5 text-center text-xs tracking-wide text-secondary">学习进度与私有课程仅对当前账号可见</p>
+      </div>
     </main>
   );
 }

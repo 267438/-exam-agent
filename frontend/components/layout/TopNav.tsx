@@ -7,7 +7,7 @@
 
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -64,8 +64,8 @@ function NavLinks({
             aria-current={active ? "page" : undefined}
             onClick={onNavigate}
             className={cn(
-              "rounded-md px-3 text-sm whitespace-nowrap transition-colors",
-              stacked ? "block py-1.5" : "relative flex h-full shrink-0 items-center",
+              "rounded-md px-3 text-sm whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
+              stacked ? "flex min-h-11 items-center py-2" : "relative flex h-full shrink-0 items-center",
               active
                 ? stacked
                   ? "bg-primary-subtle font-medium text-primary"
@@ -87,6 +87,29 @@ export default function TopNav() {
   const [loggingOut, setLoggingOut] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuPath, setMenuPath] = useState(pathname);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setMenuOpen(false);
+      menuButtonRef.current?.focus();
+    };
+    const onPointerDown = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (!menuRef.current?.contains(target) && !menuButtonRef.current?.contains(target)) {
+        setMenuOpen(false);
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    document.addEventListener("mousedown", onPointerDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("mousedown", onPointerDown);
+    };
+  }, [menuOpen]);
   if (menuPath !== pathname) {
     setMenuPath(pathname);
     setMenuOpen(false);
@@ -119,7 +142,7 @@ export default function TopNav() {
           <span className="font-kai">学习小助手</span>
         </Link>
 
-        <nav className="hidden h-full min-w-0 flex-1 items-center justify-center gap-0.5 overflow-x-auto lg:flex">
+        <nav aria-label="主导航" className="hidden h-full min-w-0 flex-1 items-center justify-center gap-0.5 overflow-x-auto lg:flex">
           <NavLinks items={visibleNav} pathname={pathname} />
         </nav>
 
@@ -135,24 +158,26 @@ export default function TopNav() {
             </span>
           )}
           <Button
+            ref={menuButtonRef}
             variant="ghost"
             size="sm"
-            className="lg:hidden"
+            className="min-h-11 min-w-11 lg:hidden"
             aria-label={menuOpen ? "收起菜单" : "打开菜单"}
             aria-expanded={menuOpen}
+            aria-controls="mobile-navigation"
             onClick={() => setMenuOpen((open) => !open)}
           >
             {menuOpen ? "关闭" : "菜单"}
           </Button>
-          <Button variant="ghost" size="sm" onClick={handleLogout} loading={loggingOut}>
+          <Button variant="ghost" size="sm" className="min-h-11" onClick={handleLogout} loading={loggingOut}>
             退出
           </Button>
         </div>
       </div>
 
       {menuOpen && (
-        <div className="absolute inset-x-0 top-16 z-40 border-b border-line bg-surface p-3 shadow-sm lg:hidden">
-          <nav className="flex flex-col gap-1">
+        <div ref={menuRef} id="mobile-navigation" className="absolute inset-x-0 top-16 z-40 rounded-b-xl border-b border-line bg-surface p-3 shadow-lg lg:hidden">
+          <nav aria-label="移动端主导航" className="flex flex-col gap-1">
             <NavLinks
               items={visibleNav}
               pathname={pathname}

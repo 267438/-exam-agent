@@ -57,7 +57,7 @@ export default function AiLearningBoard({
   const [coachDrawerOpen, setCoachDrawerOpen] = useState(false);
   const coachBtnRef = useRef<HTMLButtonElement>(null);
   const outlineBtnRef = useRef<HTMLButtonElement>(null);
-  const mainRef = useRef<HTMLElement>(null);
+  const mainRef = useRef<HTMLDivElement>(null);
   const [outlineOpen, setOutlineOpen] = useState(false);
   const [tab, setTab] = useState<"lesson" | "practice" | "quiz" | "review">("lesson");
   const changeTab = (next: typeof tab) => { setTab(next); mainRef.current?.scrollTo({ top: 0 }); };
@@ -123,12 +123,16 @@ export default function AiLearningBoard({
   const fetchData = useCallback(async () => {
     setError(null);
     try {
-      const [p, d] = await Promise.all([
+      const [progressResult, dueResult] = await Promise.allSettled([
         getLearningProgress(courseSlug),
         getDueReviews(courseSlug),
       ]);
-      setProgress(p);
-      setDue(d);
+      if (progressResult.status === "rejected") throw progressResult.reason;
+      setProgress(progressResult.value);
+      setDue(dueResult.status === "fulfilled" ? dueResult.value : null);
+      if (dueResult.status === "rejected") {
+        setError("课程已打开，但到期复习暂时无法加载。可点击重试，不影响讲义和小测。");
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "加载失败");
     } finally {
@@ -149,15 +153,16 @@ export default function AiLearningBoard({
     let cancelled = false;
     void (async () => {
       try {
-        const [p, d] = await Promise.all([
-        getLearningProgress(courseSlug),
-        getDueReviews(courseSlug),
-      ]);
+        const [progressResult, dueResult] = await Promise.allSettled([
+          getLearningProgress(courseSlug),
+          getDueReviews(courseSlug),
+        ]);
+        if (progressResult.status === "rejected") throw progressResult.reason;
         if (cancelled) return;
-        setProgress(p);
-        setFocusDay(p.current_day);
-        setDue(d);
-        setError(null);
+        setProgress(progressResult.value);
+        setFocusDay(progressResult.value.current_day);
+        setDue(dueResult.status === "fulfilled" ? dueResult.value : null);
+        setError(dueResult.status === "rejected" ? "课程已打开，但到期复习暂时无法加载。可点击重试，不影响讲义和小测。" : null);
       } catch (err) {
         if (!cancelled) setError(err instanceof Error ? err.message : "加载失败");
       } finally {
@@ -211,9 +216,9 @@ export default function AiLearningBoard({
         outline={progress && <LearningOutline days={progress.days} selectedDay={selectedDay} onSelect={selectDay} className="h-full overflow-y-auto px-3 py-3" />}
         coach={<AskPanel onCollapse={() => setCoachOpen(false)} courseSlug={courseSlug} />}
       />
-      <main ref={mainRef} className={`min-w-0 flex-1 bg-surface px-4 py-6 sm:px-7 lg:px-9 ${coachDrawerOpen || outlineOpen ? "overflow-hidden" : "overflow-y-auto"}`}>
+      <div ref={mainRef} className={`min-w-0 flex-1 bg-surface px-4 py-6 sm:px-7 lg:px-9 ${coachDrawerOpen || outlineOpen ? "overflow-hidden" : "overflow-y-auto"}`}>
         <div className="mx-auto max-w-4xl">
-          {error && <Banner tone="danger" className="mb-5" onDismiss={() => setError(null)}>{error}</Banner>}
+          {error && <Banner tone="danger" className="mb-5" onDismiss={() => setError(null)}><div className="flex flex-wrap items-center gap-3"><span className="min-w-0 flex-1">{error}</span><Button variant="secondary" size="sm" loading={loading} onClick={() => { setLoading(true); void fetchData(); }}>重试</Button></div></Banner>}
           {toast && <Banner tone="success" className="mb-5">{toast}</Banner>}
           {loading && !progress && <p className="flex items-center gap-2 text-sm text-muted"><Spinner size="md" />正在读取课程…</p>}
           {progress && <>
@@ -223,10 +228,10 @@ export default function AiLearningBoard({
               <LessonPanel key={`${courseSlug}:${selectedDay}`} maxUnlockedDay={progress.max_unlocked_day} reloadToken={contentToken} focusDay={selectedDay} onGateUpdate={handleGateUpdate} courseSlug={courseSlug} allowGeneratedDays={progress.allow_generated_days !== false} view={tab === "practice" ? "practice" : "lesson"} active={tab === "lesson" && !outlineOpen && !coachDrawerOpen} showDayNavigation={false} onContinue={() => changeTab(selected?.practice_available ? "practice" : "quiz")} />
             </section>
             <section id="public-quiz" role="tabpanel" hidden={tab !== "quiz"} aria-label="本日小测"><QuizPanel key={`${courseSlug}:${selectedDay}`} onSubmitted={handleContentChanged} maxUnlockedDay={progress.max_unlocked_day} gateMap={gateMap} onGateSkip={handleGateSkip} onEnterNextDay={selectDay} focusDay={selectedDay} showDayNavigation={false} courseSlug={courseSlug} allowGeneratedDays={progress.allow_generated_days !== false} /></section>
-            <section id="public-review" role="tabpanel" hidden={tab !== "review"} aria-label="到期复习与学习记录" className="space-y-6"><ReviewDueList items={due?.items ?? []} onComplete={handleComplete} completingId={completingId} /><details><summary className="cursor-pointer text-sm text-primary">学习进度与薄弱点</summary><div className="mt-4"><ProgressCard progress={progress} /></div></details><details><summary className="cursor-pointer text-sm text-primary">完整路线与成绩</summary><div className="mt-4"><OutlineTable days={progress.days} maxUnlockedDay={progress.max_unlocked_day} /></div></details></section>
+            <section id="public-review" role="tabpanel" hidden={tab !== "review"} aria-label="到期复习与学习记录" className="space-y-6">{due ? <ReviewDueList items={due.items} onComplete={handleComplete} completingId={completingId} /> : <Banner>到期复习尚未加载，请使用上方「重试」。讲义和小测不受影响。</Banner>}<details><summary className="cursor-pointer text-sm text-primary">学习进度与薄弱点</summary><div className="mt-4"><ProgressCard progress={progress} /></div></details><details><summary className="cursor-pointer text-sm text-primary">完整路线与成绩</summary><div className="mt-4"><OutlineTable days={progress.days} maxUnlockedDay={progress.max_unlocked_day} /></div></details></section>
           </>}
         </div>
-      </main>
+      </div>
       <BoardDrawer open={outlineOpen} title="课程路线" onClose={() => setOutlineOpen(false)} returnFocusRef={outlineBtnRef}>{progress && <LearningOutline days={progress.days} selectedDay={selectedDay} onSelect={selectDay} className="min-h-0 flex-1 overflow-y-auto px-3 py-3" />}</BoardDrawer>
       <BoardDrawer open={coachDrawerOpen} title="向本课提问" onClose={() => setCoachDrawerOpen(false)} returnFocusRef={coachBtnRef}><AskPanel courseSlug={courseSlug} /></BoardDrawer>
     </div>

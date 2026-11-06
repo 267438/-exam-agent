@@ -65,7 +65,8 @@ export default function BackgroundMenu() {
     <div className="relative" ref={rootRef}>
       <button
         type="button"
-        className="inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm text-secondary hover:bg-hover hover:text-ink"
+        className="inline-flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-md px-2.5 text-sm text-secondary transition-colors hover:bg-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+        aria-label="更换背景"
         aria-expanded={open}
         aria-controls="bg-menu"
         onClick={() => setOpen((value) => !value)}
@@ -75,7 +76,7 @@ export default function BackgroundMenu() {
           <path d="M3 16l5-5 4 4 3-3 6 6" />
           <circle cx="16" cy="9" r="1.6" />
         </svg>
-        背景
+        <span className="hidden sm:inline">背景</span>
       </button>
       {open && (
         <div

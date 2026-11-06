@@ -166,11 +166,11 @@ export default function QuizPanel({
                       <span className="text-xs text-secondary">{point.name}</span>
                     )}
                   </div>
-                  <p className="mb-3 text-[15px] leading-7 whitespace-pre-wrap text-ink">
+                  <p id={`custom-question-${q.index}`} className="mb-3 text-[15px] leading-7 whitespace-pre-wrap text-ink">
                     {q.question}
                   </p>
 
-                  <div className="space-y-2">
+                  <div className="space-y-2" role="radiogroup" aria-labelledby={`custom-question-${q.index}`}>
                     {q.options.map((opt) => {
                       const chosen = answers[q.index] === opt.key;
                       const isCorrect = grade && grade.answer === opt.key;
@@ -235,6 +235,8 @@ export default function QuizPanel({
               }`}
             >
               <p
+                role="status"
+                aria-live="polite"
                 className={`mb-1 text-lg font-semibold ${
                   result.passed ? "text-success-strong" : "text-warning-strong"
                 }`}

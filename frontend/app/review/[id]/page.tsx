@@ -163,6 +163,7 @@ export default function ReviewDetailPage() {
                 <button
                   key={level}
                   type="button"
+                  aria-pressed={item.mastery_level === level}
                   onClick={() => handleMasteryChange(level)}
                   className="shrink-0"
                 >
@@ -211,9 +212,10 @@ export default function ReviewDetailPage() {
       <Card bodyClassName="space-y-6">
         {/* 题目 */}
         <div>
-          <label className="mb-2 block text-sm font-medium text-secondary">题目内容</label>
+          <label htmlFor="review-question" className="mb-2 block text-sm font-medium text-secondary">题目内容</label>
           {editing ? (
             <Textarea
+              id="review-question"
               value={editData.question || ""}
               onChange={(e) => setEditData({ ...editData, question: e.target.value })}
               rows={4}
@@ -226,11 +228,12 @@ export default function ReviewDetailPage() {
         <hr className="border-line" />
 
         {/* 答案对比 */}
-        <div className="grid grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
           <div>
-            <label className="mb-2 block text-sm font-medium text-secondary">我的答案</label>
+            <label htmlFor="review-user-answer" className="mb-2 block text-sm font-medium text-secondary">我的答案</label>
             {editing ? (
               <Input
+                id="review-user-answer"
                 value={editData.user_answer || ""}
                 onChange={(e) => setEditData({ ...editData, user_answer: e.target.value })}
               />
@@ -239,14 +242,15 @@ export default function ReviewDetailPage() {
             )}
           </div>
           <div>
-            <label className="mb-2 block text-sm font-medium text-secondary">正确答案</label>
+            <label htmlFor="review-correct-answer" className="mb-2 block text-sm font-medium text-secondary">正确答案</label>
             {editing ? (
               <Input
+                id="review-correct-answer"
                 value={editData.correct_answer || ""}
                 onChange={(e) => setEditData({ ...editData, correct_answer: e.target.value })}
               />
             ) : (
-              <p className="font-medium text-success">{item.correct_answer || "—"}</p>
+              <p className="font-medium text-success-strong">{item.correct_answer || "—"}</p>
             )}
           </div>
         </div>
@@ -254,11 +258,12 @@ export default function ReviewDetailPage() {
         <hr className="border-line" />
 
         {/* 模块 + 错误原因 */}
-        <div className="grid grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
           <div>
-            <label className="mb-2 block text-sm font-medium text-secondary">所属模块</label>
+            <label htmlFor="review-module" className="mb-2 block text-sm font-medium text-secondary">所属模块</label>
             {editing ? (
               <select
+                id="review-module"
                 value={editData.module || "通用"}
                 onChange={(e) => setEditData({ ...editData, module: e.target.value })}
                 className={SELECT_CLASS}
@@ -274,9 +279,10 @@ export default function ReviewDetailPage() {
             )}
           </div>
           <div>
-            <label className="mb-2 block text-sm font-medium text-secondary">错误原因</label>
+            <label htmlFor="review-error-reason" className="mb-2 block text-sm font-medium text-secondary">错误原因</label>
             {editing ? (
               <select
+                id="review-error-reason"
                 value={editData.error_reason || ""}
                 onChange={(e) => setEditData({ ...editData, error_reason: e.target.value })}
                 className={SELECT_CLASS}
@@ -297,9 +303,10 @@ export default function ReviewDetailPage() {
 
         {/* AI 分析 */}
         <div>
-          <label className="mb-2 block text-sm font-medium text-secondary">AI 分析</label>
+          <label htmlFor="review-analysis" className="mb-2 block text-sm font-medium text-secondary">AI 分析</label>
           {editing ? (
             <Textarea
+              id="review-analysis"
               value={editData.analysis || ""}
               onChange={(e) => setEditData({ ...editData, analysis: e.target.value })}
               rows={3}
@@ -314,9 +321,10 @@ export default function ReviewDetailPage() {
 
         {/* 避免方法 */}
         <div>
-          <label className="mb-2 block text-sm font-medium text-secondary">避免方法</label>
+          <label htmlFor="review-avoidance-tip" className="mb-2 block text-sm font-medium text-secondary">避免方法</label>
           {editing ? (
             <Textarea
+              id="review-avoidance-tip"
               value={editData.avoidance_tip || ""}
               onChange={(e) => setEditData({ ...editData, avoidance_tip: e.target.value })}
               rows={2}
@@ -330,7 +338,7 @@ export default function ReviewDetailPage() {
         </div>
 
         {/* 时间信息 */}
-        <div className="flex gap-6 border-t border-line pt-3 text-xs text-muted">
+        <div className="flex flex-wrap gap-x-6 gap-y-2 border-t border-line pt-3 text-xs text-muted">
           <span>创建：{new Date(item.created_at).toLocaleString("zh-CN")}</span>
           <span>更新：{new Date(item.updated_at).toLocaleString("zh-CN")}</span>
         </div>

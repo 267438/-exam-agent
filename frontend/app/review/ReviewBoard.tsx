@@ -44,7 +44,7 @@ const MASTERY_TONES: Record<number, "red" | "amber" | "green"> = {
 
 /** 原生 select 的统一外观（本期不做 Select 原语，见设计文档第五节） */
 const SELECT_CLASS =
-  "rounded-md border border-line-strong bg-surface px-3 py-1.5 text-sm text-ink " +
+  "min-h-11 rounded-md border border-line-strong bg-surface px-3 py-1.5 text-base text-ink sm:text-sm " +
   "outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20";
 
 const EMPTY_FORM: WrongQuestionCreate = {
@@ -67,6 +67,7 @@ export default function ReviewBoard({ dueOnly = false }: { dueOnly?: boolean }) 
   const [filterMastery, setFilterMastery] = useState<number | undefined>(undefined);
   const [page, setPage] = useState(1);
   const [pageFor, setPageFor] = useState("全部:");
+  const [pendingMasteryId, setPendingMasteryId] = useState<number | null>(null);
   const filterKey = `${filterModule}:${filterMastery ?? "all"}`;
   if (pageFor !== filterKey) {
     setPageFor(filterKey);
@@ -143,12 +144,16 @@ export default function ReviewBoard({ dueOnly = false }: { dueOnly?: boolean }) 
   };
 
   const handleMasteryToggle = async (item: WrongQuestion) => {
+    if (pendingMasteryId != null) return;
     const nextLevel = ((item.mastery_level + 1) % 3) as 0 | 1 | 2;
+    setPendingMasteryId(item.id);
     try {
       await updateWrongQuestion(item.id, { mastery_level: nextLevel });
-      fetchData();
+      await fetchData();
     } catch (err) {
       setError(err instanceof Error ? err.message : "更新失败");
+    } finally {
+      setPendingMasteryId(null);
     }
   };
 
@@ -168,6 +173,7 @@ export default function ReviewBoard({ dueOnly = false }: { dueOnly?: boolean }) 
       {/* 筛选工具栏 */}
       <div className="flex flex-wrap items-center gap-3">
         <select
+          aria-label="按模块筛选"
           value={filterModule}
           onChange={(e) => {
             setLoading(true);
@@ -183,6 +189,7 @@ export default function ReviewBoard({ dueOnly = false }: { dueOnly?: boolean }) 
         </select>
 
         <select
+          aria-label="按掌握状态筛选"
           value={filterMastery === undefined ? "all" : filterMastery}
           onChange={(e) => {
             setLoading(true);
@@ -209,12 +216,13 @@ export default function ReviewBoard({ dueOnly = false }: { dueOnly?: boolean }) 
       {/* 新增表单 */}
       {showForm && (
         <Card title="新增错题">
-          <div className="grid grid-cols-2 gap-4">
-            <div className="col-span-2">
-              <label className="mb-1 block text-sm font-medium text-secondary">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="col-span-1 sm:col-span-2">
+              <label htmlFor="wrong-question" className="mb-1.5 block text-sm font-medium text-secondary">
                 题目内容 <span className="text-danger">*</span>
               </label>
               <Textarea
+                id="wrong-question"
                 value={formData.question}
                 onChange={(e) => setFormData({ ...formData, question: e.target.value })}
                 rows={3}
@@ -222,22 +230,25 @@ export default function ReviewBoard({ dueOnly = false }: { dueOnly?: boolean }) 
               />
             </div>
             <div>
-              <label className="mb-1 block text-sm font-medium text-secondary">用户答案</label>
+              <label htmlFor="wrong-user-answer" className="mb-1.5 block text-sm font-medium text-secondary">用户答案</label>
               <Input
+                id="wrong-user-answer"
                 value={formData.user_answer}
                 onChange={(e) => setFormData({ ...formData, user_answer: e.target.value })}
               />
             </div>
             <div>
-              <label className="mb-1 block text-sm font-medium text-secondary">正确答案</label>
+              <label htmlFor="wrong-correct-answer" className="mb-1.5 block text-sm font-medium text-secondary">正确答案</label>
               <Input
+                id="wrong-correct-answer"
                 value={formData.correct_answer}
                 onChange={(e) => setFormData({ ...formData, correct_answer: e.target.value })}
               />
             </div>
             <div>
-              <label className="mb-1 block text-sm font-medium text-secondary">所属模块</label>
+              <label htmlFor="wrong-module" className="mb-1.5 block text-sm font-medium text-secondary">所属模块</label>
               <select
+                id="wrong-module"
                 value={formData.module}
                 onChange={(e) => setFormData({ ...formData, module: e.target.value })}
                 className={`w-full ${SELECT_CLASS}`}
@@ -250,8 +261,9 @@ export default function ReviewBoard({ dueOnly = false }: { dueOnly?: boolean }) 
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-sm font-medium text-secondary">错误原因</label>
+              <label htmlFor="wrong-error-reason" className="mb-1.5 block text-sm font-medium text-secondary">错误原因</label>
               <select
+                id="wrong-error-reason"
                 value={formData.error_reason}
                 onChange={(e) => setFormData({ ...formData, error_reason: e.target.value })}
                 className={`w-full ${SELECT_CLASS}`}
@@ -265,9 +277,10 @@ export default function ReviewBoard({ dueOnly = false }: { dueOnly?: boolean }) 
                 <option value="选项辨析不清">选项辨析不清</option>
               </select>
             </div>
-            <div className="col-span-2">
-              <label className="mb-1 block text-sm font-medium text-secondary">避免方法</label>
+            <div className="col-span-1 sm:col-span-2">
+              <label htmlFor="wrong-avoidance-tip" className="mb-1.5 block text-sm font-medium text-secondary">避免方法</label>
               <Input
+                id="wrong-avoidance-tip"
                 value={formData.avoidance_tip}
                 onChange={(e) => setFormData({ ...formData, avoidance_tip: e.target.value })}
                 placeholder="下次如何避免类似错误..."
@@ -297,7 +310,7 @@ export default function ReviewBoard({ dueOnly = false }: { dueOnly?: boolean }) 
           <Spinner size="md" />
           加载中…
         </div>
-      ) : !data || data.items.length === 0 ? (
+      ) : !data ? null : data.items.length === 0 ? (
         <div className="flex h-40 items-center justify-center text-muted">
           <div className="text-center">
             <p className="mb-2 text-3xl">📭</p>
@@ -311,13 +324,15 @@ export default function ReviewBoard({ dueOnly = false }: { dueOnly?: boolean }) 
               key={item.id}
               className="rounded-lg border border-line bg-surface p-4 transition-colors hover:border-line-strong"
             >
-              <div className="flex items-start gap-3">
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:gap-3">
                 {/* 掌握状态：整块可点，点击循环切换 */}
                 <button
                   type="button"
                   onClick={() => handleMasteryToggle(item)}
                   title="点击切换掌握状态"
-                  className="mt-0.5 shrink-0"
+                  aria-label={`当前${MASTERY_LABELS[item.mastery_level]}，点击切换为${MASTERY_LABELS[(item.mastery_level + 1) % 3]}`}
+                  disabled={pendingMasteryId != null}
+                  className="self-start rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:cursor-wait disabled:opacity-60 sm:mt-0.5 sm:shrink-0"
                 >
                   <Badge tone={MASTERY_TONES[item.mastery_level]}>
                     {item.module === "考公专项" ? "人工自评：" : ""}{MASTERY_LABELS[item.mastery_level]}
@@ -332,14 +347,14 @@ export default function ReviewBoard({ dueOnly = false }: { dueOnly?: boolean }) 
                     {item.error_reason && <span>原因: {item.error_reason}</span>}
                     {item.user_answer && <span>我的答案: {item.user_answer}</span>}
                     {item.correct_answer && (
-                      <span className="text-success">正确: {item.correct_answer}</span>
+                      <span className="text-success-strong">正确: {item.correct_answer}</span>
                     )}
                     <span>{new Date(item.created_at).toLocaleDateString("zh-CN")}</span>
                   </div>
                 </div>
 
                 {/* 操作 */}
-                <div className="flex shrink-0 gap-2">
+                <div className="flex shrink-0 gap-2 self-end sm:self-auto">
                   <Link
                     href={`/review/${item.id}`}
                     className={buttonClasses({ variant: "secondary", size: "sm" })}

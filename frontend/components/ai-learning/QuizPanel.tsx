@@ -312,12 +312,12 @@ export default function QuizPanel({
                       <span className="text-xs text-secondary">{point.name}</span>
                     )}
                   </div>
-                  <p className="mb-3 text-[15px] leading-7 whitespace-pre-wrap text-ink">
+                  <p id={`public-question-${q.index}`} className="mb-3 text-[15px] leading-7 whitespace-pre-wrap text-ink">
                     {q.content}
                   </p>
 
                   {q.has_options ? (
-                    <div className="space-y-2">
+                    <div className="space-y-2" role="radiogroup" aria-labelledby={`public-question-${q.index}`}>
                       {q.options.map((opt) => {
                         const chosen = answers[q.index] === opt.key;
                         return (
@@ -351,6 +351,7 @@ export default function QuizPanel({
                     </div>
                   ) : (
                     <Textarea
+                      aria-labelledby={`public-question-${q.index}`}
                       value={answers[q.index] ?? ""}
                       disabled={!!result}
                       onChange={(e) =>
@@ -398,7 +399,7 @@ export default function QuizPanel({
 
           {result ? (
             <div className="rounded-lg border border-primary-border bg-primary-subtle p-4">
-              <p className="mb-1 text-lg font-semibold text-ink">
+              <p role="status" aria-live="polite" className="mb-1 text-lg font-semibold text-ink">
                 得分：{result.score} / {result.total}
                 <span className="ml-3 text-sm font-normal text-primary">
                   已判定 {result.judged} 题

@@ -270,7 +270,7 @@ export default function CourseBoard({ courseId }: { courseId: number }) {
   const [error, setError] = useState<string | null>(null);
   const [selectedDay, setSelectedDay] = useState(0);
   const [tab, setTab] = useState<"lesson" | "quiz" | "review">("lesson");
-  const mainRef = useRef<HTMLElement>(null);
+  const mainRef = useRef<HTMLDivElement>(null);
   const changeTab = (next: typeof tab) => { setTab(next); mainRef.current?.scrollTo({ top: 0 }); };
   const selectDay = (day: number) => { setSelectedDay(day); changeTab("lesson"); };
   const [coachOpen, setCoachOpen] = useState(true);
@@ -488,7 +488,7 @@ export default function CourseBoard({ courseId }: { courseId: number }) {
       />
 
       {/* 正文：唯一页面级滚动轴；抽屉打开时锁滚动 */}
-      <main
+      <div
         ref={mainRef}
         className={`min-w-0 flex-1 bg-surface px-4 py-6 sm:px-7 lg:px-9 ${drawerOpen ? "overflow-hidden" : "overflow-y-auto"}`}
       >
@@ -531,6 +531,7 @@ export default function CourseBoard({ courseId }: { courseId: number }) {
               </div>
             )}
           </div>
+          {!showLearningNav && <h1 className="sr-only">{detail.title}</h1>}
           {error && (
             <Banner tone="danger" onDismiss={() => setError(null)}>
               {error}
@@ -627,7 +628,7 @@ export default function CourseBoard({ courseId }: { courseId: number }) {
             </>
           )}
         </div>
-      </main>
+      </div>
 
       {showLearningNav && (
         <>

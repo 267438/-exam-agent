@@ -46,7 +46,7 @@ export default function Banner({
           type="button"
           onClick={onDismiss}
           aria-label="关闭提示"
-          className="shrink-0 rounded px-1 leading-none transition-opacity hover:opacity-60"
+          className="-mr-2 -mt-1 grid h-8 w-8 shrink-0 place-items-center rounded-md leading-none transition-colors hover:bg-surface/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
         >
           ×
         </button>

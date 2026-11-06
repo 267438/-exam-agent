@@ -18,6 +18,7 @@ import { useRouter } from "next/navigation";
 import Button from "@/components/ui/Button";
 import FieldError from "@/components/ui/FieldError";
 import Input from "@/components/ui/Input";
+import PasswordInput from "@/components/ui/PasswordInput";
 
 /** 字段标签的统一外观 */
 const LABEL_CLASS = "block text-sm font-medium text-secondary";
@@ -73,7 +74,7 @@ export default function LoginForm({ nextPath }: { nextPath: string }) {
 
   return (
     <>
-      <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+      <form onSubmit={handleSubmit} className="mt-6 space-y-5">
         <div>
           <label htmlFor="username" className={LABEL_CLASS}>
             用户名
@@ -82,10 +83,15 @@ export default function LoginForm({ nextPath }: { nextPath: string }) {
             id="username"
             name="username"
             autoComplete="username"
+            autoCapitalize="none"
+            spellCheck={false}
             value={username}
             onChange={(e) => setUsername(e.target.value)}
+            disabled={submitting}
+            aria-invalid={Boolean(error)}
+            aria-describedby={error ? "login-error" : undefined}
             required
-            className="mt-1"
+            className="mt-1.5"
             placeholder="请输入用户名"
           />
         </div>
@@ -94,20 +100,23 @@ export default function LoginForm({ nextPath }: { nextPath: string }) {
           <label htmlFor="password" className={LABEL_CLASS}>
             密码
           </label>
-          <Input
-            id="password"
-            name="password"
-            type="password"
-            autoComplete="current-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-            className="mt-1"
-            placeholder="请输入密码"
-          />
+          <div className="mt-1.5">
+            <PasswordInput
+              id="password"
+              name="password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              disabled={submitting}
+              aria-invalid={Boolean(error)}
+              aria-describedby={error ? "login-error" : undefined}
+              required
+              placeholder="请输入密码"
+            />
+          </div>
         </div>
 
-        <FieldError>{error}</FieldError>
+        <FieldError id="login-error">{error}</FieldError>
 
         <Button type="submit" className="w-full" loading={submitting}>
           {submitting ? "登录中…" : "登录"}
@@ -117,7 +126,7 @@ export default function LoginForm({ nextPath }: { nextPath: string }) {
       {registrationOpen && (
         <p className="mt-6 text-center text-sm text-secondary">
           还没有账号？
-          <Link href="/register" className="ml-1 font-medium text-primary underline">
+          <Link href="/register" className="ml-1 inline-flex min-h-11 items-center font-medium text-primary underline underline-offset-4">
             注册
           </Link>
         </p>

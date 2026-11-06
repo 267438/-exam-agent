@@ -1,7 +1,8 @@
 /**
  * 通用确认弹框：课程推进、重新生成等「需要用户明确确认」的动作使用。
  *
- * 点遮罩 / 按 Esc 视为取消；打开时自动聚焦确认按钮，Tab 在弹窗内循环。
+ * 点遮罩 / 按 Esc 视为取消；Tab 在弹窗内循环，关闭后把焦点还给触发按钮。
+ * 普通动作默认聚焦确认；危险动作默认聚焦取消，减少误操作。
  * 视觉对齐 token：遮罩用 `bg-ink/40`，面板为浮层故用 `shadow-sm`
  * （设计规范中阴影只给弹窗/下拉这类浮层，内容分层一律用边框）。
  */
@@ -36,11 +37,13 @@ export default function ConfirmModal({
   loading?: boolean;
 }) {
   const confirmRef = useRef<HTMLButtonElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
-    confirmRef.current?.focus();
+    const previousActiveElement = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    (confirmVariant === "danger" ? cancelRef : confirmRef).current?.focus();
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
 
@@ -73,8 +76,9 @@ export default function ConfirmModal({
     return () => {
       document.removeEventListener("keydown", onKey);
       document.body.style.overflow = previousOverflow;
+      if (previousActiveElement?.isConnected) previousActiveElement.focus();
     };
-  }, [open, onCancel]);
+  }, [open, onCancel, confirmVariant]);
 
   if (!open) return null;
 
@@ -94,7 +98,7 @@ export default function ConfirmModal({
         <h3 className="text-base font-semibold text-ink">{title}</h3>
         {children && <div className="mt-2 text-sm text-secondary">{children}</div>}
         <div className="mt-5 flex justify-end gap-2">
-          <Button variant="secondary" onClick={onCancel} disabled={loading}>
+          <Button ref={cancelRef} variant="secondary" onClick={onCancel} disabled={loading}>
             {cancelText}
           </Button>
           <Button ref={confirmRef} variant={confirmVariant} onClick={onConfirm} loading={loading}>

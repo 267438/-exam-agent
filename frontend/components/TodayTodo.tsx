@@ -178,6 +178,7 @@ function DueReview({
   wrong,
   recalls,
   wrongTotal,
+  wrongTotalFailed,
   onRetry,
   headingId,
   emptyNote,
@@ -186,6 +187,7 @@ function DueReview({
   wrong: TodayTodoItem | undefined;
   recalls: TodayTodoItem[];
   wrongTotal: number | null;
+  wrongTotalFailed: boolean;
   onRetry: () => void;
   headingId: string;
   emptyNote?: boolean;
@@ -197,7 +199,7 @@ function DueReview({
           <svg aria-hidden="true" className="text-primary" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><path d="M5 20C11 16 15 11 18 4M9 17C3 16 3 10 4 8c5 0 7 4 5 9ZM14 12c0-5 4-8 8-7-1 5-4 7-8 7ZM13 11C8 9 8 5 10 2c4 2 5 5 3 9Z" /></svg>
           该复习了
         </h2>
-        <button type="button" className="rounded-sm text-xs text-secondary hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary" onClick={onRetry}>
+        <button type="button" className="-my-2 inline-flex min-h-11 min-w-14 items-center justify-center rounded-md px-2 text-xs text-secondary transition-colors hover:bg-hover hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40" onClick={onRetry}>
           刷新
         </button>
       </div>
@@ -246,11 +248,11 @@ function DueReview({
         </div>
       )}
       <p className="relative mt-auto border-t border-line pt-4 text-xs leading-relaxed text-secondary">先回忆，再看答案。</p>
-      <p className="relative mt-2 text-xs text-secondary">
-        <Link href="/review" className="text-primary hover:underline">
+      <p className="relative mt-2 flex flex-wrap items-center text-xs text-secondary">
+        <Link href="/review" className="inline-flex min-h-11 items-center rounded-sm text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40">
           错题本
         </Link>
-        {wrongTotal != null ? `里共 ${wrongTotal} 条错题` : "正在统计条数"}
+        {wrongTotalFailed ? "条数暂不可用" : wrongTotal != null ? `里共 ${wrongTotal} 条错题` : "正在统计条数"}
       </p>
     </section>
   );
@@ -271,6 +273,7 @@ function StudyCover({ day }: { day?: number | null }) {
 export default function TodayTodo() {
   const [data, setData] = useState<TodayResponse | null>(null);
   const [wrongTotal, setWrongTotal] = useState<number | null>(null);
+  const [wrongTotalFailed, setWrongTotalFailed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
@@ -278,6 +281,7 @@ export default function TodayTodo() {
   const retry = useCallback(() => {
     setLoading(true);
     setError(false);
+    setWrongTotalFailed(false);
     setReloadKey((value) => value + 1);
   }, []);
 
@@ -295,9 +299,14 @@ export default function TodayTodo() {
       });
     getWrongQuestions({ page: 1, page_size: 1 })
       .then((res) => {
-        if (!cancelled) setWrongTotal(res.total);
+        if (!cancelled) {
+          setWrongTotal(res.total);
+          setWrongTotalFailed(false);
+        }
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!cancelled) setWrongTotalFailed(true);
+      });
     return () => {
       cancelled = true;
     };
@@ -361,7 +370,7 @@ export default function TodayTodo() {
                 </section>
               )}
             </div>
-            <DueReview cardItems={cardItems} wrong={wrong} recalls={recalls} wrongTotal={wrongTotal} onRetry={retry} headingId="due-review" emptyNote={cardItems.length === 0 && !wrong && recalls.length === 0} />
+            <DueReview cardItems={cardItems} wrong={wrong} recalls={recalls} wrongTotal={wrongTotal} wrongTotalFailed={wrongTotalFailed} onRetry={retry} headingId="due-review" emptyNote={cardItems.length === 0 && !wrong && recalls.length === 0} />
           </div>
           {exam && (
             <article className="home-paper home-exam flex flex-wrap items-center justify-between gap-4 px-5 py-4 sm:px-6"><div className="flex min-w-0 items-center gap-4"><span className="home-exam-icon" aria-hidden="true"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M9 3v4h6V3M9 11h6M9 15h4" /></svg></span><div className="min-w-0"><p className="text-xs text-primary">在学专项 · 河南省考</p><h2 className="mt-1 font-kai text-xl font-semibold">资料分析专项训练</h2><p className="mt-1 text-xs leading-relaxed text-secondary">{exam.status === "awaiting_confirmation" ? "本周已结束，请预览下周或恢复安排。" : `今日专项预算 ${exam.estimated_minutes ?? 0} 分钟，${exam.count ?? 0} 项待完成。`}</p></div></div><Link href="/exam" className={buttonClasses({ variant: "secondary", className: "min-h-11" })}>{exam.status === "awaiting_confirmation" ? "查看专项安排" : "进入今日专项"}<span className="ml-2" aria-hidden="true">↗</span></Link></article>

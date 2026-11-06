@@ -37,8 +37,8 @@ const VARIANTS = {
 } as const;
 
 const SIZES = {
-  sm: "px-3 py-1.5 text-xs",
-  md: "px-4 py-2 text-sm",
+  sm: "min-h-9 px-3 py-1.5 text-xs",
+  md: "min-h-11 px-4 py-2 text-sm",
 } as const;
 
 export type ButtonVariant = keyof typeof VARIANTS;
@@ -57,7 +57,7 @@ export function buttonClasses({
   return cn(
     // 基础：行内弹性布局 + 焦点环 + 禁用态
     "inline-flex items-center justify-center gap-2 rounded-md font-medium transition-colors",
-    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
+    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2 focus-visible:ring-offset-surface",
     "disabled:cursor-not-allowed disabled:opacity-60",
     VARIANTS[variant],
     SIZES[size],

@@ -61,12 +61,12 @@ export default function CourseList() {
   return <div className="space-y-6">
     <PageHeader title="自建课" description="一个主题，一门按天推进的课。" actions={<><Button variant="ghost" size="sm" onClick={load} loading={loading}>刷新</Button><Link href="/courses/new" className={buttonClasses()}>＋ 新建课程</Link></>} />
     {error && <Banner tone="danger" onDismiss={() => setError(null)}>{error}</Banner>}
-    <div className="flex flex-wrap gap-2" aria-label="课程状态筛选">{STATES.map(state => {
+    {items.length > 0 && <div className="flex flex-wrap gap-2" aria-label="课程状态筛选">{STATES.map(state => {
       const count = state.value === "all" ? items.length : items.filter(course => courseState(course) === state.value).length;
       return <button key={state.value} type="button" aria-pressed={filter === state.value} onClick={() => setFilter(state.value)} className={`rounded-md border px-3 py-2 text-sm transition-colors ${filter === state.value ? "border-line bg-surface font-medium text-ink" : "border-transparent text-secondary hover:bg-hover"}`}>{state.label}<span className="ml-1.5 text-xs tabular-nums">{count}</span></button>;
-    })}</div>
+    })}</div>}
     {loading && items.length === 0 && <div className="flex h-40 items-center justify-center gap-2 text-sm text-muted"><Spinner size="md" />加载课程…</div>}
-    {!loading && items.length === 0 && <div className="rounded-xl border border-line bg-surface px-6 py-14 text-center"><h2 className="font-kai text-2xl">从一个想学的主题开始</h2><p className="mt-3 text-sm text-secondary">先看大纲，再确认学习路线。</p><Link href="/courses/new" className={buttonClasses({ className: "mt-6" })}>创建第一门课程</Link></div>}
+    {!loading && !error && items.length === 0 && <div className="rounded-xl border border-line bg-surface px-6 py-14 text-center"><h2 className="font-kai text-2xl">从一个想学的主题开始</h2><p className="mt-3 text-sm text-secondary">先看大纲，再确认学习路线。</p><Link href="/courses/new" className={buttonClasses({ className: "mt-6" })}>创建第一门课程</Link></div>}
     {!loading && items.length > 0 && visible.length === 0 && <p className="py-12 text-center text-sm text-muted">这个分类还没有课程。可以切换到「全部」。</p>}
     <div className="grid gap-5 sm:grid-cols-2">{visible.map(course => {
       const state = courseState(course), title = course.title || course.topic;

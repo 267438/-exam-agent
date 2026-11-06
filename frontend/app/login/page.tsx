@@ -42,14 +42,27 @@ export default async function LoginPage({
   const nextPath = safeNextPath(params?.next);
 
   return (
-    <main className="bg-scene-full relative flex min-h-screen items-center justify-center overflow-hidden px-4">
-      <div className="absolute inset-0 bg-white/40" aria-hidden="true" />
+    <main className="bg-scene-full relative flex min-h-screen min-h-dvh items-center justify-center overflow-x-hidden px-4 py-8 sm:px-6 sm:py-12">
+      <div className="absolute inset-0 bg-white/45" aria-hidden="true" />
       <LoginOrnaments />
-      <Card className="relative z-10 w-full max-w-sm">
-        <h1 className="text-2xl font-semibold text-ink">登录</h1>
-        <p className="mt-1 text-sm text-secondary">欢迎来到你的学习助手</p>
-        <LoginForm nextPath={nextPath} />
-      </Card>
+      <div className="relative z-10 w-full max-w-[26rem]">
+        <div className="flex items-center justify-center gap-3" aria-label="学习小助手">
+          <span aria-hidden="true" className="auth-brand-mark font-kai grid h-11 w-11 place-items-center rounded-lg bg-primary text-2xl text-white">
+            学
+          </span>
+          <div>
+            <p className="font-kai text-xl font-semibold tracking-wide text-ink">学习小助手</p>
+            <p className="mt-0.5 text-xs text-secondary">把一门课，学成每天的进步</p>
+          </div>
+        </div>
+        <Card className="auth-card mt-6">
+          <p className="text-xs font-medium tracking-widest text-primary">欢迎回来</p>
+          <h1 className="mt-2 text-2xl font-semibold tracking-tight text-ink">继续你的学习</h1>
+          <p className="mt-2 text-sm leading-relaxed text-secondary">登录后，从上次停下的地方接着学。</p>
+          <LoginForm nextPath={nextPath} />
+        </Card>
+        <p className="mt-5 text-center text-xs tracking-wide text-secondary">公开课 · 自建课 · 错题复习</p>
+      </div>
     </main>
   );
 }

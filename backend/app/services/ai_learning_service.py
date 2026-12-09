@@ -70,6 +70,29 @@ def _slug(course_slug: str | None) -> str:
     return (course_slug or "").strip() or DEFAULT_COURSE_SLUG
 
 
+# 练习块标题的固定前缀；摘要要去掉它，否则首页会出现「练习目标：xxx」这种半截话
+EXERCISE_TITLE_PREFIXES = (
+    "练习目标：", "练习目标:", "动手练习：", "动手练习:", "练习：", "练习:",
+)
+
+
+def _strip_exercise_prefix(title: str) -> str:
+    """
+    去掉练习块标题的固定前缀。
+
+    Args:
+        title: 练习块原始标题。
+
+    Returns:
+        去掉前缀后的文本；无前缀时原样返回（已 strip）。
+    """
+    text = (title or "").strip()
+    for prefix in EXERCISE_TITLE_PREFIXES:
+        if text.startswith(prefix):
+            return text[len(prefix):].strip()
+    return text
+
+
 def _course_spec(course_slug: str | None):
     return get_course(_slug(course_slug))
 
@@ -1012,6 +1035,40 @@ class AiLearningService:
             "practice_evidence": row.practice_evidence if row else None,
             "sections": sections,
             "prior_misses": self._prior_misses(db, user_id, day, course_slug=slug),
+        }
+
+    def get_day_brief(
+        self, db: Session, user_id: str, day: int, course_slug: str = DEFAULT_COURSE_SLUG,
+    ) -> dict:
+        """
+        只读取某天的「今日这一讲」摘要事实（首页聚合专用）。
+
+        ★ 严格只读：不调 LLM、不触发生成、不写库、不做门控断言；
+        内容未就绪时如实返回空串 / 0，由前端回退文案。
+
+        Args:
+            db: 数据库会话。
+            user_id: 当前登录用户（必填，无默认值）。
+            day: 目标天数。
+            course_slug: 公开课 slug。
+
+        Returns:
+            ``{"topic": str, "summary": str, "quiz_total": int}``。
+        """
+        repo = AiLearningRepository(db)
+        slug = _slug(course_slug)
+        route = {r["day"]: r for r in repo.get_day_route(course_slug=slug)}
+        meta = route.get(day, {})
+        row = repo.get_progress(day, user_id, course_slug=slug)
+        summary = ""
+        for chunk in repo.list_lesson_chunks(day, user_id, course_slug=slug):
+            if chunk.section_type == "exercise":
+                summary = _strip_exercise_prefix(chunk.title or "")
+                break
+        return {
+            "topic": meta.get("topic") or (row.topic if row else ""),
+            "summary": summary,
+            "quiz_total": len(repo.get_quiz_questions(day, user_id, course_slug=slug)),
         }
 
     def _prior_misses(

@@ -254,16 +254,6 @@ html[data-bg="plain"] .home-pull {
 .home-lesson {
   padding: 28px;
 }
-.home-lesson::before {
-  content: "";
-  position: absolute;
-  top: -1px;
-  left: 18px;
-  width: 17px;
-  height: 30px;
-  background: var(--color-primary);
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 76%, 0 100%);
-}
 .home-primary-action {
   width: fit-content;
   min-width: 190px;
@@ -271,55 +261,8 @@ html[data-bg="plain"] .home-pull {
   padding: 11px 24px;
   font-size: 15px;
 }
-.home-study-cover {
-  position: relative;
-  flex: 0 0 180px;
-  margin: 4px 0;
-  padding: 9px 9px 0;
-  border: 1px solid var(--color-line);
-  border-radius: 4px;
-  background: var(--color-page);
-  box-shadow: 0 4px 9px rgb(41 63 59 / 7%);
-  transform: rotate(1deg);
-}
-.home-study-cover::before {
-  content: "";
-  position: absolute;
-  z-index: 2;
-  right: 18px;
-  top: -9px;
-  width: 50px;
-  height: 18px;
-  background: color-mix(in srgb, var(--color-tape) 85%, transparent);
-  transform: rotate(11deg);
-}
-.home-study-cover-art {
-  position: relative;
-  aspect-ratio: 3 / 4;
-  overflow: hidden;
-}
-.home-study-cover-art img {
-  object-fit: cover;
-}
-.home-cover-bookmark {
-  position: absolute;
-  right: 9px;
-  top: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 12px 6px 18px;
-  background: var(--color-page);
-  color: var(--color-ink);
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 94%, 0 100%);
-}
-.home-cover-bookmark > span { font: 11px/1.4 Georgia, serif; letter-spacing: 1px; }
-.home-cover-bookmark strong { font: 400 36px/1.1 Georgia, var(--font-kai); }
-.home-study-cover figcaption { padding: 10px 0; text-align: center; color: var(--color-secondary); font: 13px/1.4 var(--font-kai); letter-spacing: 2px; }
-.home-learning-route summary { list-style: none; }
+.home-learning-route summary { list-style: none; cursor: pointer; }
 .home-learning-route summary::-webkit-details-marker { display: none; }
-.home-learning-route summary::after { content: " ›"; }
-.home-learning-route[open] summary::after { content: " ⌄"; }
 .home-review {
   display: flex;
   flex-direction: column;
@@ -360,36 +303,14 @@ html[data-bg="plain"] .home-pull {
   background: var(--color-page);
 }
 .home-book-icon.is-custom { background: var(--color-book-sand); border-color: var(--color-tape); }
-.home-exam { overflow: hidden; }
-.home-exam::before {
-  content: "";
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  width: 40%;
-  height: 100%;
-  opacity: 0.1;
-  background: var(--bg-url) right center / cover no-repeat;
-  pointer-events: none;
-}
-.home-exam > * { position: relative; }
-.home-exam-icon { display: grid; flex-shrink: 0; width: 48px; height: 48px; place-items: center; border-radius: 7px; background: var(--color-primary-subtle); color: var(--color-primary); }
 .home-discover { padding-top: 2px; }
-@media (min-width: 1024px) {
-  .home-review { min-height: 100%; }
-}
-@media (min-width: 640px) and (max-width: 1199px) {
-  .home-study-cover { flex-basis: 145px; }
-}
 @media (max-width: 639px) {
   .home-lesson { padding: 26px 20px 20px; }
-  .home-study-cover { display: none; }
   .home-review { padding: 20px; }
   .home-review-row { min-height: 82px; }
   .home-review-count { font-size: 38px; }
   .home-course-row > :last-child { margin-left: 32px; }
   .home-other-learning { padding: 0 4px; }
-  .home-exam-icon { width: 36px; height: 44px; }
 }
 
 /* 学习工作台：卷首行动版与阅读页，共用既有语义 token。 */

@@ -827,6 +827,43 @@ class CustomCourseService:
             return LESSON_NOT_GENERATED
         return row.status
 
+    def get_day_brief(self, db: Session, user_id: str, course_id: int, day: int) -> dict:
+        """
+        只读取某天的「今日这一讲」摘要事实（首页聚合专用）。
+
+        ★ 严格只读：只 SELECT，不写库、不调 LLM、不抛门控异常。
+        与 ``get_lesson`` 的关键区别：后者在讲义 ready 时会写 ``studied_at``。
+
+        Args:
+            db: 数据库会话。
+            user_id: 当前登录用户（必填，无默认值）。
+            course_id: 课程 ID。
+            day: 目标天数。
+
+        Returns:
+            ``{"title": str, "summary": str, "quiz_total": int}``；课程不存在时全空。
+        """
+        repo = CustomCourseRepository(db)
+        course = repo.get_course(user_id, course_id)
+        if course is None:
+            return {"title": "", "summary": "", "quiz_total": 0}
+        item = next(
+            (d for d in (course.outline or {}).get("days") or [] if d.get("day") == day),
+            {},
+        )
+        objectives = [
+            str(o).strip() for o in (item.get("objectives") or []) if str(o or "").strip()
+        ]
+        row = repo.get_lesson(user_id, course_id, day)
+        quiz_total = (
+            len(row.quiz or []) if row is not None and row.status == LESSON_READY else 0
+        )
+        return {
+            "title": str(item.get("title") or "").strip(),
+            "summary": objectives[0] if objectives else "",
+            "quiz_total": quiz_total,
+        }
+
     def start_lesson_generation(
         self, db: Session, user_id: str, course_id: int, day: int
     ) -> dict:

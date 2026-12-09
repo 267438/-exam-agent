@@ -90,6 +90,14 @@ class TodoItem(BaseModel):
     course_slug: str = Field(default="", description="learn_day / review_due：公开课 slug")
     #: learn_day → generation_status；course_lesson → lesson_status
     status: str = Field(default="", description="内容就绪状态")
+    #: learn_day / course_lesson：当天讲义主题（公开课=路线表/进度行 topic；自建课=大纲当日标题）
+    lesson_title: str = Field(default="", description="当天讲义主题，空表示未知")
+    #: learn_day：当天练习目标标题（去前缀）；course_lesson：大纲首条目标
+    lesson_summary: str = Field(default="", description="一句话摘要，空表示未知")
+    #: learn_day / course_lesson：当天小测题量；0 表示未知或讲义未就绪
+    quiz_question_count: int = Field(
+        default=0, description="当天小测题量，0 表示未知或讲义未就绪"
+    )
 
 
 class TodayResponse(BaseModel):

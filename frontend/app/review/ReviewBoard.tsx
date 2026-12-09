@@ -322,7 +322,7 @@ export default function ReviewBoard({ dueOnly = false }: { dueOnly?: boolean }) 
           {data.items.map((item) => (
             <div
               key={item.id}
-              className="rounded-lg border border-line bg-surface p-4 transition-colors hover:border-line-strong"
+              className="rounded-lg border border-line bg-surface p-4 transition-[border-color,background-color,transform] hover:-translate-y-0.5 hover:border-primary hover:bg-hover"
             >
               <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:gap-3">
                 {/* 掌握状态：整块可点，点击循环切换 */}

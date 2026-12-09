@@ -73,7 +73,26 @@ class TodayService:
             db, user_id, due["as_of"]
         )["courses"]
 
-        todos = self._build_todos(reviews, courses, public_courses, wrong_due_count, recall_groups)
+        # 只为会进待办的课程预取「今日这一讲」摘要事实（★ 只读，不触发生成）
+        public_briefs = {
+            course["course_slug"]: ai_learning_service.get_day_brief(
+                db, user_id, course["current_day"], course_slug=course["course_slug"]
+            )
+            for course in public_courses
+            if not course["completed"]
+        }
+        course_briefs = {
+            course["course_id"]: custom_course_service.get_day_brief(
+                db, user_id, course["course_id"], course["current_day"]
+            )
+            for course in courses
+            if course["status"] == STATUS_ACTIVE and not course["completed"]
+        }
+
+        todos = self._build_todos(
+            reviews, courses, public_courses, wrong_due_count, recall_groups,
+            public_briefs, course_briefs,
+        )
         exam = exam_learning_service.get_today(db, user_id, due["as_of"])
         if exam["status"] == "active" and (exam["expired"] or any(t["status"] != "completed" for t in exam["tasks"]) or exam["overdue_count"]):
             todos.append({"kind": "exam_session", "priority": 25, "course_title": "河南省考 · 资料分析专项",
@@ -165,6 +184,8 @@ class TodayService:
         public_courses: list[dict],
         wrong_due_count: int,
         recall_groups: list[dict],
+        public_briefs: dict[str, dict],
+        course_briefs: dict[int, dict],
     ) -> list[dict]:
         """
         生成今日待办清单（本次唯一的业务规则落点）。
@@ -175,12 +196,25 @@ class TodayService:
         其后是到期错题（30）、自建课到期已掌握点（35，含已完成的课）、
         再是到期知识卡（40）。
         ``href`` 与展示文案由前端按 ``kind`` 映射，后端不感知前端路由。
+
+        Args:
+            reviews: 到期复习汇总事实。
+            courses: 自定义课程今日事实。
+            public_courses: 已开始的公开课今日事实。
+            wrong_due_count: 到期错题条数。
+            recall_groups: 自建课到期回忆分组。
+            public_briefs: 公开课 slug → ``get_day_brief`` 结果（只读预取）。
+            course_briefs: 自建课 course_id → ``get_day_brief`` 结果（只读预取）。
+
+        Returns:
+            已按 priority 排序的待办项列表。
         """
         continue_items: list[tuple[str, dict]] = []
 
         for course in public_courses:
             if course["completed"]:
                 continue
+            brief = public_briefs.get(course["course_slug"], {})
             continue_items.append(
                 (
                     course.get("touched_at") or "",
@@ -191,6 +225,10 @@ class TodayService:
                         "day": course["current_day"],
                         "total_days": course["total_days"],
                         "status": course["status"],
+                        # 今日这一讲摘要事实：主题 / 练习目标 / 小测题量（只读预取）
+                        "lesson_title": brief.get("topic", ""),
+                        "lesson_summary": brief.get("summary", ""),
+                        "quiz_question_count": brief.get("quiz_total", 0),
                     },
                 )
             )
@@ -201,6 +239,7 @@ class TodayService:
         for course in courses:
             if course["status"] != STATUS_ACTIVE or course["completed"]:
                 continue
+            brief = course_briefs.get(course["course_id"], {})
             continue_items.append(
                 (
                     course.get("touched_at") or "",
@@ -211,6 +250,10 @@ class TodayService:
                         "day": course["current_day"],
                         "total_days": course["total_days"],
                         "status": course["lesson_status"],
+                        # 今日这一讲摘要事实：大纲当日标题 / 首条目标 / 小测题量（只读预取）
+                        "lesson_title": brief.get("title", ""),
+                        "lesson_summary": brief.get("summary", ""),
+                        "quiz_question_count": brief.get("quiz_total", 0),
                     },
                 )
             )

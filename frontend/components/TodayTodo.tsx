@@ -10,7 +10,6 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import Image from "next/image";
 
 import { useRegisterBand } from "@/components/layout/PageBand";
 import Badge from "@/components/ui/Badge";
@@ -85,11 +84,15 @@ function heroAction(item: TodayTodoItem): HeroAction {
   const day = item.day ?? 0;
   const total = item.total_days ?? 0;
   const next = day + 1;
+  // 题量已知时给出具体题数（仅公开课；自建课过关线固定为答对 2 题）
+  const quizTotal = item.quiz_question_count ?? 0;
   const unlock =
     total > 0 && day >= total
       ? "这是最后一天"
       : item.kind === "learn_day"
-        ? `小测满分解锁 Day ${next}`
+        ? quizTotal > 0
+          ? `小测 ${quizTotal} 题全对解锁 Day ${next}`
+          : `小测满分解锁 Day ${next}`
         : `小测答对 2 题解锁 Day ${next}`;
   switch (item.status) {
     case "not_generated":
@@ -141,19 +144,26 @@ function DayTiles({
   );
 }
 
+/**
+ * 一条到期复习行：左侧大号数字、中间标题与说明、右侧显式行动按钮。
+ *
+ * 按钮比整行可点的箭头更明确「点进去做什么」，命中区域仍保持 min-h-11。
+ */
 function ReviewRow({
   count,
   title,
   meta,
   href,
+  action,
 }: {
   count: number;
   title: string;
   meta: string;
   href?: string;
+  action: string;
 }) {
-  const body = (
-    <>
+  return (
+    <div className="home-review-row grid grid-cols-[3rem_minmax(0,1fr)_auto] items-center gap-3 border-t border-line">
       <span className={`home-review-count ${count === 0 ? "text-muted" : "text-primary"}`}>
         {count}
       </span>
@@ -161,15 +171,26 @@ function ReviewRow({
         <span className={`block break-words ${count === 0 ? "text-muted" : "font-medium text-ink"}`}>{title}</span>
         <span className="mt-1.5 block text-xs leading-relaxed text-muted">{meta}</span>
       </span>
-      {href && count > 0 ? <span className="text-primary"><span className="sr-only">去复习</span><span aria-hidden="true">›</span></span> : <span />}
-    </>
+      {href && count > 0 ? (
+        <Link href={href} className={buttonClasses({ variant: "secondary", size: "sm", className: "min-h-11 shrink-0" })}>
+          {action}
+        </Link>
+      ) : (
+        <span />
+      )}
+    </div>
   );
-  const className = "home-review-row grid grid-cols-[3rem_minmax(0,1fr)_auto] items-center gap-3 border-t border-line";
-  if (!href || count === 0) return <div className={className}>{body}</div>;
+}
+
+/**
+ * 零态复习行：没有到期内容时不渲染大号 0，避免「0」在视觉上抢焦点。
+ */
+function ReviewZeroRow({ title, meta }: { title: string; meta: string }) {
   return (
-    <Link href={href} className={`group rounded-sm transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-primary ${className}`}>
-      {body}
-    </Link>
+    <div className="home-review-row border-t border-line">
+      <span className="block font-medium text-ink">{title}</span>
+      <span className="mt-1.5 block text-xs leading-relaxed text-muted">{meta}</span>
+    </div>
   );
 }
 
@@ -208,7 +229,7 @@ function DueReview({
       ) : (
         <div className="relative [&>*:first-child]:border-t-0">
           {cardItems.length === 0 ? (
-            <ReviewRow count={0} title="张知识卡到期" meta="公开课的间隔复习会出现在这里" />
+            <ReviewZeroRow title="公开课知识卡" meta="今天暂无到期知识卡" />
           ) : (
             cardItems.map((item) => (
               <ReviewRow
@@ -223,17 +244,23 @@ function DueReview({
                       : item.course_title || "公开课 · 间隔复习"
                 }
                 href={todoHref(item)}
+                action="复习知识卡"
               />
             ))
           )}
-          <ReviewRow
-            count={wrong?.count ?? 0}
-            title="道错题待复盘"
-            meta="小测答错的题第二天回来"
-            href="/review?due=1"
-          />
+          {wrong && (wrong.count ?? 0) > 0 ? (
+            <ReviewRow
+              count={wrong.count ?? 0}
+              title="道错题待复盘"
+              meta="小测答错的题第二天回来"
+              href="/review?due=1"
+              action="去重练"
+            />
+          ) : (
+            <ReviewZeroRow title="错题复盘" meta="今天暂无到期错题" />
+          )}
           {recalls.length === 0 ? (
-            <ReviewRow count={0} title="个知识点待回忆" meta="自建课答对的题 7 天后回来复查" />
+            <ReviewZeroRow title="自建课知识点" meta="今天暂无待回忆知识点" />
           ) : (
             recalls.map((item) => (
               <ReviewRow
@@ -242,12 +269,13 @@ function DueReview({
                 title="个知识点待回忆"
                 meta={item.course_title ? `${item.course_title} · 到期回忆` : "自建课答对的题 7 天后回来复查"}
                 href={todoHref(item)}
+                action="去回忆"
               />
             ))
           )}
         </div>
       )}
-      <p className="relative mt-auto border-t border-line pt-4 text-xs leading-relaxed text-secondary">先回忆，再看答案。</p>
+      <p className="relative mt-4 border-t border-line pt-4 text-xs leading-relaxed text-secondary">先回忆，再看答案。</p>
       <p className="relative mt-2 flex flex-wrap items-center text-xs text-secondary">
         <Link href="/review" className="inline-flex min-h-11 items-center rounded-sm text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40">
           错题本
@@ -255,18 +283,6 @@ function DueReview({
         {wrongTotalFailed ? "条数暂不可用" : wrongTotal != null ? `里共 ${wrongTotal} 条错题` : "正在统计条数"}
       </p>
     </section>
-  );
-}
-
-function StudyCover({ day }: { day?: number | null }) {
-  return (
-    <figure className="home-study-cover" aria-hidden="true">
-      <div className="home-study-cover-art">
-        <Image src="/study-cover-countryside.webp" alt="" fill sizes="(min-width: 1024px) 190px, 160px" />
-        <span className="home-cover-bookmark"><span>{day == null ? "STUDY" : "DAY"}</span><strong>{day == null ? "学" : String(day).padStart(2, "0")}</strong></span>
-      </div>
-      <figcaption>循序 · 渐进</figcaption>
-    </figure>
   );
 }
 
@@ -346,23 +362,73 @@ export default function TodayTodo() {
             <div className="min-w-0">
               {hero ? (
                 <article className="home-paper home-lesson" aria-label="今天这一讲">
-                  <div className="flex items-center gap-5 sm:gap-7">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2 text-xs text-secondary"><span className="font-kai text-lg font-semibold text-ink">今天这一讲</span><Badge tone="neutral">{sourceLabel(hero)}</Badge>{STATUS_BADGES[hero.status] && !["active", "ready"].includes(hero.status) && <Badge tone={STATUS_BADGES[hero.status].tone}>{STATUS_BADGES[hero.status].label}</Badge>}</div>
-                      <h2 className="mt-4 break-words font-kai text-[28px] leading-snug text-ink sm:text-[34px]">{hero.course_title || "公开课"}</h2>
-                      <p className="mt-2 text-sm text-secondary">当前 Day {hero.day} · 共 {hero.total_days} 天</p>
-                      <p className="mt-5 text-sm leading-relaxed text-secondary">读一讲，做一次练习，再用小测检验理解。</p>
-                      <Link href={todoHref(hero)} className={buttonClasses({ variant: heroAction(hero).primary ? "primary" : "secondary", className: "home-primary-action mt-5 min-h-11" })}>{heroAction(hero).label}<span className="ml-2" aria-hidden="true">→</span></Link>
-                      <p className="mt-3 text-xs leading-relaxed text-muted">{heroAction(hero).hint}</p>
-                      <div className="mt-5 text-xs text-secondary"><span>已通过 {passedDays(hero, data)} / {hero.total_days} 天</span></div>
-                      <CourseProgress passed={passedDays(hero, data)} total={hero.total_days ?? 0} />
-                    </div>
-                    <StudyCover day={hero.day} />
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-secondary">
+                    <span className="rounded-full bg-primary-subtle px-2.5 py-1 font-kai text-sm font-semibold text-primary">
+                      今日这一讲
+                    </span>
+                    <span>
+                      {hero.course_title || "公开课"} / Day {hero.day}
+                    </span>
+                    {STATUS_BADGES[hero.status] && !["active", "ready"].includes(hero.status) && (
+                      <Badge tone={STATUS_BADGES[hero.status].tone}>{STATUS_BADGES[hero.status].label}</Badge>
+                    )}
                   </div>
-                  <details className="home-learning-route mt-3"><summary className="w-fit cursor-pointer rounded-sm text-xs text-primary focus-visible:outline-2 focus-visible:outline-primary">查看学习路线</summary><div className="mt-3"><DayTiles hero total={hero.total_days ?? 0} passed={passedDays(hero, data)} current={hero.day ?? 0} /></div></details>
+                  {/* 标题优先当天讲义主题；主题未知（未生成 / 待审）时回退课程名 */}
+                  <h2 className="mt-4 break-words font-kai text-[28px] leading-snug text-ink sm:text-[34px]">
+                    {hero.lesson_title || hero.course_title || "公开课"}
+                  </h2>
+                  {/* 一句话摘要优先后端事实；未知时回退固定文案 */}
+                  <p className="mt-2 break-words text-sm leading-relaxed text-secondary">
+                    {hero.lesson_summary || "读一讲，做一次练习，再用小测检验理解。"}
+                  </p>
+                  <ol className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-secondary">
+                    <li className="flex items-center gap-2">
+                      <span aria-hidden="true" className="grid h-6 w-6 place-items-center rounded-full border border-primary-border text-xs text-primary">1</span>
+                      阅读讲义
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <span aria-hidden="true" className="grid h-6 w-6 place-items-center rounded-full border border-primary-border text-xs text-primary">2</span>
+                      完成练习
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <span aria-hidden="true" className="grid h-6 w-6 place-items-center rounded-full border border-primary-border text-xs text-primary">3</span>
+                      参加小测
+                    </li>
+                  </ol>
+                  <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2">
+                    <Link href={todoHref(hero)} className={buttonClasses({ variant: heroAction(hero).primary ? "primary" : "secondary", className: "home-primary-action min-h-11" })}>
+                      {heroAction(hero).label}
+                      <span className="ml-2" aria-hidden="true">→</span>
+                    </Link>
+                    <p className="text-xs leading-relaxed text-muted">{heroAction(hero).hint}</p>
+                  </div>
+                  {/* 进度与学习路线收进卡内底栏：路线仍内联展开，不跳页 */}
+                  <details className="home-learning-route mt-6 rounded-lg bg-primary-subtle px-4 py-3">
+                    <summary className="rounded-sm focus-visible:outline-2 focus-visible:outline-primary">
+                      <span className="flex items-center justify-between gap-3 text-xs text-secondary">
+                        <span>已通过 {passedDays(hero, data)} / {hero.total_days} 天</span>
+                        <span className="text-primary">
+                          学习路线
+                          <span aria-hidden="true"> ›</span>
+                        </span>
+                      </span>
+                      <CourseProgress passed={passedDays(hero, data)} total={hero.total_days ?? 0} />
+                    </summary>
+                    <div className="mt-3">
+                      <DayTiles hero total={hero.total_days ?? 0} passed={passedDays(hero, data)} current={hero.day ?? 0} />
+                    </div>
+                  </details>
                 </article>
               ) : (
-                <article className="home-paper home-lesson"><div className="flex items-center gap-7"><div className="min-w-0 flex-1"><p className="mb-4 text-xs tracking-widest text-primary">新的学习，从这里开始</p><h2 className="font-kai text-[30px] text-ink">从一门课开始</h2><p className="mt-4 text-sm leading-7 text-secondary">公开课打开就能学。也可以写下一个想学的主题，助手按天给你排一门课。</p><div className="mt-6 flex flex-wrap gap-3"><Link href="/public-courses" className={buttonClasses({ className: "min-h-11" })}>去公开课选一门</Link><Link href="/courses/new" className={buttonClasses({ variant: "secondary", className: "min-h-11" })}>用一个主题开自建课</Link></div></div><StudyCover /></div></article>
+                <article className="home-paper home-lesson">
+                  <p className="mb-4 text-xs tracking-widest text-primary">新的学习，从这里开始</p>
+                  <h2 className="font-kai text-[30px] text-ink">从一门课开始</h2>
+                  <p className="mt-4 text-sm leading-7 text-secondary">公开课打开就能学。也可以写下一个想学的主题，助手按天给你排一门课。</p>
+                  <div className="mt-6 flex flex-wrap gap-3">
+                    <Link href="/public-courses" className={buttonClasses({ className: "min-h-11" })}>去公开课选一门</Link>
+                    <Link href="/courses/new" className={buttonClasses({ variant: "secondary", className: "min-h-11" })}>用一个主题开自建课</Link>
+                  </div>
+                </article>
               )}
               {others.length > 0 && (
                 <section className="home-other-learning mt-6" aria-labelledby="other-learning"><div className="flex items-center justify-between border-b border-line pb-3"><h2 id="other-learning" className="font-kai text-xl font-semibold">其他在学</h2><span className="text-xs text-muted">{others.length} 门</span></div>
@@ -370,11 +436,30 @@ export default function TodayTodo() {
                 </section>
               )}
             </div>
-            <DueReview cardItems={cardItems} wrong={wrong} recalls={recalls} wrongTotal={wrongTotal} wrongTotalFailed={wrongTotalFailed} onRetry={retry} headingId="due-review" emptyNote={cardItems.length === 0 && !wrong && recalls.length === 0} />
+            <div className="min-w-0 space-y-5 sm:space-y-6">
+              <DueReview cardItems={cardItems} wrong={wrong} recalls={recalls} wrongTotal={wrongTotal} wrongTotalFailed={wrongTotalFailed} onRetry={retry} headingId="due-review" emptyNote={cardItems.length === 0 && !wrong && recalls.length === 0} />
+              {exam && (
+                <section className="home-paper px-5 py-4 sm:px-6" aria-labelledby="home-exam">
+                  <div className="flex items-center justify-between gap-3">
+                    <h2 id="home-exam" className="font-kai text-xl font-semibold text-ink">考公专项</h2>
+                    <Badge tone={exam.status === "awaiting_confirmation" ? "amber" : "green"}>
+                      {exam.status === "awaiting_confirmation" ? "计划已结束" : "今日待完成"}
+                    </Badge>
+                  </div>
+                  <p className="mt-3 break-words font-medium text-ink">{exam.course_title}</p>
+                  <p className="mt-1 text-xs leading-relaxed text-secondary">
+                    {exam.status === "awaiting_confirmation"
+                      ? "本周已结束，请预览下周或恢复安排。"
+                      : `今日专项预算 ${exam.estimated_minutes ?? 0} 分钟，${exam.count ?? 0} 项待完成。`}
+                  </p>
+                  <Link href="/exam" className="mt-3 inline-flex min-h-11 items-center rounded-sm text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40">
+                    {exam.status === "awaiting_confirmation" ? "查看专项安排" : "进入今日专项"}
+                    <span className="ml-1" aria-hidden="true">↗</span>
+                  </Link>
+                </section>
+              )}
+            </div>
           </div>
-          {exam && (
-            <article className="home-paper home-exam flex flex-wrap items-center justify-between gap-4 px-5 py-4 sm:px-6"><div className="flex min-w-0 items-center gap-4"><span className="home-exam-icon" aria-hidden="true"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M9 3v4h6V3M9 11h6M9 15h4" /></svg></span><div className="min-w-0"><p className="text-xs text-primary">在学专项 · 河南省考</p><h2 className="mt-1 font-kai text-xl font-semibold">资料分析专项训练</h2><p className="mt-1 text-xs leading-relaxed text-secondary">{exam.status === "awaiting_confirmation" ? "本周已结束，请预览下周或恢复安排。" : `今日专项预算 ${exam.estimated_minutes ?? 0} 分钟，${exam.count ?? 0} 项待完成。`}</p></div></div><Link href="/exam" className={buttonClasses({ variant: "secondary", className: "min-h-11" })}>{exam.status === "awaiting_confirmation" ? "查看专项安排" : "进入今日专项"}<span className="ml-2" aria-hidden="true">↗</span></Link></article>
-          )}
           {hero && <p className="home-discover flex flex-wrap justify-center gap-x-5 gap-y-3 text-xs text-secondary"><span>想学点新的：</span><Link href="/public-courses" className="rounded-sm text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-primary">选一门公开课</Link><Link href="/courses/new" className="rounded-sm text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-primary">用一个主题开自建课</Link></p>}
         </>
       )}

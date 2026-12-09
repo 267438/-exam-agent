@@ -89,6 +89,12 @@ export interface TodayTodoItem {
   course_slug?: string;
   /** learn_day → generation_status；course_lesson → lesson_status */
   status: string;
+  /** learn_day / course_lesson：当天讲义主题；空表示未知，前端回退课程名 */
+  lesson_title?: string;
+  /** 一句话摘要（公开课=练习目标标题，自建课=大纲首条目标）；空表示未知 */
+  lesson_summary?: string;
+  /** 当天小测题量；0 表示未知或讲义未就绪 */
+  quiz_question_count?: number;
 }
 
 /** 今日待办聚合响应 */

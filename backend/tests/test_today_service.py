@@ -112,6 +112,66 @@ def add_public_chunk(db, day: int, anchor: str) -> AiLearningChunk:
     return chunk
 
 
+def add_route_chunk(db, slug: str, rows: list[tuple[int, str, str]]) -> AiLearningChunk:
+    """插入路线表块（Markdown 表格），让某天有 topic。rows: (day, stage, topic)。
+
+    天数单元格必须写成 ``Day N``——``get_day_route`` 用 ``DAY_RANGE`` 解析，
+    缺 ``Day`` 前缀的行会被整行跳过。
+    """
+    lines = ["| 阶段 | 天数 | 主题 | 难度 |", "|---|---|---|---|"]
+    lines += [f"| {stage} | Day {day} | {topic} | ★☆☆ |" for day, stage, topic in rows]
+    chunk = AiLearningChunk(
+        owner_user_id=PUBLIC_OWNER,
+        origin="course",
+        course_slug=slug,
+        day=1,
+        section_type="route",
+        seq=1,
+        title="路线表",
+        content="\n".join(lines),
+        anchor=f"route:{slug}",
+    )
+    db.add(chunk)
+    db.flush()
+    return chunk
+
+
+def add_exercise_chunk(db, slug: str, day: int, title: str) -> AiLearningChunk:
+    """插入某天的练习目标块（首页一句话摘要的来源）。"""
+    chunk = AiLearningChunk(
+        owner_user_id=PUBLIC_OWNER,
+        origin="course",
+        course_slug=slug,
+        day=day,
+        section_type="exercise",
+        seq=9,
+        title=title,
+        content="练习正文",
+        anchor=f"course:{slug}:d{day}:exercise",
+    )
+    db.add(chunk)
+    db.flush()
+    return chunk
+
+
+def add_question_chunk(db, slug: str, day: int, seq: int) -> AiLearningChunk:
+    """插入一道小测题块（首页题量的来源）。"""
+    chunk = AiLearningChunk(
+        owner_user_id=PUBLIC_OWNER,
+        origin="course",
+        course_slug=slug,
+        day=day,
+        section_type="question",
+        seq=seq,
+        title=f"第 {seq} 题",
+        content="题干",
+        anchor=f"course:{slug}:d{day}:q{seq}",
+    )
+    db.add(chunk)
+    db.flush()
+    return chunk
+
+
 def add_private_chunk(db, uid: str, day: int, anchor: str) -> AiLearningChunk:
     """插入一条某用户的私有知识块。"""
     chunk = AiLearningChunk(
@@ -535,6 +595,53 @@ def case_started_java(db) -> None:
     check("调用后 progress 行数不变", db.query(AiLearningProgress).count() == progress_before)
 
 
+def case_lesson_brief(db) -> None:
+    """★ 今日这一讲摘要：公开课取 topic/练习目标/题量，自建课取大纲标题/首条目标/题量。"""
+    reset_db()
+    uid = USER_A
+    make_user(db, uid)
+    slug = "java-basics"
+    db.add(
+        AiLearningProgress(
+            user_id=uid,
+            course_slug=slug,
+            day=1,
+            study_date="",
+        )
+    )
+    add_route_chunk(db, slug, [(1, "工具调用", "Function Calling")])
+    add_exercise_chunk(db, slug, 1, "练习目标：把 Day 3 Mock 替换为真实工具调用协议")
+    for seq in (1, 2, 3):
+        add_question_chunk(db, slug, 1, seq)
+    course = add_course(db, uid, STATUS_ACTIVE, 3)
+    add_course_lesson(db, uid, course.id, 1, LESSON_READY)
+    db.commit()
+
+    before = snapshot(db)
+    result = today_service.get_today(db, uid)
+    db.expire_all()
+    after = snapshot(db)
+
+    public = [t for t in todos_of(result, "learn_day") if t.get("course_slug") == slug]
+    check("公开课待办带出 lesson_title", public and public[0]["lesson_title"] == "Function Calling", public)
+    check(
+        "公开课摘要去掉「练习目标：」前缀",
+        public and public[0]["lesson_summary"] == "把 Day 3 Mock 替换为真实工具调用协议",
+        public,
+    )
+    check("公开课题量=3", public and public[0]["quiz_question_count"] == 3, public)
+
+    custom = [t for t in todos_of(result, "course_lesson") if t.get("course_id") == course.id]
+    check("自建课待办带出大纲当日标题", custom and custom[0]["lesson_title"] == "Day 1", custom)
+    check("自建课摘要取大纲首条目标", custom and custom[0]["lesson_summary"] == "目标 1", custom)
+    check("自建课题量取讲义 quiz 长度", custom and custom[0]["quiz_question_count"] == 0, custom)
+    check(
+        "★ 新增取数仍严格只读",
+        before == after,
+        {k: (before[k], after[k]) for k in before if before[k] != after[k]},
+    )
+
+
 def case_java_completed(db) -> None:
     """Java 满分通过到 ceiling 后不再产出 learn_day。"""
     reset_db()
@@ -743,6 +850,7 @@ def main() -> int:
             case_course_lesson_status,
             case_readonly,
             case_started_java,
+            case_lesson_brief,
             case_java_completed,
             case_continue_order,
             case_wrong_due,
